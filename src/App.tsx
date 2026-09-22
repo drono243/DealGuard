@@ -1,0 +1,189 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { useRouter } from './contexts/RouterContext';
+import { useAuth } from './contexts/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+import { SignupPage } from './pages/SignupPage';
+import { AppLayout } from './components/AppLayout';
+import { OverviewView } from './pages/app/OverviewView';
+import { DealsView } from './pages/app/DealsView';
+import { DealDetailView } from './pages/app/DealDetailView';
+import { PaymentsView } from './pages/app/PaymentsView';
+import { UsageRightsView } from './pages/app/UsageRightsView';
+import { FollowUpsView } from './pages/app/FollowUpsView';
+import { SettingsView } from './pages/app/SettingsView';
+
+import { Navbar } from './components/Navbar';
+import { Hero } from './components/Hero';
+import { ProblemSection } from './components/ProblemSection';
+import { PaymentDashboard } from './components/PaymentDashboard';
+import { UsageDashboard } from './components/UsageDashboard';
+import { FollowUpDashboard } from './components/FollowUpDashboard';
+import { HowItWorks } from './components/HowItWorks';
+import { ProductPreview } from './components/ProductPreview';
+import { DifferentiatorSection } from './components/DifferentiatorSection';
+import { Pricing } from './components/Pricing';
+import { FAQ } from './components/FAQ';
+import { CTA } from './components/CTA';
+import { Footer } from './components/Footer';
+import { StartFreeModal } from './components/StartFreeModal';
+
+export default function App() {
+  const { path, navigate } = useRouter();
+  const { user, loading: authLoading } = useAuth();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const handleOpenModal = () => {
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+  };
+
+  // Restrained IntersectionObserver for smooth scroll-reveal on landing page
+  useEffect(() => {
+    if (path !== '/' && !path.startsWith('/#')) return;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('opacity-100', 'translate-y-0');
+            entry.target.classList.remove('opacity-0', 'translate-y-6');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      {
+        root: null,
+        rootMargin: '0px 0px -60px 0px',
+        threshold: 0.1,
+      }
+    );
+
+    const revealElements = document.querySelectorAll('.scroll-reveal');
+    revealElements.forEach((el) => observer.observe(el));
+
+    return () => observer.disconnect();
+  }, [path]);
+
+  // Auth pages
+  if (path === '/login') {
+    return <LoginPage />;
+  }
+
+  if (path === '/signup') {
+    return <SignupPage />;
+  }
+
+  // Authenticated App shell & sub-views
+  if (path.startsWith('/app')) {
+    if (authLoading) {
+      return (
+        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+          <div className="space-y-3 text-center">
+            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-mono text-zinc-400">Authenticating DealGuard...</p>
+          </div>
+        </div>
+      );
+    }
+
+    if (!user) {
+      return <LoginPage />;
+    }
+
+    // Determine sub-view
+    let AppContent: React.ReactNode;
+    if (path === '/app' || path === '/app/') {
+      AppContent = <OverviewView />;
+    } else if (path === '/app/deals' || path === '/app/deals/') {
+      AppContent = <DealsView />;
+    } else if (path.startsWith('/app/deals/')) {
+      const dealId = path.replace('/app/deals/', '').split('/')[0];
+      AppContent = <DealDetailView dealId={dealId} />;
+    } else if (path === '/app/payments' || path === '/app/payments/') {
+      AppContent = <PaymentsView />;
+    } else if (path === '/app/usage-rights' || path === '/app/usage-rights/') {
+      AppContent = <UsageRightsView />;
+    } else if (path === '/app/follow-ups' || path === '/app/follow-ups/') {
+      AppContent = <FollowUpsView />;
+    } else if (path === '/app/settings' || path === '/app/settings/') {
+      AppContent = <SettingsView />;
+    } else {
+      AppContent = <OverviewView />;
+    }
+
+    return <AppLayout>{AppContent}</AppLayout>;
+  }
+
+  // Exact preserved landing page
+  return (
+    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] relative selection:bg-[#2d1b18] selection:text-[#ffedd5]">
+      {/* Navbar */}
+      <Navbar onOpenStartFree={() => navigate('/signup')} />
+
+      {/* Main Page Flow */}
+      <main>
+        <Hero onOpenStartFree={() => navigate('/signup')} />
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <ProblemSection />
+        </div>
+
+        <div id="features" className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <PaymentDashboard onActionClick={() => navigate('/signup')} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <UsageDashboard onActionClick={() => navigate('/signup')} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <FollowUpDashboard onActionClick={() => navigate('/signup')} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <HowItWorks />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <ProductPreview onAddDealClick={() => navigate('/signup')} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <DifferentiatorSection />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <Pricing onStartFree={() => navigate('/signup')} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <FAQ />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <CTA onStartFree={() => navigate('/signup')} />
+        </div>
+      </main>
+
+      {/* Footer */}
+      <Footer />
+
+      {/* Interactive Quick Sign-up / Trial Modal */}
+      <StartFreeModal isOpen={isModalOpen} onClose={handleCloseModal} />
+    </div>
+  );
+}
+
+

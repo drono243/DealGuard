@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'Geist Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #090a0d;
+    color: #e4e4e7;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom restrained scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #090a0d;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Subtle border and surface utilities */
+.border-subtle {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.border-subtle-hover:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.bg-surface {
+  background-color: #0e1015;
+}
+
+.bg-surface-elevated {
+  background-color: #13161c;
+}
+
+/* Restrained subtle float animation for the dashboard */
+@keyframes subtle-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-subtle-float {
+  animation: subtle-float 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-subtle-float {
+    animation: none;
+  }
+}
