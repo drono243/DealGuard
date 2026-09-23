@@ -1,0 +1,58 @@
+import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+
+// Resolve environment variables across Node.js / Vite / Vercel
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  '';
+
+const supabaseServiceRoleKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  '';
+
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+  supabaseServiceRoleKey &&
+  supabaseUrl !== 'https://your-project-id.supabase.co'
+);
+
+// Admin client capable of executing privileged queries on subscriptions and webhooks
+export const supabaseAdmin: SupabaseClient = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    })
+  : createClient('https://placeholder.supabase.co', 'placeholder-key', {
+      auth: {
+        persistSession: false,
+      },
+    });
+
+/**
+ * Validates a Supabase JWT Bearer token from the incoming request Authorization header.
+ * Returns the authentic Supabase User object if valid, or null.
+ */
+export async function authenticateRequest(authHeader?: string | null): Promise<User | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return null;
+
+  try {
+    const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !user) {
+      return null;
+    }
+    return user;
+  } catch (err) {
+    console.error('Error authenticating request token:', err);
+    return null;
+  }
+}

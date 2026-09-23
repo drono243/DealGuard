@@ -51,7 +51,11 @@ export const Pricing: React.FC<PricingProps> = ({ onStartFree }) => {
             <span className="text-sm text-zinc-400 font-mono">/ month</span>
           </div>
 
-          <p className="mt-3 text-xs sm:text-sm text-zinc-400 leading-normal">
+          <p className="mt-2 text-xs text-amber-300/90 font-mono">
+            7-day free trial • Then ₹399/month automatically billed
+          </p>
+
+          <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-normal">
             Everything you need to keep brand deals organized.
           </p>
 

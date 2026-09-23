@@ -129,6 +129,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </div>
         )}
 
+        {/* Subscription status banner in sidebar */}
+        <div className="mb-3">
+          <Link
+            to="/app/settings"
+            className="w-full flex items-center justify-between p-2 rounded-lg bg-zinc-900/60 hover:bg-zinc-900 border border-white/[0.06] hover:border-white/[0.1] transition-all group"
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span className="text-[11px] font-medium text-zinc-300 group-hover:text-white">
+                DealGuard Pro
+              </span>
+            </div>
+            <span className="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-200">
+              Manage →
+            </span>
+          </Link>
+        </div>
+
         {/* User Account / Footer */}
         <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
           <Link

@@ -1,0 +1,192 @@
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { useAuth } from './AuthContext';
+import { SubscriptionStatusResponse } from '../types';
+import { openRazorpayCheckout } from '../lib/razorpay';
+
+interface SubscriptionContextType {
+  subscription: SubscriptionStatusResponse | null;
+  loading: boolean;
+  isPremium: boolean;
+  trialDaysRemaining: number | null;
+  startTrial: () => Promise<{ success: boolean; error?: string }>;
+  cancelUserSubscription: () => Promise<{ success: boolean; error?: string }>;
+  refreshSubscription: () => Promise<void>;
+}
+
+const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
+
+export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, session } = useAuth();
+  const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  const getAuthHeaders = useCallback(() => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`;
+    }
+    return headers;
+  }, [session?.access_token]);
+
+  const refreshSubscription = useCallback(async () => {
+    if (!user || !session?.access_token) {
+      setSubscription(null);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const res = await fetch('/api/subscription/status', {
+        headers: getAuthHeaders(),
+      });
+
+      if (res.ok) {
+        const data: SubscriptionStatusResponse = await res.json();
+        setSubscription(data);
+      } else {
+        // If unconfigured or demo user, fallback
+        setSubscription({
+          status: 'NO_SUBSCRIPTION',
+          rawStatus: null,
+          isPremium: false,
+          trialEnd: null,
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          subscriptionId: null,
+          planName: 'DealGuard Pro',
+          amount: 399,
+          hasUsedTrial: false,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch subscription status:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user, session?.access_token, getAuthHeaders]);
+
+  useEffect(() => {
+    if (user && session?.access_token) {
+      refreshSubscription();
+    } else {
+      setSubscription(null);
+    }
+  }, [user, session?.access_token, refreshSubscription]);
+
+  const startTrial = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!user || !session?.access_token) {
+      return { success: false, error: 'Please log in to start your trial.' };
+    }
+
+    try {
+      setLoading(true);
+
+      // 1. Request subscription creation from backend
+      const createRes = await fetch('/api/subscription/create', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+
+      const createData = await createRes.json();
+      if (!createRes.ok) {
+        throw new Error(createData?.error || 'Failed to initiate trial subscription');
+      }
+
+      const { subscriptionId, keyId } = createData;
+
+      // 2. Open Razorpay Checkout modal for user to authorize mandate
+      const authResult = await openRazorpayCheckout({
+        keyId,
+        subscriptionId,
+        planName: 'DealGuard Pro',
+        userEmail: user.email || '',
+        userName: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Creator',
+      });
+
+      // 3. Send authorization tokens to backend for cryptographic signature verification
+      const verifyRes = await fetch('/api/subscription/verify', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          paymentId: authResult.paymentId,
+          subscriptionId: authResult.subscriptionId,
+          signature: authResult.signature,
+        }),
+      });
+
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(verifyData?.error || 'Failed to verify subscription authorization.');
+      }
+
+      // 4. Refresh status from database
+      await refreshSubscription();
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error starting subscription trial:', err);
+      return { success: false, error: err.message || 'Subscription failed.' };
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cancelUserSubscription = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!user || !session?.access_token) {
+      return { success: false, error: 'Authentication required' };
+    }
+
+    try {
+      setLoading(true);
+      const res = await fetch('/api/subscription/cancel', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to cancel subscription.');
+      }
+
+      await refreshSubscription();
+      return { success: true };
+    } catch (err: any) {
+      console.error('Cancellation error:', err);
+      return { success: false, error: err.message || 'Cancellation failed.' };
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Compute remaining trial days
+  let trialDaysRemaining: number | null = null;
+  if (subscription?.status === 'TRIALING' && subscription.trialEnd) {
+    const diff = new Date(subscription.trialEnd).getTime() - Date.now();
+    trialDaysRemaining = Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+  }
+
+  return (
+    <SubscriptionContext.Provider
+      value={{
+        subscription,
+        loading,
+        isPremium: Boolean(subscription?.isPremium),
+        trialDaysRemaining,
+        startTrial,
+        cancelUserSubscription,
+        refreshSubscription,
+      }}
+    >
+      {children}
+    </SubscriptionContext.Provider>
+  );
+};
+
+export const useSubscription = () => {
+  const context = useContext(SubscriptionContext);
+  if (!context) {
+    throw new Error('useSubscription must be used within a SubscriptionProvider');
+  }
+  return context;
+};

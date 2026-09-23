@@ -71,7 +71,7 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </div>
 
             <h3 className="text-xl font-semibold text-white tracking-tight">
-              Start your 14-day free trial.
+              Start your 7-day free trial.
             </h3>
             <p className="text-xs sm:text-sm text-zinc-400 mt-1 mb-5">
               Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard.

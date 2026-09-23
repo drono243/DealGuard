@@ -4,17 +4,21 @@ import App from './App.tsx';
 import { RouterProvider } from './contexts/RouterContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { DealsProvider } from './contexts/DealsContext';
+import { SubscriptionProvider } from './contexts/SubscriptionContext';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RouterProvider>
       <AuthProvider>
-        <DealsProvider>
-          <App />
-        </DealsProvider>
+        <SubscriptionProvider>
+          <DealsProvider>
+            <App />
+          </DealsProvider>
+        </SubscriptionProvider>
       </AuthProvider>
     </RouterProvider>
   </StrictMode>,
 );
+
 

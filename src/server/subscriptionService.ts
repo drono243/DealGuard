@@ -1,0 +1,449 @@
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseAdmin';
+import {
+  createRazorpaySubscription,
+  cancelRazorpaySubscription,
+  getRazorpaySubscription,
+  verifySubscriptionPaymentSignature,
+  verifyWebhookSignature,
+  getRazorpayConfig,
+} from './razorpayClient';
+import { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types';
+
+/**
+ * Server-side evaluation of subscription access rights.
+ * Premium status is computed from verified database state, NOT client-side booleans.
+ */
+export async function getSubscriptionStatus(userId: string): Promise<SubscriptionStatusResponse> {
+  const defaultResponse: SubscriptionStatusResponse = {
+    status: 'NO_SUBSCRIPTION',
+    rawStatus: null,
+    isPremium: false,
+    trialEnd: null,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    subscriptionId: null,
+    planName: 'DealGuard Pro',
+    amount: 399,
+    hasUsedTrial: false,
+  };
+
+  if (!userId) return defaultResponse;
+
+  if (!isSupabaseConfigured) {
+    return defaultResponse;
+  }
+
+  try {
+    // 1. Fetch user's trial-used flag from profiles
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('has_used_trial')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    const hasUsedTrial = Boolean(profile?.has_used_trial);
+
+    // 2. Fetch subscription record
+    const { data: sub, error } = await supabaseAdmin
+      .from('subscriptions')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error || !sub) {
+      return {
+        ...defaultResponse,
+        hasUsedTrial,
+      };
+    }
+
+    const subscription = sub as DbSubscription;
+    const now = new Date();
+    const trialEnd = subscription.trial_end ? new Date(subscription.trial_end) : null;
+    const periodEnd = subscription.current_period_end ? new Date(subscription.current_period_end) : null;
+
+    let computedState: SubscriptionAccessState = 'NO_SUBSCRIPTION';
+    let isPremium = false;
+
+    switch (subscription.status) {
+      case 'trialing':
+      case 'authenticated':
+        if (trialEnd && now < trialEnd) {
+          computedState = 'TRIALING';
+          isPremium = true;
+        } else {
+          // Trial period has ended
+          computedState = 'EXPIRED';
+          isPremium = false;
+        }
+        break;
+
+      case 'active':
+        computedState = 'ACTIVE';
+        isPremium = true;
+        // If cancellation was scheduled, ensure user has access until period end
+        if (subscription.cancel_at_period_end) {
+          if (periodEnd && now > periodEnd) {
+            computedState = 'CANCELLED';
+            isPremium = false;
+          }
+        }
+        break;
+
+      case 'pending':
+      case 'past_due':
+        computedState = 'PAST_DUE';
+        isPremium = false;
+        break;
+
+      case 'halted':
+        computedState = 'PAST_DUE';
+        isPremium = false;
+        break;
+
+      case 'cancelled':
+        computedState = 'CANCELLED';
+        // Allow access until period end if paid for current cycle
+        if (subscription.cancel_at_period_end && periodEnd && now < periodEnd) {
+          isPremium = true;
+        } else if (trialEnd && now < trialEnd && !periodEnd) {
+          // If cancelled during trial without payment, trial access is revoked to prevent misuse
+          isPremium = false;
+        } else {
+          isPremium = false;
+        }
+        break;
+
+      case 'completed':
+      case 'expired':
+        computedState = 'EXPIRED';
+        isPremium = false;
+        break;
+
+      case 'created':
+      default:
+        computedState = 'NO_SUBSCRIPTION';
+        isPremium = false;
+        break;
+    }
+
+    return {
+      status: computedState,
+      rawStatus: subscription.status,
+      isPremium,
+      trialEnd: subscription.trial_end,
+      currentPeriodEnd: subscription.current_period_end,
+      cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+      subscriptionId: subscription.razorpay_subscription_id,
+      planName: 'DealGuard Pro',
+      amount: 399,
+      hasUsedTrial: hasUsedTrial || computedState === 'TRIALING' || computedState === 'ACTIVE',
+    };
+  } catch (err) {
+    console.error('Error in getSubscriptionStatus:', err);
+    return defaultResponse;
+  }
+}
+
+/**
+ * Initiates a 7-day free trial subscription via Razorpay.
+ */
+export async function startSubscriptionTrial(userId: string, userEmail: string) {
+  if (!userId) {
+    throw new Error('User authentication required.');
+  }
+
+  // 1. Verify user hasn't already used their trial
+  const { data: profile } = await supabaseAdmin
+    .from('profiles')
+    .select('has_used_trial')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (profile?.has_used_trial) {
+    throw new Error('A 7-day free trial has already been used for this account.');
+  }
+
+  // Check if active subscription already exists
+  const { data: existingSub } = await supabaseAdmin
+    .from('subscriptions')
+    .select('id, status, trial_end')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (existingSub) {
+    if (['trialing', 'authenticated', 'active'].includes(existingSub.status)) {
+      throw new Error('You already have an active subscription or trial.');
+    }
+  }
+
+  // 2. Compute 7 days trial start_at unix timestamp for Razorpay
+  const trialDurationSeconds = 7 * 24 * 60 * 60;
+  const startAtUnix = Math.floor(Date.now() / 1000) + trialDurationSeconds;
+
+  // 3. Create Subscription in Razorpay
+  const rzpConfig = getRazorpayConfig();
+  const rzpSubscription = await createRazorpaySubscription({
+    planId: rzpConfig.planId,
+    totalCount: 60,
+    startAtUnix,
+    notes: {
+      user_id: userId,
+      email: userEmail,
+      trial_days: '7',
+    },
+  });
+
+  const trialStart = new Date().toISOString();
+  const trialEnd = new Date(startAtUnix * 1000).toISOString();
+
+  // 4. Save record into Supabase
+  await supabaseAdmin.from('subscriptions').upsert(
+    {
+      user_id: userId,
+      razorpay_subscription_id: rzpSubscription.id,
+      razorpay_plan_id: rzpSubscription.plan_id,
+      status: 'created',
+      trial_start: trialStart,
+      trial_end: trialEnd,
+      cancel_at_period_end: false,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+
+  return {
+    subscriptionId: rzpSubscription.id,
+    keyId: rzpConfig.keyId,
+    amount: 39900,
+    planName: 'DealGuard Pro',
+    trialDays: 7,
+    trialEnd,
+  };
+}
+
+/**
+ * Verifies the client authorization payment signature and transitions subscription to TRIALING.
+ */
+export async function verifySubscriptionAuthorization(params: {
+  userId: string;
+  paymentId: string;
+  subscriptionId: string;
+  signature: string;
+}) {
+  const { userId, paymentId, subscriptionId, signature } = params;
+
+  if (!paymentId || !subscriptionId || !signature) {
+    throw new Error('Missing payment or subscription verification parameters.');
+  }
+
+  // 1. Verify Razorpay cryptographic signature
+  const isValid = verifySubscriptionPaymentSignature(paymentId, subscriptionId, signature);
+  if (!isValid) {
+    throw new Error('Invalid Razorpay signature. Authorization verification failed.');
+  }
+
+  // 2. Fetch fresh status from Razorpay API
+  const rzpSub = await getRazorpaySubscription(subscriptionId);
+
+  // 3. Determine timestamps
+  const trialStart = new Date().toISOString();
+  // Use start_at from Razorpay if available, otherwise 7 days from now
+  const trialEnd = rzpSub.start_at
+    ? new Date(rzpSub.start_at * 1000).toISOString()
+    : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  // 4. Update Supabase subscriptions table
+  const { error: updateError } = await supabaseAdmin.from('subscriptions').upsert(
+    {
+      user_id: userId,
+      razorpay_subscription_id: subscriptionId,
+      razorpay_plan_id: rzpSub.plan_id,
+      status: 'trialing',
+      trial_start: trialStart,
+      trial_end: trialEnd,
+      cancel_at_period_end: false,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+
+  if (updateError) {
+    console.error('Failed to update subscription record in Supabase:', updateError);
+  }
+
+  // 5. Mark trial as used on user profile
+  await supabaseAdmin
+    .from('profiles')
+    .update({ has_used_trial: true })
+    .eq('user_id', userId);
+
+  return {
+    success: true,
+    status: 'TRIALING',
+    trialEnd,
+    subscriptionId,
+  };
+}
+
+/**
+ * Cancels a subscription through the Razorpay API and syncs with Supabase.
+ */
+export async function cancelSubscription(userId: string) {
+  if (!userId) {
+    throw new Error('User authentication required.');
+  }
+
+  const { data: sub, error } = await supabaseAdmin
+    .from('subscriptions')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error || !sub || !sub.razorpay_subscription_id) {
+    throw new Error('No active subscription found to cancel.');
+  }
+
+  const now = new Date();
+  const isTrial = sub.status === 'trialing' || sub.status === 'authenticated';
+  // If in trial, cancel immediately so mandate is never charged at day 7!
+  // If already paid, cancel at period end so access remains active until paid period ends.
+  const cancelAtCycleEnd = !isTrial;
+
+  // 1. Call Razorpay API
+  await cancelRazorpaySubscription(sub.razorpay_subscription_id, cancelAtCycleEnd);
+
+  // 2. Update Supabase
+  const newStatus = isTrial ? 'cancelled' : sub.status;
+  await supabaseAdmin
+    .from('subscriptions')
+    .update({
+      cancel_at_period_end: true,
+      status: newStatus,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', userId);
+
+  return {
+    success: true,
+    status: newStatus,
+    cancelAtPeriodEnd: true,
+  };
+}
+
+/**
+ * Handles incoming Razorpay Webhook notifications with signature verification and idempotency.
+ */
+export async function processRazorpayWebhook(params: {
+  rawBody: string | Buffer;
+  signature: string;
+  eventId?: string;
+  payload: any;
+}) {
+  const { rawBody, signature, eventId, payload } = params;
+
+  // 1. Webhook signature validation
+  const isValid = verifyWebhookSignature(rawBody, signature);
+  if (!isValid) {
+    throw new Error('Invalid Razorpay webhook signature.');
+  }
+
+  const rzpEvent = payload.event;
+  const subEntity = payload.payload?.subscription?.entity;
+  const paymentEntity = payload.payload?.payment?.entity;
+  const effectiveEventId = eventId || payload.id || `evt_${Date.now()}`;
+
+  // 2. Idempotency Check
+  const { data: existingEvent } = await supabaseAdmin
+    .from('subscription_webhook_events')
+    .select('id')
+    .eq('event_id', effectiveEventId)
+    .maybeSingle();
+
+  if (existingEvent) {
+    return { received: true, duplicate: true };
+  }
+
+  // 3. Process event
+  const subscriptionId = subEntity?.id || paymentEntity?.subscription_id;
+
+  if (subscriptionId) {
+    const { data: subRecord } = await supabaseAdmin
+      .from('subscriptions')
+      .select('*')
+      .eq('razorpay_subscription_id', subscriptionId)
+      .maybeSingle();
+
+    if (subRecord) {
+      let updatedStatus = subRecord.status;
+      let currentPeriodStart = subRecord.current_period_start;
+      let currentPeriodEnd = subRecord.current_period_end;
+      let cancelAtPeriodEnd = subRecord.cancel_at_period_end;
+
+      if (subEntity?.current_start) {
+        currentPeriodStart = new Date(subEntity.current_start * 1000).toISOString();
+      }
+      if (subEntity?.current_end) {
+        currentPeriodEnd = new Date(subEntity.current_end * 1000).toISOString();
+      }
+
+      switch (rzpEvent) {
+        case 'subscription.authenticated':
+          updatedStatus = 'trialing';
+          break;
+
+        case 'subscription.activated':
+          updatedStatus = 'active';
+          break;
+
+        case 'subscription.charged':
+        case 'invoice.paid':
+          updatedStatus = 'active';
+          break;
+
+        case 'subscription.pending':
+          updatedStatus = 'pending';
+          break;
+
+        case 'subscription.halted':
+          updatedStatus = 'halted';
+          break;
+
+        case 'subscription.cancelled':
+          updatedStatus = 'cancelled';
+          cancelAtPeriodEnd = true;
+          break;
+
+        case 'subscription.completed':
+          updatedStatus = 'completed';
+          break;
+
+        case 'payment.failed':
+          updatedStatus = 'pending';
+          break;
+      }
+
+      await supabaseAdmin
+        .from('subscriptions')
+        .update({
+          status: updatedStatus,
+          current_period_start: currentPeriodStart,
+          current_period_end: currentPeriodEnd,
+          cancel_at_period_end: cancelAtPeriodEnd,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('razorpay_subscription_id', subscriptionId);
+    }
+  }
+
+  // 4. Log event for idempotency
+  await supabaseAdmin.from('subscription_webhook_events').insert({
+    event_id: effectiveEventId,
+    event_type: rzpEvent,
+    subscription_id: subscriptionId || null,
+    payload,
+    processed_at: new Date().toISOString(),
+  });
+
+  return { received: true, event: rzpEvent };
+}

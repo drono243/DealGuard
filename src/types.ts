@@ -57,3 +57,53 @@ export interface FAQItem {
   question: string;
   answer: string;
 }
+
+export type SubscriptionStatus =
+  | 'created'
+  | 'authenticated'
+  | 'trialing'
+  | 'active'
+  | 'pending'
+  | 'past_due'
+  | 'halted'
+  | 'cancelled'
+  | 'completed'
+  | 'expired';
+
+export type SubscriptionAccessState =
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'NO_SUBSCRIPTION';
+
+export interface DbSubscription {
+  id: string;
+  user_id: string;
+  razorpay_customer_id: string | null;
+  razorpay_subscription_id: string | null;
+  razorpay_plan_id: string | null;
+  status: SubscriptionStatus;
+  trial_start: string | null;
+  trial_end: string | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubscriptionStatusResponse {
+  status: SubscriptionAccessState;
+  rawStatus: SubscriptionStatus | null;
+  isPremium: boolean;
+  trialEnd: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  subscriptionId: string | null;
+  planName: string;
+  amount: number;
+  hasUsedTrial: boolean;
+}
+
