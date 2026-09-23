@@ -1,6 +1,6 @@
 {
   "name": "DealGuard",
-  "description": "DealGuard helps creators track brand payments, deadlines, and content usage rights in one place so nothing slips through the cracks.",
+  "description": "DealGuard helps you verify online deals, identify potential scams, and make safer purchasing decisions before you pay.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
