@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, ArrowRight, Lock, Mail, User, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 export const SignupPage: React.FC = () => {
   const { user, loading: authLoading, signUpWithEmail, signInWithGoogle, isConfigured } = useAuth();
+  const { subscription, loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   const [fullName, setFullName] = useState('');
@@ -34,9 +36,17 @@ export const SignupPage: React.FC = () => {
 
   useEffect(() => {
     if (!authLoading && user) {
-      navigate('/app');
+      // If subscription check is still underway, wait
+      if (subLoading) return;
+
+      // Existing subscribed users go to /app; new/unsubscribed users must activate
+      if (isPremium) {
+        navigate('/app');
+      } else {
+        navigate('/activate');
+      }
     }
-  }, [user, authLoading, navigate]);
+  }, [user, authLoading, subLoading, isPremium, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +80,8 @@ export const SignupPage: React.FC = () => {
         setErrorMessage(error);
       }
     } else {
-      navigate('/app');
+      // New user accounts must activate their 7-day trial before accessing the dashboard
+      navigate('/activate');
     }
   };
 

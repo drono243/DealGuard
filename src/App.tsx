@@ -6,8 +6,10 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from './contexts/RouterContext';
 import { useAuth } from './contexts/AuthContext';
+import { useSubscription } from './contexts/SubscriptionContext';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
+import { ActivatePage } from './pages/ActivatePage';
 import { AppLayout } from './components/AppLayout';
 import { OverviewView } from './pages/app/OverviewView';
 import { DealsView } from './pages/app/DealsView';
@@ -35,6 +37,7 @@ import { StartFreeModal } from './components/StartFreeModal';
 export default function App() {
   const { path, navigate } = useRouter();
   const { user, loading: authLoading } = useAuth();
+  const { subscription, isPremium, loading: subLoading } = useSubscription();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const handleOpenModal = () => {
@@ -43,6 +46,16 @@ export default function App() {
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
+  };
+
+  const handleLandingCTA = () => {
+    if (!user) {
+      navigate('/signup');
+    } else if (isPremium) {
+      navigate('/app');
+    } else {
+      navigate('/activate');
+    }
   };
 
   // Restrained IntersectionObserver for smooth scroll-reveal on landing page
@@ -76,6 +89,11 @@ export default function App() {
     return () => observer.disconnect();
   }, [path]);
 
+  // Dedicated Subscription Activation Page
+  if (path === '/activate') {
+    return <ActivatePage />;
+  }
+
   // Auth pages
   if (path === '/login') {
     return <LoginPage />;
@@ -87,12 +105,13 @@ export default function App() {
 
   // Authenticated App shell & sub-views
   if (path.startsWith('/app')) {
-    if (authLoading) {
+    // Prevent screen flicker while checking authentication and subscription
+    if (authLoading || subLoading) {
       return (
         <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
           <div className="space-y-3 text-center">
             <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Authenticating DealGuard...</p>
+            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard subscription status...</p>
           </div>
         </div>
       );
@@ -100,6 +119,23 @@ export default function App() {
 
     if (!user) {
       return <LoginPage />;
+    }
+
+    // Settings page remains accessible so users can view profile or manage billing
+    const isSettingsPage = path === '/app/settings' || path === '/app/settings/';
+
+    // SUBSCRIPTION GATE:
+    // If user has no active trial or subscription, redirect immediately to /activate
+    if (!isPremium && !isSettingsPage) {
+      navigate('/activate');
+      return (
+        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+          <div className="space-y-3 text-center">
+            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-mono text-zinc-400">Redirecting to subscription activation...</p>
+          </div>
+        </div>
+      );
     }
 
     // Determine sub-view
@@ -130,26 +166,26 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] relative selection:bg-[#2d1b18] selection:text-[#ffedd5]">
       {/* Navbar */}
-      <Navbar onOpenStartFree={() => navigate('/signup')} />
+      <Navbar onOpenStartFree={handleLandingCTA} />
 
       {/* Main Page Flow */}
       <main>
-        <Hero onOpenStartFree={() => navigate('/signup')} />
+        <Hero onOpenStartFree={handleLandingCTA} />
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
           <ProblemSection />
         </div>
 
         <div id="features" className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <PaymentDashboard onActionClick={() => navigate('/signup')} />
+          <PaymentDashboard onActionClick={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <UsageDashboard onActionClick={() => navigate('/signup')} />
+          <UsageDashboard onActionClick={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <FollowUpDashboard onActionClick={() => navigate('/signup')} />
+          <FollowUpDashboard onActionClick={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
@@ -157,7 +193,7 @@ export default function App() {
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <ProductPreview onAddDealClick={() => navigate('/signup')} />
+          <ProductPreview onAddDealClick={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
@@ -165,7 +201,7 @@ export default function App() {
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <Pricing onStartFree={() => navigate('/signup')} />
+          <Pricing onStartFree={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
@@ -173,7 +209,7 @@ export default function App() {
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <CTA onStartFree={() => navigate('/signup')} />
+          <CTA onStartFree={handleLandingCTA} />
         </div>
       </main>
 

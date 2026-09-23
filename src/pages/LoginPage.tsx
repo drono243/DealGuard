@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, ArrowRight, Lock, Mail, AlertCircle, Clock, CreditCard, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 export const LoginPage: React.FC = () => {
   const { user, loading: authLoading, signInWithEmail, signInWithGoogle, isConfigured } = useAuth();
+  const { subscription, loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   const [email, setEmail] = useState('');
@@ -32,9 +34,16 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     if (!authLoading && user) {
-      navigate('/app');
+      if (subLoading) return;
+
+      // Existing subscribed users go to /app; accounts without active trial/sub go to /activate
+      if (isPremium) {
+        navigate('/app');
+      } else {
+        navigate('/activate');
+      }
     }
-  }, [user, authLoading, navigate]);
+  }, [user, authLoading, subLoading, isPremium, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,9 +66,8 @@ export const LoginPage: React.FC = () => {
       } else {
         setErrorMessage(error);
       }
-    } else {
-      navigate('/app');
     }
+    // Navigation is automatically governed by the useEffect subscription check above
   };
 
   const handleGoogleSignIn = async () => {

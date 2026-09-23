@@ -18,7 +18,7 @@ const SubscriptionContext = createContext<SubscriptionContextType | undefined>(u
 export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, session } = useAuth();
   const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(Boolean(user));
 
   const getAuthHeaders = useCallback(() => {
     const headers: Record<string, string> = {
@@ -33,6 +33,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const refreshSubscription = useCallback(async () => {
     if (!user || !session?.access_token) {
       setSubscription(null);
+      setLoading(false);
       return;
     }
 
@@ -46,7 +47,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         const data: SubscriptionStatusResponse = await res.json();
         setSubscription(data);
       } else {
-        // If unconfigured or demo user, fallback
+        // Fallback when subscription record doesn't exist yet
         setSubscription({
           status: 'NO_SUBSCRIPTION',
           rawStatus: null,
@@ -72,6 +73,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       refreshSubscription();
     } else {
       setSubscription(null);
+      setLoading(false);
     }
   }, [user, session?.access_token, refreshSubscription]);
 
@@ -91,10 +93,27 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       const createData = await createRes.json();
       if (!createRes.ok) {
-        throw new Error(createData?.error || 'Failed to initiate trial subscription');
+        const technicalError = createData?.error || 'Failed to initiate trial subscription';
+        if (
+          technicalError.includes('RAZORPAY') ||
+          technicalError.includes('Plan ID is missing') ||
+          technicalError.includes('API keys')
+        ) {
+          console.error('[DealGuard Subscriptions] Technical server error:', technicalError);
+          throw new Error('Subscription setup is currently unavailable. Please try again later.');
+        }
+        throw new Error(technicalError);
       }
 
-      const { subscriptionId, keyId } = createData;
+      const subscriptionId = createData.subscriptionId;
+      const keyId =
+        createData.keyId ||
+        (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAZORPAY_KEY_ID) ||
+        '';
+
+      if (!keyId) {
+        throw new Error('Payment gateway key is not available. Please verify configuration.');
+      }
 
       // 2. Open Razorpay Checkout modal for user to authorize mandate
       const authResult = await openRazorpayCheckout({
