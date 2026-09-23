@@ -1,27 +1,40 @@
-import { createMonthlyPlan } from '../../src/server/razorpayClient';
+import { createMonthlyPlan, createYearlyPlan } from '../../src/server/razorpayClient';
 import { authenticateRequest } from '../../src/server/supabaseAdmin';
+import { sendJson, parseJsonBody } from '../../src/server/apiUtils';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed' });
+    res.setHeader?.('Allow', 'POST');
+    return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
   try {
-    const authHeader = req.headers.authorization || req.headers.Authorization;
+    const authHeader = req.headers?.authorization || req.headers?.Authorization;
     const user = await authenticateRequest(authHeader);
 
     if (!user) {
-      return res.status(401).json({ error: 'Authentication required' });
+      return sendJson(res, 401, { error: 'Authentication required' });
     }
 
-    const plan = await createMonthlyPlan('DealGuard Pro', 39900);
-    return res.status(200).json({
-      message: 'Plan created successfully in Razorpay! Add RAZORPAY_PLAN_ID to your environment variables.',
-      plan,
+    const body = await parseJsonBody(req);
+    const planType = body?.planType || 'all';
+
+    let result: any = {};
+    if (planType === 'monthly' || planType === 'all') {
+      const monthly = await createMonthlyPlan('DealGuard Pro (Monthly)', 39900);
+      result.monthlyPlan = monthly;
+    }
+    if (planType === 'yearly' || planType === 'all') {
+      const yearly = await createYearlyPlan('DealGuard Pro (Yearly)', 359900);
+      result.yearlyPlan = yearly;
+    }
+
+    return sendJson(res, 200, {
+      message: 'Plans created successfully in Razorpay! Add the plan IDs to your environment variables.',
+      result,
     });
   } catch (error: any) {
     console.error('Plan setup error:', error);
-    return res.status(400).json({ error: error.message || 'Failed to create plan' });
+    return sendJson(res, 400, { error: error?.message || 'Failed to create plan' });
   }
 }

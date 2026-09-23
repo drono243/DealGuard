@@ -8,7 +8,7 @@ interface SubscriptionContextType {
   loading: boolean;
   isPremium: boolean;
   trialDaysRemaining: number | null;
-  startTrial: () => Promise<{ success: boolean; error?: string }>;
+  startTrial: (cycle?: 'monthly' | 'yearly') => Promise<{ success: boolean; error?: string }>;
   cancelUserSubscription: () => Promise<{ success: boolean; error?: string }>;
   refreshSubscription: () => Promise<void>;
 }
@@ -77,7 +77,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [user, session?.access_token, refreshSubscription]);
 
-  const startTrial = async (): Promise<{ success: boolean; error?: string }> => {
+  const startTrial = async (cycle: 'monthly' | 'yearly' = 'monthly'): Promise<{ success: boolean; error?: string }> => {
     if (!user || !session?.access_token) {
       return { success: false, error: 'Please log in to start your trial.' };
     }
@@ -89,22 +89,36 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const createRes = await fetch('/api/subscription/create', {
         method: 'POST',
         headers: getAuthHeaders(),
+        body: JSON.stringify({ billingCycle: cycle }),
       });
 
-      const createData = await createRes.json();
+      // Safely read raw text first to prevent "Unexpected token 'A'" if server responds with non-JSON
+      const rawText = await createRes.text();
+      let createData: any = null;
+      try {
+        createData = rawText ? JSON.parse(rawText) : {};
+      } catch (parseErr) {
+        console.error('[DealGuard API Non-JSON Response]', {
+          status: createRes.status,
+          statusText: createRes.statusText,
+          rawResponse: rawText,
+        });
+        throw new Error('Unable to start your trial. Please try again.');
+      }
+
       if (!createRes.ok) {
-        const technicalError = createData?.error || 'Failed to initiate trial subscription';
+        const technicalError = createData?.details || createData?.error || 'Failed to initiate trial subscription';
         if (
           technicalError.includes('RAZORPAY_KEY_ID') ||
           technicalError.includes('RAZORPAY_KEY_SECRET') ||
-          technicalError.includes('API keys')
+          technicalError.includes('API credentials')
         ) {
           console.error('[DealGuard Subscriptions] Missing keys:', technicalError);
           throw new Error('Payment gateway configuration is missing (RAZORPAY_KEY_ID / SECRET). Please add your Razorpay API keys in environment settings.');
         }
-        if (technicalError.includes('Plan ID is missing') || technicalError.includes('RAZORPAY_PLAN_ID')) {
+        if (technicalError.includes('Plan ID is missing') || technicalError.includes('RAZORPAY_')) {
           console.error('[DealGuard Subscriptions] Missing Plan:', technicalError);
-          throw new Error('Razorpay Plan ID is missing. Please configure RAZORPAY_PLAN_ID in your environment.');
+          throw new Error(technicalError);
         }
         throw new Error(technicalError);
       }
@@ -120,10 +134,11 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       // 2. Open Razorpay Checkout modal for user to authorize mandate
+      const planDisplayName = createData.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro');
       const authResult = await openRazorpayCheckout({
         keyId,
         subscriptionId,
-        planName: 'DealGuard Pro',
+        planName: planDisplayName,
         userEmail: user.email || '',
         userName: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Creator',
       });
@@ -139,7 +154,14 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         }),
       });
 
-      const verifyData = await verifyRes.json();
+      const verifyRawText = await verifyRes.text();
+      let verifyData: any = null;
+      try {
+        verifyData = verifyRawText ? JSON.parse(verifyRawText) : {};
+      } catch {
+        throw new Error('Failed to verify subscription authorization.');
+      }
+
       if (!verifyRes.ok) {
         throw new Error(verifyData?.error || 'Failed to verify subscription authorization.');
       }

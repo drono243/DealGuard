@@ -6,6 +6,7 @@ import {
   verifySubscriptionPaymentSignature,
   verifyWebhookSignature,
   getRazorpayConfig,
+  getPlanDetailsForCycle,
 } from './razorpayClient';
 import { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types';
 
@@ -146,12 +147,19 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 }
 
 /**
- * Initiates a 7-day free trial subscription via Razorpay.
+ * Initiates a 7-day free trial subscription via Razorpay for monthly or yearly plans.
  */
-export async function startSubscriptionTrial(userId: string, userEmail: string) {
+export async function startSubscriptionTrial(
+  userId: string,
+  userEmail: string,
+  billingCycle: 'monthly' | 'yearly' = 'monthly'
+) {
   if (!userId) {
     throw new Error('User authentication required.');
   }
+
+  // Validate and sanitize billing cycle
+  const cycle: 'monthly' | 'yearly' = billingCycle === 'yearly' ? 'yearly' : 'monthly';
 
   // 1. Verify user hasn't already used their trial
   const { data: profile } = await supabaseAdmin
@@ -177,19 +185,23 @@ export async function startSubscriptionTrial(userId: string, userEmail: string) 
     }
   }
 
-  // 2. Compute 7 days trial start_at unix timestamp for Razorpay
+  // 2. Resolve plan details based on selected billing cycle
+  const planInfo = getPlanDetailsForCycle(cycle);
+
+  // 3. Compute 7 days trial start_at unix timestamp for Razorpay
   const trialDurationSeconds = 7 * 24 * 60 * 60;
   const startAtUnix = Math.floor(Date.now() / 1000) + trialDurationSeconds;
 
-  // 3. Create Subscription in Razorpay
+  // 4. Create Subscription in Razorpay with start_at for 7-day trial
   const rzpConfig = getRazorpayConfig();
   const rzpSubscription = await createRazorpaySubscription({
-    planId: rzpConfig.planId,
-    totalCount: 60,
+    planId: planInfo.planId,
+    totalCount: planInfo.totalCount,
     startAtUnix,
     notes: {
       user_id: userId,
       email: userEmail,
+      plan_cycle: cycle,
       trial_days: '7',
     },
   });
@@ -197,7 +209,7 @@ export async function startSubscriptionTrial(userId: string, userEmail: string) 
   const trialStart = new Date().toISOString();
   const trialEnd = new Date(startAtUnix * 1000).toISOString();
 
-  // 4. Save record into Supabase
+  // 5. Save initial record into Supabase
   await supabaseAdmin.from('subscriptions').upsert(
     {
       user_id: userId,
@@ -215,8 +227,10 @@ export async function startSubscriptionTrial(userId: string, userEmail: string) 
   return {
     subscriptionId: rzpSubscription.id,
     keyId: rzpConfig.keyId,
-    amount: 39900,
-    planName: 'DealGuard Pro',
+    amount: planInfo.amount,
+    currency: planInfo.currency,
+    planName: planInfo.planName,
+    billingCycle: cycle,
     trialDays: 7,
     trialEnd,
   };
@@ -238,7 +252,7 @@ export async function verifySubscriptionAuthorization(params: {
   }
 
   // 1. Verify Razorpay cryptographic signature
-  const isValid = verifySubscriptionPaymentSignature(paymentId, subscriptionId, signature);
+  const isValid = verifySubscriptionPaymentSignature({ paymentId, subscriptionId, signature });
   if (!isValid) {
     throw new Error('Invalid Razorpay signature. Authorization verification failed.');
   }

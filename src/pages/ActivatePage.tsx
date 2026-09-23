@@ -21,6 +21,7 @@ export const ActivatePage: React.FC = () => {
   const { subscription, loading: subLoading, isPremium, startTrial } = useSubscription();
   const { navigate } = useRouter();
 
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -36,7 +37,7 @@ export const ActivatePage: React.FC = () => {
     setProcessing(true);
 
     try {
-      const result = await startTrial();
+      const result = await startTrial(billingCycle);
       if (!result.success) {
         setErrorMessage(
           result.error || 'Failed to initialize subscription. Please try again.'
@@ -60,7 +61,9 @@ export const ActivatePage: React.FC = () => {
 
   const features = [
     '7 days free with full platform access',
-    'Then ₹399/month recurring monthly plan',
+    billingCycle === 'monthly'
+      ? 'Then ₹399/month recurring monthly plan'
+      : 'Then ₹3,599/year recurring annual plan (Save 25%)',
     'Cancel anytime before trial ends to avoid charges',
     'Secure recurring mandate authorization through Razorpay',
     'Automated overdue payment follow-up reminders',
@@ -129,7 +132,7 @@ export const ActivatePage: React.FC = () => {
         <div className="w-full max-w-xl">
           <div className="rounded-2xl bg-[#0f1118] border border-white/[0.1] p-6 sm:p-9 shadow-2xl relative">
             
-            {/* 4. REAL SUBSCRIPTION STATUS SECTION */}
+            {/* REAL SUBSCRIPTION STATUS SECTION */}
             {user && (isTrialActive || isSubActive) ? (
               <div className="space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium">
@@ -149,7 +152,7 @@ export const ActivatePage: React.FC = () => {
                   </h1>
                   <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                     {isTrialActive
-                      ? `You currently have full premium access to DealGuard. Your first recurring charge of ₹399/month will occur on ${
+                      ? `You currently have full premium access to DealGuard. Your first recurring charge will occur on ${
                           subscription?.trialEnd
                             ? new Date(subscription.trialEnd).toLocaleDateString()
                             : 'the end of your trial'
@@ -161,7 +164,9 @@ export const ActivatePage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
                   <div className="flex justify-between text-zinc-400">
                     <span>Plan:</span>
-                    <span className="text-white font-medium">DealGuard Pro (₹399/mo)</span>
+                    <span className="text-white font-medium">
+                      {subscription?.planName || 'DealGuard Pro'}
+                    </span>
                   </div>
                   <div className="flex justify-between text-zinc-400">
                     <span>Status:</span>
@@ -216,12 +221,43 @@ export const ActivatePage: React.FC = () => {
                 </h1>
 
                 <p className="mt-2 text-sm sm:text-base font-medium text-amber-300/90 font-mono">
-                  ₹399/month after your 7-day free trial
+                  {billingCycle === 'monthly'
+                    ? '₹399/month after your 7-day free trial'
+                    : '₹3,599/year after your 7-day free trial (save 25%)'}
                 </p>
 
                 <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                   Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard.
                 </p>
+
+                {/* Plan Toggle (Monthly / Yearly) */}
+                <div className="mt-5 p-1 rounded-xl bg-zinc-900/90 border border-white/[0.08] grid grid-cols-2 gap-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('monthly')}
+                    className={`py-2 px-3 rounded-lg font-medium transition-all ${
+                      billingCycle === 'monthly'
+                        ? 'bg-zinc-800 text-white shadow-sm'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Monthly (₹399/mo)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('yearly')}
+                    className={`py-2 px-3 rounded-lg font-medium transition-all flex items-center justify-center gap-1.5 ${
+                      billingCycle === 'yearly'
+                        ? 'bg-zinc-800 text-white shadow-sm'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <span>Yearly (₹3,599/yr)</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 font-mono">
+                      Save 25%
+                    </span>
+                  </button>
+                </div>
 
                 {/* Error Banner */}
                 {errorMessage && (
@@ -235,11 +271,19 @@ export const ActivatePage: React.FC = () => {
                 )}
 
                 {/* Clear Explanation Card */}
-                <div className="mt-6 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
+                <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
                   <div className="flex items-baseline justify-between">
                     <div>
-                      <h3 className="text-base font-semibold text-white">DealGuard Pro</h3>
-                      <p className="text-xs text-zinc-400 mt-0.5">Monthly recurring creator plan</p>
+                      <h3 className="text-base font-semibold text-white">
+                        {billingCycle === 'monthly'
+                          ? 'DealGuard Pro (Monthly)'
+                          : 'DealGuard Pro (Yearly)'}
+                      </h3>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        {billingCycle === 'monthly'
+                          ? 'Monthly recurring creator plan'
+                          : 'Annual creator plan • Billed once yearly'}
+                      </p>
                     </div>
                     <div className="text-right">
                       <div className="flex items-baseline gap-1">
@@ -249,7 +293,7 @@ export const ActivatePage: React.FC = () => {
                         <span className="text-xs text-zinc-400 font-mono">today</span>
                       </div>
                       <span className="text-[11px] font-mono text-zinc-400">
-                        then ₹399/month
+                        {billingCycle === 'monthly' ? 'then ₹399/month' : 'then ₹3,599/year'}
                       </span>
                     </div>
                   </div>
@@ -264,11 +308,11 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Note: You won't be charged ₹399 today */}
+                {/* Note: You won't be charged today */}
                 <div className="mt-4 p-3 rounded-lg bg-zinc-950/80 border border-amber-500/20 text-[12px] text-amber-200/90 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>
-                    <strong>Important:</strong> You won't be charged ₹399 today. Your recurring monthly billing starts after your 7-day free trial.
+                    <strong>Important:</strong> You won't be charged {billingCycle === 'monthly' ? '₹399' : '₹3,599'} today. Your recurring billing starts after your 7-day free trial.
                   </span>
                 </div>
 

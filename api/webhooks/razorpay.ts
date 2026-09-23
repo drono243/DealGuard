@@ -1,4 +1,5 @@
 import { processRazorpayWebhook } from '../../src/server/subscriptionService';
+import { sendJson } from '../../src/server/apiUtils';
 
 export const config = {
   api: {
@@ -7,6 +8,14 @@ export const config = {
 };
 
 async function getRawBody(readable: any): Promise<Buffer> {
+  // If express.raw() already parsed it into a Buffer
+  if (Buffer.isBuffer(readable.body)) {
+    return readable.body;
+  }
+  if (typeof readable.body === 'string') {
+    return Buffer.from(readable.body, 'utf8');
+  }
+
   const chunks: Buffer[] = [];
   for await (const chunk of readable) {
     chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
@@ -16,8 +25,8 @@ async function getRawBody(readable: any): Promise<Buffer> {
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed' });
+    res.setHeader?.('Allow', 'POST');
+    return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
   try {
@@ -30,7 +39,7 @@ export default async function handler(req: any, res: any) {
       req.headers['X-Razorpay-Event-Id'];
 
     if (!signature) {
-      return res.status(400).json({ error: 'Missing X-Razorpay-Signature header' });
+      return sendJson(res, 400, { error: 'Missing X-Razorpay-Signature header' });
     }
 
     const payloadText = rawBuffer.toString('utf8');
@@ -38,7 +47,7 @@ export default async function handler(req: any, res: any) {
     try {
       parsedPayload = JSON.parse(payloadText);
     } catch {
-      return res.status(400).json({ error: 'Invalid JSON payload' });
+      return sendJson(res, 400, { error: 'Invalid JSON payload' });
     }
 
     const result = await processRazorpayWebhook({
@@ -48,9 +57,9 @@ export default async function handler(req: any, res: any) {
       payload: parsedPayload,
     });
 
-    return res.status(200).json(result);
+    return sendJson(res, 200, result);
   } catch (error: any) {
     console.error('Webhook processing error:', error);
-    return res.status(400).json({ error: error.message || 'Webhook processing failed' });
+    return sendJson(res, 400, { error: error?.message || 'Webhook processing failed' });
   }
 }

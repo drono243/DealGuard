@@ -4,7 +4,8 @@ export interface RazorpayConfig {
   keyId: string;
   keySecret: string;
   webhookSecret: string;
-  planId: string;
+  monthlyPlanId: string;
+  yearlyPlanId: string;
 }
 
 export function getRazorpayConfig(): RazorpayConfig {
@@ -15,9 +16,56 @@ export function getRazorpayConfig(): RazorpayConfig {
 
   const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
-  const planId = process.env.RAZORPAY_PLAN_ID || '';
 
-  return { keyId, keySecret, webhookSecret, planId };
+  // Monthly plan: check RAZORPAY_MONTHLY_PLAN_ID then fall back to RAZORPAY_PLAN_ID
+  const monthlyPlanId =
+    process.env.RAZORPAY_MONTHLY_PLAN_ID ||
+    process.env.RAZORPAY_PLAN_ID ||
+    '';
+
+  // Yearly plan
+  const yearlyPlanId =
+    process.env.RAZORPAY_YEARLY_PLAN_ID ||
+    '';
+
+  return { keyId, keySecret, webhookSecret, monthlyPlanId, yearlyPlanId };
+}
+
+export function getPlanDetailsForCycle(cycle: 'monthly' | 'yearly' = 'monthly') {
+  const config = getRazorpayConfig();
+
+  if (cycle === 'yearly') {
+    const planId = config.yearlyPlanId;
+    if (!planId) {
+      throw new Error(
+        'Razorpay Yearly Plan ID is missing. Please set RAZORPAY_YEARLY_PLAN_ID in your environment.'
+      );
+    }
+    return {
+      planId,
+      amount: 359900, // ₹3,599 in paise
+      currency: 'INR',
+      interval: 'yearly',
+      planName: 'DealGuard Pro (Yearly)',
+      totalCount: 5, // 5 years
+    };
+  }
+
+  // Monthly
+  const planId = config.monthlyPlanId;
+  if (!planId) {
+    throw new Error(
+      'Razorpay Monthly Plan ID is missing. Please set RAZORPAY_MONTHLY_PLAN_ID or RAZORPAY_PLAN_ID in your environment.'
+    );
+  }
+  return {
+    planId,
+    amount: 39900, // ₹399 in paise
+    currency: 'INR',
+    interval: 'monthly',
+    planName: 'DealGuard Pro (Monthly)',
+    totalCount: 60, // 5 years of months
+  };
 }
 
 function getAuthHeader(keyId: string, keySecret: string): string {
@@ -28,7 +76,7 @@ function getAuthHeader(keyId: string, keySecret: string): string {
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 
 export interface CreateSubscriptionParams {
-  planId?: string;
+  planId: string;
   totalCount?: number;
   startAtUnix?: number;
   notes?: Record<string, string>;
@@ -58,29 +106,34 @@ export interface RazorpaySubscriptionResponse {
   error?: {
     code: string;
     description: string;
+    field?: string;
+    source?: string;
+    step?: string;
+    reason?: string;
   };
 }
 
 /**
- * Creates a Razorpay Subscription with an optional start_at timestamp for a free trial.
+ * Creates a Razorpay Subscription with start_at timestamp for a 7-day free trial.
  */
 export async function createRazorpaySubscription(
   params: CreateSubscriptionParams
 ): Promise<RazorpaySubscriptionResponse> {
-  const { keyId, keySecret, planId: defaultPlanId } = getRazorpayConfig();
+  const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
+    throw new Error(
+      'Razorpay API credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured in your environment.'
+    );
   }
 
-  const activePlanId = params.planId || defaultPlanId;
-  if (!activePlanId) {
-    throw new Error('Razorpay Plan ID is missing. Please set RAZORPAY_PLAN_ID.');
+  if (!params.planId) {
+    throw new Error('Razorpay Plan ID is missing.');
   }
 
   const payload: Record<string, unknown> = {
-    plan_id: activePlanId,
-    total_count: params.totalCount || 60, // 5 years of monthly cycles
+    plan_id: params.planId,
+    total_count: params.totalCount || 60,
     quantity: 1,
     customer_notify: params.customerNotify !== undefined ? params.customerNotify : 1,
   };
@@ -92,6 +145,12 @@ export async function createRazorpaySubscription(
   if (params.notes) {
     payload.notes = params.notes;
   }
+
+  console.log('[Razorpay Subscriptions] Outgoing create request:', {
+    plan_id: payload.plan_id,
+    total_count: payload.total_count,
+    start_at: payload.start_at,
+  });
 
   const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions`, {
     method: 'POST',
@@ -105,55 +164,40 @@ export async function createRazorpaySubscription(
   const data = (await response.json()) as RazorpaySubscriptionResponse;
 
   if (!response.ok) {
+    console.error('[Razorpay Subscription Create Failed]', {
+      httpStatus: response.status,
+      statusText: response.statusText,
+      error: data?.error,
+    });
     const errorMsg = data?.error?.description || `Razorpay error: ${response.statusText}`;
     throw new Error(errorMsg);
   }
 
-  return data;
-}
-
-/**
- * Retrieves the status and details of an existing Razorpay Subscription.
- */
-export async function getRazorpaySubscription(
-  subscriptionId: string
-): Promise<RazorpaySubscriptionResponse> {
-  const { keyId, keySecret } = getRazorpayConfig();
-
-  if (!keyId || !keySecret) {
-    throw new Error('Razorpay API keys are not configured.');
-  }
-
-  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${subscriptionId}`, {
-    method: 'GET',
-    headers: {
-      Authorization: getAuthHeader(keyId, keySecret),
-    },
+  console.log('[Razorpay Subscription Created Successfully]', {
+    id: data.id,
+    plan_id: data.plan_id,
+    status: data.status,
   });
 
-  const data = (await response.json()) as RazorpaySubscriptionResponse;
-
-  if (!response.ok) {
-    const errorMsg = data?.error?.description || `Razorpay error: ${response.statusText}`;
-    throw new Error(errorMsg);
-  }
-
   return data;
 }
 
 /**
- * Cancels a subscription in Razorpay.
- * @param cancelAtCycleEnd If true (1), subscription remains active until period ends. If false (0), cancels immediately (used during free trial).
+ * Cancels an active or trialing Razorpay subscription.
  */
 export async function cancelRazorpaySubscription(
   subscriptionId: string,
-  cancelAtCycleEnd = false
+  cancelAtCycleEnd: boolean = true
 ): Promise<RazorpaySubscriptionResponse> {
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error('Razorpay API keys are not configured.');
+    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
   }
+
+  const payload = {
+    cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0,
+  };
 
   const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${subscriptionId}/cancel`, {
     method: 'POST',
@@ -161,9 +205,7 @@ export async function cancelRazorpaySubscription(
       'Content-Type': 'application/json',
       Authorization: getAuthHeader(keyId, keySecret),
     },
-    body: JSON.stringify({
-      cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0,
-    }),
+    body: JSON.stringify(payload),
   });
 
   const data = (await response.json()) as RazorpaySubscriptionResponse;
@@ -177,17 +219,110 @@ export async function cancelRazorpaySubscription(
 }
 
 /**
- * Creates the standard monthly ₹399 plan in Razorpay if not already set.
+ * Fetches real-time subscription details directly from Razorpay.
  */
-export async function createMonthlyPlan(
-  planName = 'DealGuard Pro',
-  amountInPaise = 39900
-): Promise<{ id: string; name: string; amount: number }> {
+export async function getRazorpaySubscription(
+  subscriptionId: string
+): Promise<RazorpaySubscriptionResponse> {
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error('Razorpay credentials not configured.');
+    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
   }
+
+  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${subscriptionId}`, {
+    method: 'GET',
+    headers: {
+      Authorization: getAuthHeader(keyId, keySecret),
+    },
+  });
+
+  const data = (await response.json()) as RazorpaySubscriptionResponse;
+
+  if (!response.ok) {
+    const errorMsg = data?.error?.description || `Failed to retrieve subscription: ${response.statusText}`;
+    throw new Error(errorMsg);
+  }
+
+  return data;
+}
+
+/**
+ * Verifies the HMAC-SHA256 signature returned by Razorpay Checkout upon mandate authorization.
+ */
+export function verifySubscriptionPaymentSignature(params: {
+  paymentId: string;
+  subscriptionId: string;
+  signature: string;
+}): boolean {
+  const { keySecret } = getRazorpayConfig();
+
+  if (!keySecret) {
+    console.error('RAZORPAY_KEY_SECRET is missing. Cannot verify subscription signature.');
+    return false;
+  }
+
+  const payload = `${params.paymentId}|${params.subscriptionId}`;
+  const expectedSignature = crypto
+    .createHmac('sha256', keySecret)
+    .update(payload)
+    .digest('hex');
+
+  const isValid = expectedSignature === params.signature;
+  if (!isValid) {
+    console.warn('Subscription signature mismatch', {
+      expected: expectedSignature,
+      received: params.signature,
+    });
+  }
+
+  return isValid;
+}
+
+/**
+ * Verifies Razorpay Webhook signature from the X-Razorpay-Signature header.
+ */
+export function verifyWebhookSignature(rawBody: string | Buffer, receivedSignature: string): boolean {
+  const { webhookSecret } = getRazorpayConfig();
+
+  if (!webhookSecret) {
+    console.error('RAZORPAY_WEBHOOK_SECRET is missing. Webhook signature validation aborted.');
+    return false;
+  }
+
+  const expectedSignature = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(rawBody)
+    .digest('hex');
+
+  return expectedSignature === receivedSignature;
+}
+
+/**
+ * Creates a plan in Razorpay (e.g. monthly ₹399 or yearly ₹3,599).
+ */
+export async function createPlan(params: {
+  name: string;
+  amountInPaise: number;
+  period: 'monthly' | 'yearly';
+  description?: string;
+}) {
+  const { keyId, keySecret } = getRazorpayConfig();
+
+  if (!keyId || !keySecret) {
+    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
+  }
+
+  const payload = {
+    period: params.period,
+    interval: 1,
+    item: {
+      name: params.name,
+      amount: params.amountInPaise,
+      currency: 'INR',
+      description: params.description || `${params.name} subscription plan`,
+    },
+  };
 
   const response = await fetch(`${RAZORPAY_API_BASE}/plans`, {
     method: 'POST',
@@ -195,69 +330,23 @@ export async function createMonthlyPlan(
       'Content-Type': 'application/json',
       Authorization: getAuthHeader(keyId, keySecret),
     },
-    body: JSON.stringify({
-      period: 'monthly',
-      interval: 1,
-      item: {
-        name: planName,
-        amount: amountInPaise,
-        currency: 'INR',
-        description: 'Monthly recurring subscription for DealGuard Pro creator suite.',
-      },
-      notes: {
-        product: 'DealGuard',
-      },
-    }),
+    body: JSON.stringify(payload),
   });
 
   const data = await response.json();
+
   if (!response.ok) {
-    throw new Error(data?.error?.description || 'Failed to create Razorpay plan.');
+    const errorMsg = data?.error?.description || `Failed to create plan: ${response.statusText}`;
+    throw new Error(errorMsg);
   }
 
-  return {
-    id: data.id,
-    name: data.item?.name || planName,
-    amount: data.item?.amount || amountInPaise,
-  };
+  return data;
 }
 
-/**
- * Verifies Razorpay checkout authorization signature:
- * HMAC-SHA256(payment_id + "|" + subscription_id, RAZORPAY_KEY_SECRET)
- */
-export function verifySubscriptionPaymentSignature(
-  paymentId: string,
-  subscriptionId: string,
-  signature: string
-): boolean {
-  const { keySecret } = getRazorpayConfig();
-  if (!keySecret) return false;
-
-  const body = `${paymentId}|${subscriptionId}`;
-  const expectedSignature = crypto
-    .createHmac('sha256', keySecret)
-    .update(body)
-    .digest('hex');
-
-  return expectedSignature === signature;
+export async function createMonthlyPlan(name: string = 'DealGuard Pro (Monthly)', amountInPaise: number = 39900) {
+  return createPlan({ name, amountInPaise, period: 'monthly' });
 }
 
-/**
- * Verifies Razorpay webhook payload signature:
- * HMAC-SHA256(rawBody, RAZORPAY_WEBHOOK_SECRET)
- */
-export function verifyWebhookSignature(
-  rawBody: string | Buffer,
-  signature: string
-): boolean {
-  const { webhookSecret } = getRazorpayConfig();
-  if (!webhookSecret) return false;
-
-  const expectedSignature = crypto
-    .createHmac('sha256', webhookSecret)
-    .update(rawBody)
-    .digest('hex');
-
-  return expectedSignature === signature;
+export async function createYearlyPlan(name: string = 'DealGuard Pro (Yearly)', amountInPaise: number = 359900) {
+  return createPlan({ name, amountInPaise, period: 'yearly' });
 }

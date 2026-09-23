@@ -1,24 +1,26 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin';
 import { verifySubscriptionAuthorization } from '../../src/server/subscriptionService';
+import { sendJson, parseJsonBody } from '../../src/server/apiUtils';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed' });
+    res.setHeader?.('Allow', 'POST');
+    return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
   try {
-    const authHeader = req.headers.authorization || req.headers.Authorization;
+    const authHeader = req.headers?.authorization || req.headers?.Authorization;
     const user = await authenticateRequest(authHeader);
 
     if (!user) {
-      return res.status(401).json({ error: 'Authentication required. Please log in.' });
+      return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
-    const { paymentId, subscriptionId, signature } = req.body || {};
+    const body = await parseJsonBody(req);
+    const { paymentId, subscriptionId, signature } = body || {};
 
     if (!paymentId || !subscriptionId || !signature) {
-      return res.status(400).json({ error: 'Missing required authorization parameters' });
+      return sendJson(res, 400, { error: 'Missing required authorization parameters' });
     }
 
     const result = await verifySubscriptionAuthorization({
@@ -28,9 +30,11 @@ export default async function handler(req: any, res: any) {
       signature,
     });
 
-    return res.status(200).json(result);
+    return sendJson(res, 200, result);
   } catch (error: any) {
-    console.error('Error in /api/subscription/verify:', error);
-    return res.status(400).json({ error: error.message || 'Verification failed' });
+    console.error('[DealGuard API Error: /api/subscription/verify]:', error);
+    return sendJson(res, 400, {
+      error: error?.message || 'Verification failed',
+    });
   }
 }
