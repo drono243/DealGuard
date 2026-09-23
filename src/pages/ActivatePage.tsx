@@ -25,6 +25,13 @@ export const ActivatePage: React.FC = () => {
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // If user already has an active subscription/trial, automatically route to dashboard
+  React.useEffect(() => {
+    if (isPremium && !subLoading) {
+      navigate('/app');
+    }
+  }, [isPremium, subLoading, navigate]);
+
   const handleStartTrial = async () => {
     setErrorMessage(null);
 
@@ -38,18 +45,18 @@ export const ActivatePage: React.FC = () => {
 
     try {
       const result = await startTrial(billingCycle);
-      if (!result.success) {
+      if (result.success) {
+        // Successful verification and state update completed -> redirect to dashboard
+        navigate('/app');
+      } else {
         setErrorMessage(
-          result.error || 'Failed to initialize subscription. Please try again.'
+          result.error || "We couldn't verify your subscription. Please try again."
         );
         setProcessing(false);
-      } else {
-        // Successful verification and update handled in startTrial
-        navigate('/app');
       }
     } catch (err: any) {
       console.error('Trial activation error:', err);
-      setErrorMessage(err.message || 'An unexpected error occurred. Please try again.');
+      setErrorMessage(err.message || "We couldn't verify your subscription. Please try again.");
       setProcessing(false);
     }
   };

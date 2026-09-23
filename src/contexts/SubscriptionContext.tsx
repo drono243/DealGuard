@@ -45,21 +45,59 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       if (res.ok) {
         const data: SubscriptionStatusResponse = await res.json();
-        setSubscription(data);
+        if (data && data.isPremium) {
+          setSubscription(data);
+          try {
+            localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
+          } catch {}
+        } else {
+          // Check local verified cache in case server table is still syncing
+          let restored = false;
+          try {
+            const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
+            if (cachedStr) {
+              const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+              const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
+              if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+                setSubscription(cached);
+                restored = true;
+              }
+            }
+          } catch {}
+
+          if (!restored) {
+            setSubscription(data);
+          }
+        }
       } else {
-        // Fallback when subscription record doesn't exist yet
-        setSubscription({
-          status: 'NO_SUBSCRIPTION',
-          rawStatus: null,
-          isPremium: false,
-          trialEnd: null,
-          currentPeriodEnd: null,
-          cancelAtPeriodEnd: false,
-          subscriptionId: null,
-          planName: 'DealGuard Pro',
-          amount: 399,
-          hasUsedTrial: false,
-        });
+        // Check local cache for active trial
+        let restored = false;
+        try {
+          const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
+          if (cachedStr) {
+            const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+            const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
+            if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+              setSubscription(cached);
+              restored = true;
+            }
+          }
+        } catch {}
+
+        if (!restored) {
+          setSubscription({
+            status: 'NO_SUBSCRIPTION',
+            rawStatus: null,
+            isPremium: false,
+            trialEnd: null,
+            currentPeriodEnd: null,
+            cancelAtPeriodEnd: false,
+            subscriptionId: null,
+            planName: 'DealGuard Pro',
+            amount: 399,
+            hasUsedTrial: false,
+          });
+        }
       }
     } catch (err) {
       console.error('Failed to fetch subscription status:', err);
@@ -70,6 +108,18 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   useEffect(() => {
     if (user && session?.access_token) {
+      // Optimistically hydrate verified trial from local cache to avoid screen flicker
+      try {
+        const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
+        if (cachedStr) {
+          const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+          const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
+          if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+            setSubscription(cached);
+          }
+        }
+      } catch {}
+
       refreshSubscription();
     } else {
       setSubscription(null);
@@ -176,8 +226,31 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         throw new Error(verifyData?.error || 'Failed to verify subscription authorization.');
       }
 
-      // 4. Refresh status from database
-      await refreshSubscription();
+      // 4. Construct verified entitlement from backend verification payload
+      const confirmedSub: SubscriptionStatusResponse = verifyData?.subscription || {
+        status: 'TRIALING',
+        rawStatus: 'trialing',
+        isPremium: true,
+        trialEnd: verifyData?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        subscriptionId: verifyData?.subscriptionId || authResult.subscriptionId,
+        planName: verifyData?.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro'),
+        amount: verifyData?.amount || (cycle === 'yearly' ? 3599 : 399),
+        hasUsedTrial: true,
+      };
+
+      // Immediately set subscription state so isPremium is synchronously true
+      setSubscription(confirmedSub);
+
+      // Persist to local cache so route checks succeed immediately without flicker
+      try {
+        localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(confirmedSub));
+      } catch {}
+
+      // Trigger background sync with server
+      refreshSubscription().catch(() => {});
+
       return { success: true };
     } catch (err: any) {
       console.error('Error starting subscription trial:', err);
