@@ -10,21 +10,28 @@ const RouterContext = createContext<RouterContextType>({
   navigate: () => {},
 });
 
+const normalizePath = (p: string): string => {
+  if (!p) return '/';
+  const trimmed = p.replace(/\/+$/, '');
+  return trimmed === '' ? '/' : trimmed;
+};
+
 export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [path, setPath] = useState<string>(() => window.location.pathname || '/');
+  const [path, setPath] = useState<string>(() => normalizePath(window.location.pathname));
 
   useEffect(() => {
     const handlePopState = () => {
-      setPath(window.location.pathname || '/');
+      setPath(normalizePath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const navigate = useCallback((to: string) => {
-    if (window.location.pathname !== to) {
+    const normalizedTo = normalizePath(to);
+    if (normalizePath(window.location.pathname) !== normalizedTo) {
       window.history.pushState({}, '', to);
-      setPath(to);
+      setPath(normalizedTo);
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
   }, []);
