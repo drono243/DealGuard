@@ -21,12 +21,12 @@ export const ProblemSection: React.FC = () => {
   return (
     <section
       id="problem-section"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#090a0d] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#090a0d] relative"
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
         {/* Section Heading */}
-        <div className="max-w-2xl mx-auto text-center mb-16">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+        <div className="max-w-2xl mx-auto text-center mb-12 sm:mb-14">
+          <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">
             The Fragmented Reality
           </span>
           <h2 className="mt-2.5 text-[clamp(1.75rem,3.2vw,2.5rem)] font-semibold tracking-tight text-white leading-tight">
@@ -37,11 +37,11 @@ export const ProblemSection: React.FC = () => {
           </p>
         </div>
 
-        {/* Visual Fragmented Workflow into DealGuard */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+        {/* Visual Fragmented Workflow into DealGuard - Fixed Issue 13: items-stretch to balance column heights */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-stretch">
           {/* Fragmented chain */}
-          <div className="md:col-span-6 flex flex-col items-center sm:items-start space-y-2.5">
-            <div className="text-xs font-mono uppercase tracking-wider text-zinc-400 mb-2">
+          <div className="md:col-span-6 flex flex-col justify-between space-y-2.5">
+            <div className="text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1">
               Where deals currently scatter:
             </div>
 
@@ -58,7 +58,7 @@ export const ProblemSection: React.FC = () => {
                         {source.name}
                       </span>
                     </div>
-                    <span className="text-[11px] text-zinc-400 font-mono">
+                    <span className="text-xs text-zinc-400 font-mono">
                       {source.role}
                     </span>
                   </div>
@@ -73,27 +73,29 @@ export const ProblemSection: React.FC = () => {
             })}
           </div>
 
-          {/* Unified Outcome: DealGuard */}
-          <div className="md:col-span-6">
-            <div className="p-6 sm:p-8 rounded-xl bg-[#0e1017] border border-white/[0.1] relative shadow-xl">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-zinc-800 border border-white/[0.08] text-xs font-medium text-zinc-200 mb-4">
-                <Shield className="w-3.5 h-3.5 text-zinc-300" />
-                <span>DealGuard</span>
+          {/* Unified Outcome: DealGuard - Fixed Issue 13: h-full and flex column to match left side height */}
+          <div className="md:col-span-6 flex">
+            <div className="w-full p-6 sm:p-8 rounded-xl bg-[#0e1017] border border-white/[0.1] relative shadow-xl flex flex-col justify-between">
+              <div>
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-zinc-800 border border-white/[0.08] text-xs font-medium text-zinc-200 mb-4">
+                  <Shield className="w-3.5 h-3.5 text-zinc-300" />
+                  <span>DealGuard</span>
+                </div>
+
+                <h3 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
+                  Everything in one place.
+                </h3>
+
+                <p className="mt-3 text-sm text-zinc-400 leading-relaxed">
+                  When you sign a contract, record the terms once. DealGuard handles tracking deadlines, reminding overdue invoices, and monitoring usage windows without mental friction.
+                </p>
               </div>
 
-              <h3 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
-                Everything in one place.
-              </h3>
-
-              <p className="mt-3 text-sm text-zinc-400 leading-relaxed">
-                When you sign a contract, record the terms once. DealGuard handles tracking deadlines, reminding overdue invoices, and monitoring usage windows without mental friction.
-              </p>
-
-              <div className="mt-6 pt-6 border-t border-white/[0.06]">
+              <div className="mt-8 pt-6 border-t border-white/[0.06]">
                 <div className="text-xs font-mono text-zinc-400 uppercase tracking-wider mb-3">
                   Never lose track of:
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {lostThings.map((item) => (
                     <div
                       key={item}

@@ -5,10 +5,10 @@ export const DifferentiatorSection: React.FC = () => {
   return (
     <section
       id="differentiator"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#090a0d] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#090a0d] relative"
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center">
-        <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+        <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
           The Difference
         </span>
 

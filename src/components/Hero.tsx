@@ -10,7 +10,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenStartFree }) => {
   return (
     <section
       id="hero-section"
-      className="relative pt-28 pb-16 sm:pt-36 sm:pb-24 lg:pt-40 lg:pb-28 overflow-hidden"
+      className="relative pt-28 pb-12 sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-20 overflow-hidden"
     >
       {/* Subtle background ambient grain / grid border accents */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(234,88,12,0.06),rgba(9,10,13,0))]" />
@@ -20,10 +20,10 @@ export const Hero: React.FC<HeroProps> = ({ onOpenStartFree }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Hero Editorial Copy */}
           <div className="lg:col-span-6 flex flex-col items-start text-left">
-            {/* Eyebrow */}
+            {/* Eyebrow - Fixed Issue 4: minimum 12px text-xs */}
             <div
               id="hero-eyebrow"
-              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] font-mono tracking-wider uppercase text-zinc-400 mb-5"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-xs font-mono text-zinc-300 mb-5"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500/80" />
               <span>For creators who already get brand deals</span>
@@ -40,20 +40,20 @@ export const Hero: React.FC<HeroProps> = ({ onOpenStartFree }) => {
             {/* Subheadline */}
             <p
               id="hero-subheadline"
-              className="mt-5 text-[clamp(1rem,1.4vw,1.15rem)] leading-relaxed text-zinc-400 max-w-xl font-normal"
+              className="mt-5 text-base sm:text-lg leading-relaxed text-zinc-400 max-w-xl font-normal"
             >
               DealGuard keeps your brand payments, deadlines and content usage rights in one place — so nothing quietly slips through the cracks.
             </p>
 
-            {/* CTA Group */}
+            {/* CTA Group - Standardized Primary CTA */}
             <div className="mt-8 flex flex-col sm:flex-row sm:items-center gap-4 w-full sm:w-auto">
               <button
                 id="hero-primary-cta"
                 onClick={onOpenStartFree}
-                className="group inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-all duration-150 shadow-md shadow-white/5 active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm active:scale-[0.98]"
               >
                 <span>Start Free</span>
-                <ArrowRight className="w-4 h-4 text-zinc-900 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-zinc-950" />
               </button>
 
               <div className="flex items-center gap-1.5 text-xs text-zinc-400 sm:pl-2">
@@ -66,15 +66,15 @@ export const Hero: React.FC<HeroProps> = ({ onOpenStartFree }) => {
             <div className="mt-10 pt-6 border-t border-white/[0.06] w-full grid grid-cols-3 gap-4 text-left">
               <div>
                 <div className="text-xs font-mono text-zinc-300 font-medium">Auto-Calculated</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Net 15/30/60 due dates</div>
+                <div className="text-xs text-zinc-400 mt-0.5">Net 15/30/60 due dates</div>
               </div>
               <div>
                 <div className="text-xs font-mono text-zinc-300 font-medium">License Watch</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Expiries & ad usage</div>
+                <div className="text-xs text-zinc-400 mt-0.5">Expiries &amp; ad usage</div>
               </div>
               <div>
                 <div className="text-xs font-mono text-zinc-300 font-medium">Export Ready</div>
-                <div className="text-[11px] text-zinc-400 mt-0.5">Tax & accountant logs</div>
+                <div className="text-xs text-zinc-400 mt-0.5">Tax &amp; accountant logs</div>
               </div>
             </div>
           </div>

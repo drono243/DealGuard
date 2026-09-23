@@ -9,7 +9,7 @@ export const CTA: React.FC<CTAProps> = ({ onStartFree }) => {
   return (
     <section
       id="final-cta"
-      className="py-24 sm:py-32 border-t border-white/[0.06] bg-[#090a0d] relative overflow-hidden text-center"
+      className="py-20 sm:py-24 border-t border-white/[0.06] bg-[#090a0d] relative overflow-hidden text-center"
     >
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_50%,rgba(234,88,12,0.05),transparent_70%)]" />
 
@@ -18,14 +18,15 @@ export const CTA: React.FC<CTAProps> = ({ onStartFree }) => {
           You got the deal. Don't lose track of what comes after.
         </h2>
 
+        {/* Fixed Issue 10: Standardized primary CTA button dimensions and style */}
         <div className="mt-8 flex flex-col items-center justify-center">
           <button
             id="final-start-free-btn"
             onClick={onStartFree}
-            className="group inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-all duration-150 active:scale-[0.98] shadow-lg shadow-white/5"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm active:scale-[0.98]"
           >
             <span>Start Free</span>
-            <ArrowRight className="w-4 h-4 text-zinc-900 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-4 h-4 text-zinc-950" />
           </button>
 
           <p className="mt-3.5 text-xs text-zinc-400 font-mono">

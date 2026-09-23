@@ -11,7 +11,7 @@ export const UsageDashboard: React.FC<UsageDashboardProps> = ({ onActionClick })
   return (
     <section
       id="features-usage"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#0c0d12] relative overflow-hidden"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#0c0d12] relative overflow-hidden"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
@@ -26,7 +26,7 @@ export const UsageDashboard: React.FC<UsageDashboardProps> = ({ onActionClick })
                     Usage ending soon
                   </span>
                 </div>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
+                <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
                   License #DL-8821
                 </span>
               </div>
@@ -36,8 +36,9 @@ export const UsageDashboard: React.FC<UsageDashboardProps> = ({ onActionClick })
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h4 className="text-base font-semibold text-white">NovaSkin</h4>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 font-medium border border-amber-500/20">
+                      {/* Fixed Issue 8: h3 following section h2 without skipping levels */}
+                      <h3 className="text-base font-semibold text-white">NovaSkin</h3>
+                      <span className="text-xs px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 font-medium border border-amber-500/20">
                         Paid advertising
                       </span>
                     </div>
@@ -139,16 +140,15 @@ export const UsageDashboard: React.FC<UsageDashboardProps> = ({ onActionClick })
               </div>
             </div>
 
+            {/* Fixed Issue 12: Secondary CTA with clear button affordance */}
             <div className="mt-8">
               <button
                 id="usage-rights-cta"
                 onClick={onActionClick}
-                className="group inline-flex items-center gap-2 text-sm font-medium text-zinc-100 hover:text-white transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-zinc-200 bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.1] hover:border-white/[0.2] transition-colors"
               >
-                <span className="border-b border-zinc-700 group-hover:border-zinc-300 pb-0.5">
-                  Protect your rights
-                </span>
-                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:translate-x-1 transition-transform" />
+                <span>Protect your rights</span>
+                <ArrowRight className="w-4 h-4 text-zinc-400" />
               </button>
             </div>
           </div>

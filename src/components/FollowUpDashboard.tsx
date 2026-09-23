@@ -50,13 +50,13 @@ export const FollowUpDashboard: React.FC<FollowUpDashboardProps> = ({ onActionCl
   return (
     <section
       id="features-followups"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#090a0d] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#090a0d] relative"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           {/* Left Text / Editorial */}
           <div className="lg:col-span-5 order-2 lg:order-1">
-            <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+            <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
               03 / FOLLOW-UPS
             </span>
 
@@ -68,46 +68,45 @@ export const FollowUpDashboard: React.FC<FollowUpDashboardProps> = ({ onActionCl
               Deal conversations disappear into DMs and inboxes. DealGuard keeps track of who needs a reply, when to follow up, and which opportunities are going quiet.
             </p>
 
-            {/* Three Compact Explanation Points */}
-            <div className="mt-8 space-y-5 pt-6 border-t border-white/[0.06]">
+            {/* Three Compact Explanation Points - Fixed Issue 11: increased vertical spacing */}
+            <div className="mt-8 space-y-7 pt-6 border-t border-white/[0.06]">
               <div>
-                <h3 className="text-sm font-semibold text-zinc-200">
+                <h3 className="text-sm font-semibold text-zinc-100">
                   Know who needs a reply
                 </h3>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
                   See conversations that have gone quiet.
                 </p>
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-zinc-200">
+                <h3 className="text-sm font-semibold text-zinc-100">
                   Never forget a follow-up
                 </h3>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
                   Set a simple date for your next check-in.
                 </p>
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-zinc-200">
+                <h3 className="text-sm font-semibold text-zinc-100">
                   Keep opportunities visible
                 </h3>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
                   See active conversations before they disappear into your inbox.
                 </p>
               </div>
             </div>
 
+            {/* Fixed Issue 12: Secondary CTA with clear button affordance */}
             <div className="mt-8">
               <button
                 id="followups-cta"
                 onClick={onActionClick}
-                className="group inline-flex items-center gap-2 text-sm font-medium text-zinc-100 hover:text-white transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-zinc-200 bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.1] hover:border-white/[0.2] transition-colors"
               >
-                <span className="border-b border-zinc-700 group-hover:border-zinc-300 pb-0.5">
-                  Track conversations
-                </span>
-                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:translate-x-1 transition-transform" />
+                <span>Track conversations</span>
+                <ArrowRight className="w-4 h-4 text-zinc-400" />
               </button>
             </div>
           </div>

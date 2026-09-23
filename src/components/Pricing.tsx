@@ -18,10 +18,10 @@ export const Pricing: React.FC<PricingProps> = ({ onStartFree }) => {
   return (
     <section
       id="pricing"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#08090c] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#08090c] relative"
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center">
-        <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+        <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
           Transparent Pricing
         </span>
 
@@ -39,7 +39,7 @@ export const Pricing: React.FC<PricingProps> = ({ onStartFree }) => {
             <h3 className="text-xl font-semibold text-white tracking-tight">
               Creator
             </h3>
-            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded bg-zinc-800 border border-white/[0.08] text-zinc-300">
+            <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-zinc-800 border border-white/[0.08] text-zinc-300">
               Full Access
             </span>
           </div>
@@ -64,14 +64,15 @@ export const Pricing: React.FC<PricingProps> = ({ onStartFree }) => {
             ))}
           </div>
 
+          {/* Fixed Issue 10: Standardized primary CTA button dimensions and style */}
           <div className="mt-8">
             <button
               id="pricing-cta-btn"
               onClick={onStartFree}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-all duration-150 active:scale-[0.98] shadow-md shadow-white/5"
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm active:scale-[0.98]"
             >
               <span>Start Free</span>
-              <ArrowRight className="w-4 h-4 text-zinc-900" />
+              <ArrowRight className="w-4 h-4 text-zinc-950" />
             </button>
 
             <p className="text-center text-xs text-zinc-400 mt-3 font-mono">

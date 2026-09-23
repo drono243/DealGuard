@@ -33,12 +33,12 @@ export const ProductPreview: React.FC<ProductPreviewProps> = ({ onAddDealClick }
   return (
     <section
       id="product-preview"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#08090c] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#08090c] relative"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-14">
-          <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+        <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-14">
+          <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
             Interface
           </span>
           <h2 className="mt-3 text-[clamp(1.8rem,3vw,2.5rem)] font-semibold tracking-tight text-white leading-tight">

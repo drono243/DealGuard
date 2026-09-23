@@ -29,12 +29,12 @@ export const HowItWorks: React.FC = () => {
   return (
     <section
       id="how-it-works"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#090a0d] relative"
+      className="py-16 sm:py-20 border-t border-white/[0.06] bg-[#090a0d] relative"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* Section Header */}
-        <div className="max-w-xl mb-16">
-          <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+        <div className="max-w-xl mb-14">
+          <span className="text-xs font-mono uppercase tracking-widest text-zinc-400">
             Process
           </span>
           <h2 className="mt-3 text-[clamp(1.8rem,3vw,2.5rem)] font-semibold tracking-tight text-white leading-tight">

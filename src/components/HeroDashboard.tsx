@@ -75,16 +75,16 @@ export const HeroDashboard: React.FC = () => {
           >
             <div className="p-3.5 rounded-lg bg-zinc-900/50 border border-white/[0.05] mb-3">
               <div className="flex items-baseline justify-between">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                  Money to Collect
+                <span className="text-xs font-mono text-zinc-400">
+                  Money to collect
                 </span>
-                <span className="text-[11px] text-zinc-400 font-mono">3 active invoices</span>
+                <span className="text-xs text-zinc-400 font-mono">3 active invoices</span>
               </div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-2xl sm:text-3xl font-semibold tracking-tight text-white font-mono">
                   ₹28,400
                 </span>
-                <span className="text-xs text-amber-400/90 font-medium">
+                <span className="text-xs text-amber-400 font-medium">
                   • 1 urgent follow-up
                 </span>
               </div>
@@ -206,7 +206,7 @@ export const HeroDashboard: React.FC = () => {
                 <span className="text-base sm:text-lg font-medium tracking-tight text-white">
                   3 deals need attention
                 </span>
-                <p className="text-[11px] text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-400 mt-0.5">
                   Ad licenses nearing contractual expiration
                 </p>
               </div>
