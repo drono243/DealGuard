@@ -16,6 +16,23 @@ export const SignupPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    // Capture any OAuth errors returned via URL hash or search params
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(
+      window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash
+    );
+    const oauthError =
+      searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error');
+
+    if (oauthError) {
+      setErrorMessage(decodeURIComponent(oauthError.replace(/\+/g, ' ')));
+    }
+  }, []);
+
+  useEffect(() => {
     if (!authLoading && user) {
       navigate('/app');
     }
