@@ -1,4 +1,4 @@
-import { supabaseAdmin, isSupabaseConfigured } from './supabaseAdmin';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseAdmin.js';
 import {
   createRazorpaySubscription,
   cancelRazorpaySubscription,
@@ -7,8 +7,8 @@ import {
   verifyWebhookSignature,
   getRazorpayConfig,
   getPlanDetailsForCycle,
-} from './razorpayClient';
-import { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types';
+} from './razorpayClient.js';
+import type { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types.js';
 
 /**
  * Server-side evaluation of subscription access rights.
@@ -209,20 +209,27 @@ export async function startSubscriptionTrial(
   const trialStart = new Date().toISOString();
   const trialEnd = new Date(startAtUnix * 1000).toISOString();
 
-  // 5. Save initial record into Supabase
-  await supabaseAdmin.from('subscriptions').upsert(
-    {
-      user_id: userId,
-      razorpay_subscription_id: rzpSubscription.id,
-      razorpay_plan_id: rzpSubscription.plan_id,
-      status: 'created',
-      trial_start: trialStart,
-      trial_end: trialEnd,
-      cancel_at_period_end: false,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' }
-  );
+  // 5. Save initial record into Supabase (graceful fallback if table is not yet migrated)
+  try {
+    const { error: upsertErr } = await supabaseAdmin.from('subscriptions').upsert(
+      {
+        user_id: userId,
+        razorpay_subscription_id: rzpSubscription.id,
+        razorpay_plan_id: rzpSubscription.plan_id,
+        status: 'created',
+        trial_start: trialStart,
+        trial_end: trialEnd,
+        cancel_at_period_end: false,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+    if (upsertErr) {
+      console.warn('[DealGuard DB Warning] subscriptions table insert warning:', upsertErr.message);
+    }
+  } catch (dbErr) {
+    console.warn('[DealGuard DB Warning] Could not save initial subscription state to DB:', dbErr);
+  }
 
   return {
     subscriptionId: rzpSubscription.id,

@@ -1,10 +1,20 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 
+export function sanitizeSupabaseUrl(url?: string): string {
+  if (!url) return '';
+  let cleaned = url.trim().replace(/\/+$/, '');
+  cleaned = cleaned.replace(/\/rest\/v1\/?$/, '');
+  cleaned = cleaned.replace(/\/auth\/v1\/?$/, '');
+  return cleaned.replace(/\/+$/, '');
+}
+
 // Resolve environment variables across Node.js / Vite / Vercel
-const supabaseUrl =
+const rawSupabaseUrl =
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
   '';
+
+export const supabaseUrl = sanitizeSupabaseUrl(rawSupabaseUrl);
 
 const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||

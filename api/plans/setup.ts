@@ -1,14 +1,14 @@
-import { createMonthlyPlan, createYearlyPlan } from '../../src/server/razorpayClient';
-import { authenticateRequest } from '../../src/server/supabaseAdmin';
-import { sendJson, parseJsonBody } from '../../src/server/apiUtils';
+import { createMonthlyPlan, createYearlyPlan } from '../../src/server/razorpayClient.js';
+import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
+import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'POST') {
-    res.setHeader?.('Allow', 'POST');
-    return sendJson(res, 405, { error: 'Method not allowed' });
-  }
-
   try {
+    if (req.method !== 'POST') {
+      res.setHeader?.('Allow', 'POST');
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
     const user = await authenticateRequest(authHeader);
 

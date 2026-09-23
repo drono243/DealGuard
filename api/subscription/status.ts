@@ -1,14 +1,14 @@
-import { authenticateRequest } from '../../src/server/supabaseAdmin';
-import { getSubscriptionStatus } from '../../src/server/subscriptionService';
-import { sendJson } from '../../src/server/apiUtils';
+import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
+import { getSubscriptionStatus } from '../../src/server/subscriptionService.js';
+import { sendJson } from '../../src/server/apiUtils.js';
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'GET') {
-    res.setHeader?.('Allow', 'GET');
-    return sendJson(res, 405, { error: 'Method not allowed' });
-  }
-
   try {
+    if (req.method !== 'GET') {
+      res.setHeader?.('Allow', 'GET');
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
     const user = await authenticateRequest(authHeader);
 

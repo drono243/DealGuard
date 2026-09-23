@@ -31,16 +31,36 @@ async function startServer() {
   const webhookHandler = (await import('./api/webhooks/razorpay.js')).default;
   const planSetupHandler = (await import('./api/plans/setup.js')).default;
 
-  app.post('/api/subscription/create', (req, res) => createSubHandler(req, res));
-  app.post('/api/subscription/verify', (req, res) => verifySubHandler(req, res));
-  app.post('/api/subscription/cancel', (req, res) => cancelSubHandler(req, res));
-  app.get('/api/subscription/status', (req, res) => statusSubHandler(req, res));
-  app.post('/api/webhooks/razorpay', (req, res) => webhookHandler(req, res));
-  app.post('/api/plans/setup', (req, res) => planSetupHandler(req, res));
+  // Safe async wrapper for API handlers
+  const wrap = (fn: (req: any, res: any) => Promise<any>) => async (req: any, res: any, next: any) => {
+    try {
+      await fn(req, res);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  app.post('/api/subscription/create', wrap(createSubHandler));
+  app.post('/api/subscription/verify', wrap(verifySubHandler));
+  app.post('/api/subscription/cancel', wrap(cancelSubHandler));
+  app.get('/api/subscription/status', wrap(statusSubHandler));
+  app.post('/api/webhooks/razorpay', wrap(webhookHandler));
+  app.post('/api/plans/setup', wrap(planSetupHandler));
 
   // Health check endpoint
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'DealGuard Subscription API', timestamp: new Date().toISOString() });
+  });
+
+  // Global JSON error handler for API routes
+  app.use('/api', (err: any, _req: any, res: any, _next: any) => {
+    console.error('[DealGuard API Error Caught]:', err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: 'Internal server error',
+        details: err?.message || 'Unexpected server error',
+      });
+    }
   });
 
   if (!isProduction) {

@@ -1,5 +1,5 @@
-import { processRazorpayWebhook } from '../../src/server/subscriptionService';
-import { sendJson } from '../../src/server/apiUtils';
+import { processRazorpayWebhook } from '../../src/server/subscriptionService.js';
+import { sendJson } from '../../src/server/apiUtils.js';
 
 export const config = {
   api: {

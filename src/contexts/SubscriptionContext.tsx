@@ -92,7 +92,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         body: JSON.stringify({ billingCycle: cycle }),
       });
 
-      // Safely read raw text first to prevent "Unexpected token 'A'" if server responds with non-JSON
+      // Safely read raw text first to prevent JSON parse crashes if server returns HTML or text
       const rawText = await createRes.text();
       let createData: any = null;
       try {
@@ -103,7 +103,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
           statusText: createRes.statusText,
           rawResponse: rawText,
         });
-        throw new Error('Unable to start your trial. Please try again.');
+
+        if (createRes.status === 401) {
+          throw new Error('Your login session has expired. Please log out and sign back in.');
+        }
+        if (createRes.status === 404) {
+          throw new Error('Subscription API endpoint not found. Please verify deployment configuration.');
+        }
+        if (createRes.status >= 500) {
+          throw new Error('The payment server encountered an error (500). Please check your environment variables and logs.');
+        }
+        throw new Error(`Server returned unexpected response (HTTP ${createRes.status}). Please try again.`);
       }
 
       if (!createRes.ok) {
