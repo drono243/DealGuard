@@ -95,12 +95,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (!createRes.ok) {
         const technicalError = createData?.error || 'Failed to initiate trial subscription';
         if (
-          technicalError.includes('RAZORPAY') ||
-          technicalError.includes('Plan ID is missing') ||
+          technicalError.includes('RAZORPAY_KEY_ID') ||
+          technicalError.includes('RAZORPAY_KEY_SECRET') ||
           technicalError.includes('API keys')
         ) {
-          console.error('[DealGuard Subscriptions] Technical server error:', technicalError);
-          throw new Error('Subscription setup is currently unavailable. Please try again later.');
+          console.error('[DealGuard Subscriptions] Missing keys:', technicalError);
+          throw new Error('Payment gateway configuration is missing (RAZORPAY_KEY_ID / SECRET). Please add your Razorpay API keys in environment settings.');
+        }
+        if (technicalError.includes('Plan ID is missing') || technicalError.includes('RAZORPAY_PLAN_ID')) {
+          console.error('[DealGuard Subscriptions] Missing Plan:', technicalError);
+          throw new Error('Razorpay Plan ID is missing. Please configure RAZORPAY_PLAN_ID in your environment.');
         }
         throw new Error(technicalError);
       }

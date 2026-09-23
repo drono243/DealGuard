@@ -98,6 +98,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
           >
             Pricing
           </a>
+          <Link
+            to="/activate"
+            id="nav-activate-link"
+            className="hover:text-white text-zinc-300 transition-colors duration-150"
+          >
+            Free Trial
+          </Link>
           <a
             href="#faq"
             className="hover:text-zinc-200 transition-colors duration-150"
@@ -129,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
               </Link>
               <button
                 id="nav-start-free-btn"
-                onClick={() => navigate('/signup')}
+                onClick={onOpenStartFree}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium text-zinc-200 bg-zinc-900/90 border border-white/[0.12] hover:border-zinc-500/60 hover:bg-zinc-800/90 hover:text-white transition-all duration-150 active:scale-[0.98]"
               >
                 <span>Start Free</span>
