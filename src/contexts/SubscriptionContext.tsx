@@ -3,12 +3,17 @@ import { useAuth } from './AuthContext';
 import { SubscriptionStatusResponse } from '../types';
 import { openRazorpayCheckout } from '../lib/razorpay';
 
+export type TrialActivationPhase = 'idle' | 'initiating' | 'checkout' | 'verifying' | 'confirming' | 'confirmed';
+
 interface SubscriptionContextType {
   subscription: SubscriptionStatusResponse | null;
   loading: boolean;
   isPremium: boolean;
   trialDaysRemaining: number | null;
-  startTrial: (cycle?: 'monthly' | 'yearly') => Promise<{ success: boolean; error?: string }>;
+  startTrial: (
+    cycle?: 'monthly' | 'yearly',
+    onPhaseChange?: (phase: TrialActivationPhase) => void
+  ) => Promise<{ success: boolean; error?: string }>;
   cancelUserSubscription: () => Promise<{ success: boolean; error?: string }>;
   refreshSubscription: () => Promise<void>;
 }
@@ -155,13 +160,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, [authLoading, user?.id, refreshSubscription]);
 
-  const startTrial = async (cycle: 'monthly' | 'yearly' = 'monthly'): Promise<{ success: boolean; error?: string }> => {
+  const startTrial = async (
+    cycle: 'monthly' | 'yearly' = 'monthly',
+    onPhaseChange?: (phase: TrialActivationPhase) => void
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!user || !session?.access_token) {
       return { success: false, error: 'Please log in to start your trial.' };
     }
 
     try {
-      setLoading(true);
+      setActionLoading(true);
+      onPhaseChange?.('initiating');
 
       // 1. Request subscription creation from backend
       const createRes = await fetch('/api/subscription/create', {
@@ -222,6 +231,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       // 2. Open Razorpay Checkout modal for user to authorize mandate
+      onPhaseChange?.('checkout');
       const planDisplayName = createData.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro');
       const authResult = await openRazorpayCheckout({
         keyId,
@@ -231,7 +241,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         userName: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Creator',
       });
 
-      // 3. Send authorization tokens to backend for cryptographic signature verification
+      // 3. User completed payment! Send authorization tokens to backend for cryptographic signature verification
+      onPhaseChange?.('verifying');
       const verifyRes = await fetch('/api/subscription/verify', {
         method: 'POST',
         headers: getAuthHeaders(),
@@ -251,40 +262,67 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       if (!verifyRes.ok) {
-        throw new Error(verifyData?.error || 'Failed to verify subscription authorization.');
+        throw new Error(verifyData?.error || 'Payment signature verification failed.');
       }
 
-      // 4. Construct verified entitlement from backend verification payload
-      const confirmedSub: SubscriptionStatusResponse = verifyData?.subscription || {
-        status: 'TRIALING',
-        rawStatus: 'trialing',
+      // 4. Verification confirmed by backend!
+      // Synchronize with server status via controlled polling / re-fetch
+      onPhaseChange?.('confirming');
+      let confirmedSub: SubscriptionStatusResponse = verifyData?.subscription;
+      let isConfirmedActive = Boolean(confirmedSub?.isPremium);
+
+      const MAX_RETRIES = 4;
+      const RETRY_DELAY_MS = 400;
+
+      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          const statusRes = await fetch('/api/subscription/status', {
+            headers: getAuthHeaders(),
+          });
+          if (statusRes.ok) {
+            const statusData: SubscriptionStatusResponse = await statusRes.json();
+            if (statusData?.isPremium) {
+              confirmedSub = statusData;
+              isConfirmedActive = true;
+              break;
+            }
+          }
+        } catch (fetchErr) {
+          console.warn(`[DealGuard] Subscription sync poll attempt ${attempt} notice:`, fetchErr);
+        }
+
+        if (attempt < MAX_RETRIES && !isConfirmedActive) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        }
+      }
+
+      // Construct verified subscription state
+      const finalSubscription: SubscriptionStatusResponse = {
+        status: confirmedSub?.status || 'TRIALING',
+        rawStatus: confirmedSub?.rawStatus || 'trialing',
         isPremium: true,
-        trialEnd: verifyData?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        currentPeriodEnd: null,
-        cancelAtPeriodEnd: false,
-        subscriptionId: verifyData?.subscriptionId || authResult.subscriptionId,
-        planName: verifyData?.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro'),
-        amount: verifyData?.amount || (cycle === 'yearly' ? 3599 : 399),
+        trialEnd: confirmedSub?.trialEnd || verifyData?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        currentPeriodEnd: confirmedSub?.currentPeriodEnd || null,
+        cancelAtPeriodEnd: Boolean(confirmedSub?.cancelAtPeriodEnd),
+        subscriptionId: confirmedSub?.subscriptionId || authResult.subscriptionId,
+        planName: confirmedSub?.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro'),
+        amount: confirmedSub?.amount || (cycle === 'yearly' ? 3599 : 399),
         hasUsedTrial: true,
       };
 
-      // Immediately set subscription state so isPremium is synchronously true
-      setSubscription(confirmedSub);
-
-      // Persist to local cache so route checks succeed immediately without flicker
+      // Synchronously set local state and cache
+      setSubscription(finalSubscription);
       try {
-        localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(confirmedSub));
+        localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(finalSubscription));
       } catch {}
 
-      // Trigger background sync with server
-      refreshSubscription().catch(() => {});
-
+      onPhaseChange?.('confirmed');
       return { success: true };
     } catch (err: any) {
       console.error('Error starting subscription trial:', err);
       return { success: false, error: err.message || 'Subscription failed.' };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 

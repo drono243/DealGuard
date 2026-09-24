@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseAdmin.js';
 import {
   createRazorpaySubscription,
@@ -7,12 +9,50 @@ import {
   verifyWebhookSignature,
   getRazorpayConfig,
   getPlanDetailsForCycle,
+  RazorpaySubscriptionResponse,
 } from './razorpayClient.js';
 import type { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types.js';
 
-// Resilient in-memory store for active verified subscriptions
-// Ensures uninterrupted entitlement even before Supabase table migration or during sync lag
-const serverSubscriptionStore = new Map<string, SubscriptionStatusResponse>();
+// Local disk persistence for verified subscriptions
+// Ensures uninterrupted entitlement across server reloads, container restarts, or Supabase migration lag
+const DATA_DIR = path.resolve(process.cwd(), '.data');
+const STORE_FILE = path.join(DATA_DIR, 'subscriptions.json');
+
+function loadPersistentStore(): Map<string, SubscriptionStatusResponse> {
+  const store = new Map<string, SubscriptionStatusResponse>();
+  try {
+    if (fs.existsSync(STORE_FILE)) {
+      const raw = fs.readFileSync(STORE_FILE, 'utf8');
+      const data = JSON.parse(raw);
+      if (typeof data === 'object' && data !== null) {
+        for (const [userId, sub] of Object.entries(data)) {
+          store.set(userId, sub as SubscriptionStatusResponse);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[DealGuard] Could not load subscription store from disk:', err);
+  }
+  return store;
+}
+
+const serverSubscriptionStore = loadPersistentStore();
+
+export function persistSubscription(userId: string, sub: SubscriptionStatusResponse) {
+  serverSubscriptionStore.set(userId, sub);
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const obj: Record<string, SubscriptionStatusResponse> = {};
+    for (const [k, v] of serverSubscriptionStore.entries()) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(STORE_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[DealGuard] Could not persist subscription store to disk:', err);
+  }
+}
 
 /**
  * Server-side evaluation of subscription access rights.
@@ -188,7 +228,12 @@ export async function startSubscriptionTrial(
   // Validate and sanitize billing cycle
   const cycle: 'monthly' | 'yearly' = billingCycle === 'yearly' ? 'yearly' : 'monthly';
 
-  // 1. Verify user hasn't already used their trial if Supabase is configured
+  // 1. Verify user hasn't already used their trial or already active
+  const cachedUserSub = serverSubscriptionStore.get(userId);
+  if (cachedUserSub?.isPremium) {
+    throw new Error('You already have an active subscription or trial.');
+  }
+
   if (isSupabaseConfigured) {
     try {
       const { data: profile } = await supabaseAdmin
@@ -294,58 +339,82 @@ export async function verifySubscriptionAuthorization(params: {
     throw new Error('Missing payment or subscription verification parameters.');
   }
 
-  // 1. Verify Razorpay cryptographic signature
+  // 1. Verify Razorpay cryptographic signature (authenticity guarantee)
   const isValid = verifySubscriptionPaymentSignature({ paymentId, subscriptionId, signature });
   if (!isValid) {
     throw new Error('Invalid Razorpay signature. Authorization verification failed.');
   }
 
-  // 2. Fetch fresh status from Razorpay API
-  const rzpSub = await getRazorpaySubscription(subscriptionId);
+  // 2. Fetch fresh status from Razorpay API safely (non-blocking if API times out or lags)
+  let rzpSub: RazorpaySubscriptionResponse | null = null;
+  try {
+    rzpSub = await getRazorpaySubscription(subscriptionId);
+  } catch (apiErr: any) {
+    console.warn(
+      `[Razorpay API Notice] Could not fetch real-time subscription details for ${subscriptionId}: ${apiErr?.message}. Proceeding with verified cryptographic authorization signature.`
+    );
+  }
 
-  // 3. Determine timestamps
+  // 3. Determine timestamps & plan
   const trialStart = new Date().toISOString();
   // Use start_at from Razorpay if available, otherwise 7 days from now
-  const trialEnd = rzpSub.start_at
+  const trialEnd = rzpSub?.start_at
     ? new Date(rzpSub.start_at * 1000).toISOString()
     : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  // 4. Update Supabase subscriptions table (wrapped safely)
-  try {
-    const { error: updateError } = await supabaseAdmin.from('subscriptions').upsert(
-      {
-        user_id: userId,
-        razorpay_subscription_id: subscriptionId,
-        razorpay_plan_id: rzpSub.plan_id,
-        status: 'trialing',
-        trial_start: trialStart,
-        trial_end: trialEnd,
-        cancel_at_period_end: false,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' }
-    );
-
-    if (updateError) {
-      console.warn('Supabase subscriptions table update notice:', updateError.message);
-    }
-  } catch (dbErr) {
-    console.warn('Could not write subscription to Supabase database:', dbErr);
-  }
-
-  // 5. Mark trial as used on user profile
-  try {
-    await supabaseAdmin
-      .from('profiles')
-      .update({ has_used_trial: true })
-      .eq('user_id', userId);
-  } catch (profErr) {
-    console.warn('Could not update profiles.has_used_trial:', profErr);
-  }
-
-  // 6. Build verified state and record in server memory cache
   const rzpCfg = getRazorpayConfig();
-  const isYearly = rzpSub.plan_id === rzpCfg.yearlyPlanId;
+  let planId = rzpSub?.plan_id;
+  if (!planId) {
+    try {
+      const { data: existingDbSub } = await supabaseAdmin
+        .from('subscriptions')
+        .select('razorpay_plan_id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      planId = existingDbSub?.razorpay_plan_id || rzpCfg.monthlyPlanId;
+    } catch {
+      planId = rzpCfg.monthlyPlanId;
+    }
+  }
+
+  const isYearly = planId === rzpCfg.yearlyPlanId;
+
+  // 4. Update Supabase subscriptions table (wrapped safely)
+  if (isSupabaseConfigured) {
+    try {
+      const { error: updateError } = await supabaseAdmin.from('subscriptions').upsert(
+        {
+          user_id: userId,
+          razorpay_subscription_id: subscriptionId,
+          razorpay_plan_id: planId,
+          status: 'trialing',
+          trial_start: trialStart,
+          trial_end: trialEnd,
+          cancel_at_period_end: false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+
+      if (updateError) {
+        console.warn('Supabase subscriptions table update notice:', updateError.message);
+      }
+    } catch (dbErr) {
+      console.warn('Could not write subscription to Supabase database:', dbErr);
+    }
+
+    // 5. Mark trial as used on user profile
+    try {
+      await supabaseAdmin
+        .from('profiles')
+        .update({ has_used_trial: true })
+        .eq('user_id', userId);
+    } catch (profErr) {
+      console.warn('Could not update profiles.has_used_trial:', profErr);
+    }
+  }
+
+  // 6. Build verified state and record in server memory cache and disk store
   const verifiedState: SubscriptionStatusResponse = {
     status: 'TRIALING',
     rawStatus: 'trialing',
@@ -359,7 +428,7 @@ export async function verifySubscriptionAuthorization(params: {
     hasUsedTrial: true,
   };
 
-  serverSubscriptionStore.set(userId, verifiedState);
+  persistSubscription(userId, verifiedState);
 
   return {
     success: true,
@@ -439,7 +508,7 @@ export async function cancelSubscription(userId: string) {
     }
   }
 
-  // 3. Update memory store with cancelled subscription status
+  // 3. Update memory store and disk with cancelled subscription status
   const updatedState: SubscriptionStatusResponse = {
     status: isTrial ? 'CANCELLED' : 'ACTIVE',
     rawStatus: newStatus,
@@ -452,7 +521,7 @@ export async function cancelSubscription(userId: string) {
     amount: activeSub.amount ? Number(activeSub.amount) : 399,
     hasUsedTrial: true,
   };
-  serverSubscriptionStore.set(userId, updatedState);
+  persistSubscription(userId, updatedState);
 
   return {
     success: true,
@@ -565,6 +634,23 @@ export async function processRazorpayWebhook(params: {
           updated_at: new Date().toISOString(),
         })
         .eq('razorpay_subscription_id', subscriptionId);
+
+      if (subRecord.user_id) {
+        const isPermitted = updatedStatus === 'trialing' || updatedStatus === 'active';
+        const webhookUpdatedState: SubscriptionStatusResponse = {
+          status: updatedStatus.toUpperCase() as any,
+          rawStatus: updatedStatus,
+          isPremium: isPermitted,
+          trialEnd: subRecord.trial_end,
+          currentPeriodEnd: currentPeriodEnd,
+          cancelAtPeriodEnd: Boolean(cancelAtPeriodEnd),
+          subscriptionId,
+          planName: subRecord.plan_name || 'DealGuard Pro',
+          amount: subRecord.amount ? Number(subRecord.amount) : 399,
+          hasUsedTrial: true,
+        };
+        persistSubscription(subRecord.user_id, webhookUpdatedState);
+      }
     }
   }
 

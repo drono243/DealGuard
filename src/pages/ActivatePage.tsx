@@ -16,7 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useSubscription } from '../contexts/SubscriptionContext';
+import { useSubscription, TrialActivationPhase } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 export const ActivatePage: React.FC = () => {
@@ -33,6 +33,7 @@ export const ActivatePage: React.FC = () => {
 
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [processing, setProcessing] = useState(false);
+  const [phase, setPhase] = useState<TrialActivationPhase>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Email resend states
@@ -111,22 +112,43 @@ export const ActivatePage: React.FC = () => {
     }
 
     setProcessing(true);
+    setPhase('initiating');
 
     try {
-      const result = await startTrial(billingCycle);
+      const result = await startTrial(billingCycle, (newPhase) => {
+        setPhase(newPhase);
+      });
+
       if (result.success) {
         // Successful verification and state update completed -> redirect to dashboard
-        navigate('/app');
+        setPhase('confirmed');
+        // Give user instantaneous feedback and redirect
+        setTimeout(() => {
+          navigate('/app');
+        }, 400);
       } else {
         setErrorMessage(
           result.error || "We couldn't verify your subscription. Please try again."
         );
+        setPhase('idle');
         setProcessing(false);
       }
     } catch (err: any) {
       console.error('Trial activation error:', err);
       setErrorMessage(err.message || "We couldn't verify your subscription. Please try again.");
+      setPhase('idle');
       setProcessing(false);
+    } finally {
+      // Safety net: ensure loading state never stays indefinitely locked if not confirmed
+      setTimeout(() => {
+        setPhase((currentPhase) => {
+          if (currentPhase !== 'confirmed') {
+            setProcessing(false);
+            return 'idle';
+          }
+          return currentPhase;
+        });
+      }, 500);
     }
   };
 
@@ -498,12 +520,31 @@ export const ActivatePage: React.FC = () => {
                     type="button"
                     onClick={handleStartTrial}
                     disabled={processing || Boolean(user && !isEmailVerified)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-lg active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-[0.99] disabled:cursor-not-allowed ${
+                      phase === 'confirmed'
+                        ? 'bg-emerald-400 text-zinc-950 font-bold'
+                        : 'bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-60'
+                    }`}
                   >
                     {processing ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin" />
-                        <span>Opening Razorpay Checkout...</span>
+                        {phase === 'confirmed' ? (
+                          <>
+                            <CheckCircle2 className="w-4 h-4 text-zinc-950 shrink-0" />
+                            <span>Subscription Confirmed! Opening DealGuard...</span>
+                          </>
+                        ) : (
+                          <>
+                            <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
+                            <span>
+                              {phase === 'initiating' && 'Preparing Secure Checkout...'}
+                              {phase === 'checkout' && 'Opening Razorpay Checkout...'}
+                              {phase === 'verifying' && 'Verifying Payment Authorization...'}
+                              {phase === 'confirming' && 'Confirming Subscription...'}
+                              {phase === 'idle' && 'Opening Razorpay Checkout...'}
+                            </span>
+                          </>
+                        )}
                       </>
                     ) : (
                       <>
@@ -512,6 +553,19 @@ export const ActivatePage: React.FC = () => {
                       </>
                     )}
                   </button>
+
+                  {/* Informative verification badge */}
+                  {(phase === 'verifying' || phase === 'confirming') && (
+                    <div className="mt-3 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center text-xs text-amber-300 animate-pulse">
+                      Cryptographically verifying payment authorization with Razorpay and synchronizing subscription status...
+                    </div>
+                  )}
+
+                  {phase === 'confirmed' && (
+                    <div className="mt-3 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-center text-xs text-emerald-300 font-medium">
+                      ✓ Payment verified and subscription confirmed! Moving you into DealGuard...
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
                     <span>Secure mandate via Razorpay</span>
