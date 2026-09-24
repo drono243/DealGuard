@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { Link } from '../contexts/RouterContext';
 
 export const Footer: React.FC = () => {
   return (
@@ -32,12 +33,12 @@ export const Footer: React.FC = () => {
             <a href="#faq" className="hover:text-zinc-200 transition-colors">
               FAQ
             </a>
-            <a href="#privacy" onClick={(e) => { e.preventDefault(); }} className="hover:text-zinc-200 transition-colors">
+            <Link to="/privacy" className="hover:text-zinc-200 transition-colors">
               Privacy
-            </a>
-            <a href="#terms" onClick={(e) => { e.preventDefault(); }} className="hover:text-zinc-200 transition-colors">
+            </Link>
+            <Link to="/terms" className="hover:text-zinc-200 transition-colors">
               Terms
-            </a>
+            </Link>
             <a href="mailto:contact@dealguard.app" className="hover:text-zinc-200 transition-colors">
               Contact
             </a>

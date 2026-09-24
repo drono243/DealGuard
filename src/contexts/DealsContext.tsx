@@ -147,9 +147,50 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeDealsCount = deals.filter((d) => d.deal_status === 'active').length;
 
+  // Helper to validate deal data
+  const validateDealInput = async (input: Partial<DealInput>): Promise<string | null> => {
+    // Client-side date check
+    if (input.usage_start_date && input.usage_end_date) {
+      if (input.usage_end_date < input.usage_start_date) {
+        return 'Usage end date cannot be earlier than usage start date.';
+      }
+    }
+
+    // Call server validation API
+    try {
+      const res = await fetch('/api/deals/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand_name: input.brand_name || 'Brand',
+          deal_amount: input.deal_amount,
+          usage_start_date: input.usage_start_date,
+          usage_end_date: input.usage_end_date,
+          usage_type: input.usage_type,
+          payment_due_date: input.payment_due_date,
+          follow_up_date: input.follow_up_date,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return data.error || 'Deal validation failed on server.';
+      }
+    } catch {
+      // If offline or dev network glitch, rely on client validation
+    }
+
+    return null;
+  };
+
   // Add Deal
   const addDeal = async (input: DealInput) => {
     if (!user) return { data: null, error: 'User is not logged in.' };
+
+    const validationError = await validateDealInput(input);
+    if (validationError) {
+      return { data: null, error: validationError };
+    }
 
     const newDealData = {
       user_id: user.id,
@@ -201,6 +242,11 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Update Deal
   const updateDeal = async (id: string, input: Partial<DealInput>) => {
     if (!user) return { error: 'User is not logged in.' };
+
+    const validationError = await validateDealInput(input);
+    if (validationError) {
+      return { error: validationError };
+    }
 
     if (!isSupabaseConfigured) {
       const updated = deals.map((d) =>

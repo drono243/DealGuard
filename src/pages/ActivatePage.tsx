@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Check,
@@ -11,13 +11,23 @@ import {
   Lock,
   User,
   ExternalLink,
+  Mail,
+  CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 export const ActivatePage: React.FC = () => {
-  const { user, loading: authLoading, signOut } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    signOut,
+    isEmailVerified,
+    resendVerificationEmail,
+    refreshUser,
+  } = useAuth();
   const { subscription, loading: subLoading, isPremium, startTrial } = useSubscription();
   const { navigate } = useRouter();
 
@@ -25,12 +35,63 @@ export const ActivatePage: React.FC = () => {
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Email resend states
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [expiredLinkNotice, setExpiredLinkNotice] = useState<string | null>(null);
+
+  // Check URL parameters / hash for expired verification links
+  useEffect(() => {
+    try {
+      const urlText = (window.location.hash || '') + (window.location.search || '');
+      if (
+        urlText.toLowerCase().includes('expired') ||
+        urlText.toLowerCase().includes('otp_expired') ||
+        urlText.toLowerCase().includes('invalid_token')
+      ) {
+        setExpiredLinkNotice(
+          'Your email verification link has expired or has already been used. Please request a fresh verification link below.'
+        );
+      }
+    } catch {}
+  }, []);
+
   // If user already has an active subscription/trial, automatically route to dashboard
-  React.useEffect(() => {
+  useEffect(() => {
     if (isPremium && !subLoading) {
       navigate('/app');
     }
   }, [isPremium, subLoading, navigate]);
+
+  const handleResendVerification = async () => {
+    setResendError(null);
+    setResendSuccess(false);
+    setResendingEmail(true);
+
+    try {
+      const res = await resendVerificationEmail();
+      if (res.error) {
+        setResendError(res.error);
+      } else {
+        setResendSuccess(true);
+      }
+    } catch (err: any) {
+      setResendError(err.message || 'Failed to resend verification email.');
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
+  const handleRefreshVerificationStatus = async () => {
+    setCheckingStatus(true);
+    try {
+      await refreshUser();
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
 
   const handleStartTrial = async () => {
     setErrorMessage(null);
@@ -38,6 +99,14 @@ export const ActivatePage: React.FC = () => {
     // If user is not authenticated yet, guide them to signup/login first
     if (!user) {
       navigate('/signup');
+      return;
+    }
+
+    // If authenticated but unverified, require email verification
+    if (!isEmailVerified) {
+      setErrorMessage(
+        'Please check your email to verify your account before starting your trial.'
+      );
       return;
     }
 
@@ -67,12 +136,12 @@ export const ActivatePage: React.FC = () => {
   };
 
   const features = [
-    '7 days free with full platform access',
+    '7-day free trial with full platform access',
+    '₹5 refundable authorization today (released back to your account)',
     billingCycle === 'monthly'
-      ? 'Then ₹399/month recurring monthly plan'
-      : 'Then ₹3,599/year recurring annual plan (Save 25%)',
-    'Cancel anytime before trial ends to avoid charges',
-    'Secure recurring mandate authorization through Razorpay',
+      ? '₹399/month after trial'
+      : '₹3,599/year after trial (Save 25%)',
+    'Cancel anytime before the trial ends to avoid recurring charges',
     'Automated overdue payment follow-up reminders',
     'Content usage rights expiry monitoring',
   ];
@@ -81,7 +150,6 @@ export const ActivatePage: React.FC = () => {
   const rawStatus = subscription?.status || 'NO_SUBSCRIPTION';
   const isTrialActive = rawStatus === 'TRIALING';
   const isSubActive = rawStatus === 'ACTIVE';
-  const hasUsedTrial = Boolean(subscription?.hasUsedTrial);
 
   return (
     <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] flex flex-col justify-between selection:bg-[#2d1b18] selection:text-[#ffedd5]">
@@ -219,7 +287,7 @@ export const ActivatePage: React.FC = () => {
                     <span>DealGuard Pro</span>
                   </div>
                   <span className="text-xs font-mono text-zinc-400">
-                    7-Day Trial
+                    7-Day Free Trial
                   </span>
                 </div>
 
@@ -236,6 +304,83 @@ export const ActivatePage: React.FC = () => {
                 <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                   Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard.
                 </p>
+
+                {/* Expired link notice if detected */}
+                {expiredLinkNotice && (
+                  <div className="mt-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="font-medium">Verification Link Notice</p>
+                      <p className="mt-0.5 text-amber-200/90 leading-relaxed">
+                        {expiredLinkNotice}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* EMAIL VERIFICATION NOTICE FOR AUTHENTICATED UNVERIFIED USERS */}
+                {user && !isEmailVerified && (
+                  <div className="mt-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <Mail className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1 flex-1">
+                        <p className="text-sm font-semibold text-white">
+                          Please check your email to verify your account before starting your trial.
+                        </p>
+                        <p className="text-xs text-zinc-300 leading-relaxed">
+                          We sent a verification link to{' '}
+                          <strong className="text-white font-mono">{user.email}</strong>.
+                          Please click the link in that email to activate your account.
+                        </p>
+                      </div>
+                    </div>
+
+                    {resendSuccess && (
+                      <div className="p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>Verification email resent! Please check your inbox and spam folder.</span>
+                      </div>
+                    )}
+
+                    {resendError && (
+                      <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{resendError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={resendingEmail}
+                        onClick={handleResendVerification}
+                        className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-medium text-xs border border-white/[0.1] transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                      >
+                        {resendingEmail ? (
+                          <>
+                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                            <span>Sending...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mail className="w-3.5 h-3.5 text-zinc-300" />
+                            <span>Resend verification email</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={checkingStatus}
+                        onClick={handleRefreshVerificationStatus}
+                        className="text-xs text-zinc-400 hover:text-white underline inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${checkingStatus ? 'animate-spin' : ''}`} />
+                        <span>I've verified my email (Check status)</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Plan Toggle (Monthly / Yearly) */}
                 <div className="mt-5 p-1 rounded-xl bg-zinc-900/90 border border-white/[0.08] grid grid-cols-2 gap-1 text-xs">
@@ -277,7 +422,7 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Clear Explanation Card */}
+                {/* Clear Pricing Disclosure Card */}
                 <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
                   <div className="flex items-baseline justify-between">
                     <div>
@@ -293,14 +438,17 @@ export const ActivatePage: React.FC = () => {
                       </p>
                     </div>
                     <div className="text-right">
-                      <div className="flex items-baseline gap-1">
+                      <div className="flex items-baseline justify-end gap-1">
                         <span className="text-2xl sm:text-3xl font-semibold text-white font-mono">
-                          ₹0
+                          ₹5
                         </span>
                         <span className="text-xs text-zinc-400 font-mono">today</span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-400">
-                        {billingCycle === 'monthly' ? 'then ₹399/month' : 'then ₹3,599/year'}
+                      <span className="text-[11px] font-mono text-amber-300/90 block">
+                        Refundable authorization
+                      </span>
+                      <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
+                        {billingCycle === 'monthly' ? '₹399/month after trial' : '₹3,599/year after trial'}
                       </span>
                     </div>
                   </div>
@@ -315,17 +463,24 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Note: You won't be charged today */}
-                <div className="mt-4 p-3 rounded-lg bg-zinc-950/80 border border-amber-500/20 text-[12px] text-amber-200/90 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>
-                    <strong>Important:</strong> You won't be charged {billingCycle === 'monthly' ? '₹399' : '₹3,599'} today. Your recurring billing starts after your 7-day free trial.
-                  </span>
+                {/* Explanation of ₹5 authorization & refund policy */}
+                <div className="mt-4 p-3.5 rounded-xl bg-zinc-950/90 border border-amber-500/25 text-xs text-amber-200/90 space-y-1.5">
+                  <div className="flex items-center gap-2 font-medium text-amber-300">
+                    <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>₹5 Refundable Authorization & 7-Day Free Trial</span>
+                  </div>
+                  <p className="text-zinc-300/90 leading-relaxed text-[11px]">
+                    Razorpay requires a temporary <strong>₹5 refundable authorization hold</strong> to verify your card or UPI recurring mandate. This ₹5 is automatically released / refunded back to your account by your bank within 24 to 48 hours.
+                  </p>
+                  <p className="text-zinc-400 text-[11px] leading-relaxed">
+                    Your first recurring subscription charge of{' '}
+                    <strong>{billingCycle === 'monthly' ? '₹399' : '₹3,599'}</strong> will only occur after your 7-day free trial ends. You can cancel anytime before the trial ends without being charged recurring fees.
+                  </p>
                 </div>
 
-                {/* Unauthenticated notice */}
+                {/* Unauthenticated notice: ONLY show if not signed in */}
                 {!user && (
-                  <div className="mt-3 p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-300 flex items-center justify-between">
+                  <div className="mt-4 p-3.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300 flex items-center justify-between">
                     <span>Sign in or create an account to start your trial.</span>
                     <Link
                       to="/login"
@@ -342,8 +497,8 @@ export const ActivatePage: React.FC = () => {
                     id="activate-start-trial-btn"
                     type="button"
                     onClick={handleStartTrial}
-                    disabled={processing}
-                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-lg active:scale-[0.99] disabled:opacity-50"
+                    disabled={processing || Boolean(user && !isEmailVerified)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-lg active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {processing ? (
                       <>
@@ -359,7 +514,9 @@ export const ActivatePage: React.FC = () => {
                   </button>
 
                   <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
-                    <span>Secure payment through Razorpay</span>
+                    <span>Secure mandate via Razorpay</span>
+                    <span>•</span>
+                    <span>₹5 Refundable Auth</span>
                     <span>•</span>
                     <span>Cancel anytime</span>
                   </div>
@@ -377,3 +534,4 @@ export const ActivatePage: React.FC = () => {
     </div>
   );
 };
+

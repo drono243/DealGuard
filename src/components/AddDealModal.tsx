@@ -33,6 +33,22 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Live validation for usage rights dates
+  const isUsageDateInvalid = Boolean(
+    usageStartDate && usageEndDate && usageEndDate < usageStartDate
+  );
+
+  // Close modal on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, saving, onClose]);
+
   useEffect(() => {
     if (dealToEdit) {
       setBrandName(dealToEdit.brand_name || '');
@@ -69,6 +85,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return; // Prevent duplicate submissions while saving
+
     setError(null);
 
     if (!brandName.trim()) {
@@ -79,6 +97,11 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     const amountNum = parseFloat(dealAmount);
     if (isNaN(amountNum) || amountNum < 0) {
       setError('Please enter a valid deal amount.');
+      return;
+    }
+
+    if (isUsageDateInvalid) {
+      setError('Usage end date cannot be earlier than usage start date.');
       return;
     }
 
@@ -101,33 +124,43 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
     let resultError: string | null = null;
 
-    if (dealToEdit) {
-      const res = await updateDeal(dealToEdit.id, payload);
-      resultError = res.error;
-    } else {
-      const res = await addDeal(payload);
-      resultError = res.error;
+    try {
+      if (dealToEdit) {
+        const res = await updateDeal(dealToEdit.id, payload);
+        resultError = res.error;
+      } else {
+        const res = await addDeal(payload);
+        resultError = res.error;
+      }
+    } catch (err: any) {
+      resultError = err.message || 'Failed to save deal.';
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
 
     if (resultError) {
       setError(resultError);
+      setSuccessMessage(null);
     } else {
-      setSuccessMessage(dealToEdit ? 'Deal updated successfully' : 'Deal saved');
+      setSuccessMessage(dealToEdit ? 'Deal updated successfully!' : 'Deal saved successfully!');
       setTimeout(() => {
         onClose();
-      }, 700);
+      }, 750);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="deal-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+    >
       <div className="relative w-full max-w-2xl bg-[#0e1017] border border-white/[0.1] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-zinc-900/50">
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 id="deal-modal-title" className="text-lg font-semibold text-white">
               {dealToEdit ? 'Edit Brand Deal' : 'Add New Brand Deal'}
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
@@ -136,6 +169,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close modal"
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -293,7 +327,9 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
                   type="date"
                   value={usageStartDate}
                   onChange={(e) => setUsageStartDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none font-mono text-xs"
+                  className={`w-full px-3 py-2 rounded-lg bg-zinc-900/90 border ${
+                    isUsageDateInvalid ? 'border-rose-500/60' : 'border-white/[0.08]'
+                  } text-white focus:border-zinc-400 focus:outline-none font-mono text-xs`}
                 />
               </div>
 
@@ -305,10 +341,19 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
                   type="date"
                   value={usageEndDate}
                   onChange={(e) => setUsageEndDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none font-mono text-xs"
+                  className={`w-full px-3 py-2 rounded-lg bg-zinc-900/90 border ${
+                    isUsageDateInvalid ? 'border-rose-500 focus:border-rose-400' : 'border-white/[0.08]'
+                  } text-white focus:border-zinc-400 focus:outline-none font-mono text-xs`}
                 />
               </div>
             </div>
+
+            {isUsageDateInvalid && (
+              <p className="text-xs text-rose-400 font-medium flex items-center gap-1.5 pt-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Usage end date cannot be earlier than usage start date.</span>
+              </p>
+            )}
           </div>
 
           {/* Section: Follow-up & Deal State */}

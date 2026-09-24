@@ -9,11 +9,14 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   isConfigured: boolean;
+  isEmailVerified: boolean;
   signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
   signUpWithEmail: (fullName: string, email: string, password: string) => Promise<{ error: string | null }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateFullName: (fullName: string) => Promise<{ error: string | null }>;
+  resendVerificationEmail: (email?: string) => Promise<{ error: string | null }>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -298,6 +301,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const isEmailVerified: boolean = !user
+    ? false
+    : !isSupabaseConfigured
+    ? true
+    : Boolean(
+        user.email_confirmed_at ||
+        (user as any).confirmed_at ||
+        user.app_metadata?.provider === 'google'
+      );
+
+  const resendVerificationEmail = async (email?: string): Promise<{ error: string | null }> => {
+    const targetEmail = email || user?.email;
+    if (!targetEmail) {
+      return { error: 'No email address provided.' };
+    }
+    if (!isSupabaseConfigured) {
+      return { error: null };
+    }
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/activate`,
+        },
+      });
+      if (error) {
+        return { error: error.message };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: (err as Error).message || 'Failed to resend verification email.' };
+    }
+  };
+
+  const refreshUser = async () => {
+    if (!isSupabaseConfigured) return;
+    try {
+      const { data: { user: freshUser } } = await supabase.auth.getUser();
+      if (freshUser) {
+        setUser(freshUser);
+        await fetchOrCreateProfile(freshUser);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -306,11 +357,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         loading,
         isConfigured: isSupabaseConfigured,
+        isEmailVerified,
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
         signOut,
         updateFullName,
+        resendVerificationEmail,
+        refreshUser,
       }}
     >
       {children}

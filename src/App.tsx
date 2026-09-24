@@ -10,6 +10,8 @@ import { useSubscription } from './contexts/SubscriptionContext';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
 import { ActivatePage } from './pages/ActivatePage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
 import { AppLayout } from './components/AppLayout';
 import { OverviewView } from './pages/app/OverviewView';
 import { DealsView } from './pages/app/DealsView';
@@ -94,6 +96,15 @@ export default function App() {
     return <ActivatePage />;
   }
 
+  // Legal pages
+  if (path === '/privacy' || path === '/privacy/') {
+    return <PrivacyPage />;
+  }
+
+  if (path === '/terms' || path === '/terms/') {
+    return <TermsPage />;
+  }
+
   // Auth pages
   if (path === '/login') {
     return <LoginPage />;
@@ -118,7 +129,16 @@ export default function App() {
     }
 
     if (!user) {
-      return <LoginPage />;
+      // Must explicitly redirect to /login so the URL updates to /login and does not keep /app/*
+      navigate('/login');
+      return (
+        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+          <div className="space-y-3 text-center">
+            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-mono text-zinc-400">Redirecting to login...</p>
+          </div>
+        </div>
+      );
     }
 
     // Settings page remains accessible so users can view profile or manage billing

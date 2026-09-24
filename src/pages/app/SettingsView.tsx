@@ -38,6 +38,17 @@ export const SettingsView: React.FC = () => {
   const [subSuccessMsg, setSubSuccessMsg] = useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
 
+  // Close modal on Escape key
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && showCancelModal) {
+        setShowCancelModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCancelModal]);
+
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMessage(null);
@@ -365,11 +376,16 @@ export const SettingsView: React.FC = () => {
 
       {/* Cancel Confirmation Modal */}
       {showCancelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+        >
           <div className="w-full max-w-md p-6 rounded-2xl bg-[#0e1017] border border-white/[0.1] shadow-2xl space-y-4">
             <div className="flex items-center gap-2 text-rose-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h3 className="text-base font-semibold text-white">Cancel Subscription?</h3>
+              <h3 id="cancel-modal-title" className="text-base font-semibold text-white">Cancel Subscription?</h3>
             </div>
 
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">

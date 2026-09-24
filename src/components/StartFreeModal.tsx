@@ -16,6 +16,16 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
   const [handle, setHandle] = useState('');
   const [primaryPlatform, setPrimaryPlatform] = useState('Instagram');
 
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
