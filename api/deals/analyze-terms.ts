@@ -20,16 +20,17 @@ export default async function handler(req: any, res: any) {
     
     // Server-side validation:
     // 1. Validate that the contract text exists and is a string
-    if (!body || typeof body.text !== 'string') {
+    const rawText = body?.text ?? body?.agreementText;
+    if (typeof rawText !== 'string') {
       return sendJson(res, 400, { error: 'Paste your agreement or deal terms first.' });
     }
 
     // 2. Validate that it is no more than 100,000 characters
-    if (body.text.length > 100000) {
+    if (rawText.length > 100000) {
       return sendJson(res, 400, { error: 'Contract text exceeds the 100,000 character limit.' });
     }
 
-    const text = body.text.trim();
+    const text = rawText.trim();
 
     if (!text) {
       return sendJson(res, 400, { error: 'Paste your agreement or deal terms first.' });

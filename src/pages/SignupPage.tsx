@@ -5,7 +5,7 @@ import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 export const SignupPage: React.FC = () => {
-  const { user, loading: authLoading, signUpWithEmail, signInWithGoogle, isConfigured } = useAuth();
+  const { user, loading: authLoading, signUpWithEmail, signInWithGoogle, resendVerificationEmail, isConfigured } = useAuth();
   const { subscription, loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
@@ -16,6 +16,9 @@ export const SignupPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   useEffect(() => {
     // Capture any OAuth errors returned via URL hash or search params
@@ -51,37 +54,77 @@ export const SignupPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setResendMessage(null);
 
-    if (!fullName.trim()) {
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName) {
       setErrorMessage('Please enter your full name.');
       return;
     }
-    if (!email || !password) {
-      setErrorMessage('Please fill in all required fields.');
+
+    if (!trimmedEmail) {
+      setErrorMessage('Please enter your email address.');
       return;
     }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid email address (e.g. name@domain.com).');
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage('Please enter a password.');
+      return;
+    }
+
     if (password.length < 6) {
-      setErrorMessage('Password should be at least 6 characters long.');
+      setErrorMessage('Password must be at least 6 characters long.');
       return;
     }
+
+    if (!confirmPassword) {
+      setErrorMessage('Please re-enter your password to confirm.');
+      return;
+    }
+
     if (password !== confirmPassword) {
       setErrorMessage('Passwords do not match. Please check and try again.');
       return;
     }
 
     setLoading(true);
-    const { error } = await signUpWithEmail(fullName.trim(), email, password);
+    const result = await signUpWithEmail(trimmedName, trimmedEmail, password);
     setLoading(false);
 
-    if (error) {
-      if (error.toLowerCase().includes('already registered')) {
+    if (result.error) {
+      const err = result.error.toLowerCase();
+      if (err.includes('already registered') || err.includes('already exists') || err.includes('email_exists')) {
         setErrorMessage('An account with this email already exists. Please sign in instead.');
+      } else if (err.includes('rate limit') || err.includes('over_email_send_rate_limit')) {
+        setErrorMessage('Email rate limit reached. Please wait a few moments or log in directly if you already signed up.');
       } else {
-        setErrorMessage(error);
+        setErrorMessage(result.error);
       }
+    } else if (result.needsVerification) {
+      setVerificationSent(true);
     } else {
-      // New user accounts must activate their 7-day trial before accessing the dashboard
+      // New user accounts proceed directly to trial activation
       navigate('/activate');
+    }
+  };
+
+  const handleResend = async () => {
+    setResendLoading(true);
+    setResendMessage(null);
+    const { error } = await resendVerificationEmail(email.trim().toLowerCase());
+    setResendLoading(false);
+    if (error) {
+      setResendMessage(error);
+    } else {
+      setResendMessage('Verification email resent! Check your inbox and spam folder.');
     }
   };
 
@@ -192,7 +235,46 @@ export const SignupPage: React.FC = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              {verificationSent ? (
+                <div className="space-y-5 text-center py-2 animate-in fade-in duration-300">
+                  <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                    <Mail className="w-7 h-7" />
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-semibold text-white">Check your email</h3>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                      We sent a confirmation link to <span className="font-medium text-white">{email}</span>. Click the link in your email to verify your address and start your 7-day free trial.
+                    </p>
+                  </div>
+
+                  {resendMessage && (
+                    <div className="p-2.5 rounded-lg bg-zinc-800/80 border border-white/[0.08] text-xs text-zinc-300">
+                      {resendMessage}
+                    </div>
+                  )}
+
+                  <div className="pt-2 space-y-3">
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={resendLoading}
+                      className="w-full py-2.5 px-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-white/[0.1] text-xs font-medium text-white transition-colors disabled:opacity-50"
+                    >
+                      {resendLoading ? 'Sending email...' : 'Resend verification email'}
+                    </button>
+
+                    <Link
+                      to="/login"
+                      className="block w-full text-center py-2 text-xs text-zinc-400 hover:text-white transition-colors"
+                    >
+                      Already confirmed? Sign in &rarr;
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                     Full name
@@ -332,7 +414,9 @@ export const SignupPage: React.FC = () => {
                   Already have an account? <span className="text-zinc-200 font-medium underline underline-offset-4">Sign in</span>
                 </Link>
               </div>
-            </div>
+            </>
+          )}
+        </div>
           </div>
         </div>
       </main>

@@ -117,8 +117,8 @@ export default function App() {
 
   // Authenticated App shell & sub-views
   if (path.startsWith('/app')) {
-    // Prevent screen flicker while checking authentication and subscription
-    if (authLoading || subLoading) {
+    // Only show initial screen when user identity has not yet resolved
+    if (!user && (authLoading || subLoading)) {
       return (
         <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
           <div className="space-y-3 text-center">
@@ -144,6 +144,18 @@ export default function App() {
 
     // Settings page remains accessible so users can view profile or manage billing
     const isSettingsPage = path === '/app/settings' || path === '/app/settings/';
+
+    // During cold bootstrap only, if no cached subscription entitlement is present, wait before gating
+    if (subLoading && !isSettingsPage && !isPremium) {
+      return (
+        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+          <div className="space-y-3 text-center">
+            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard subscription status...</p>
+          </div>
+        </div>
+      );
+    }
 
     // SUBSCRIPTION GATE:
     // If user has no active trial or subscription, redirect immediately to /activate

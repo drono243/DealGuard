@@ -36,10 +36,15 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 
   // Check verified memory store first (immediate resilience)
   const cached = serverSubscriptionStore.get(userId);
-  if (cached && cached.isPremium) {
-    // If trial has not expired, return verified state
-    if (!cached.trialEnd || new Date(cached.trialEnd).getTime() > Date.now()) {
+  if (cached) {
+    if (cached.status === 'CANCELLED') {
       return cached;
+    }
+    if (cached.isPremium) {
+      // If trial has not expired, return verified state
+      if (!cached.trialEnd || new Date(cached.trialEnd).getTime() > Date.now()) {
+        return cached;
+      }
     }
   }
 
@@ -371,40 +376,90 @@ export async function cancelSubscription(userId: string) {
     throw new Error('User authentication required.');
   }
 
-  const { data: sub, error } = await supabaseAdmin
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
+  let sub: any = null;
+  if (isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-  if (error || !sub || !sub.razorpay_subscription_id) {
+      if (!error && data) {
+        sub = data;
+      }
+    } catch (err) {
+      console.warn('[DealGuard] Failed to fetch subscription from Supabase:', err);
+    }
+  }
+
+  const cached = serverSubscriptionStore.get(userId);
+
+  if (!sub && !cached) {
     throw new Error('No active subscription found to cancel.');
   }
 
-  const now = new Date();
-  const isTrial = sub.status === 'trialing' || sub.status === 'authenticated';
-  // If in trial, cancel immediately so mandate is never charged at day 7!
-  // If already paid, cancel at period end so access remains active until paid period ends.
-  const cancelAtCycleEnd = !isTrial;
+  const activeSub = sub || {
+    status: cached?.rawStatus || (cached?.status === 'TRIALING' ? 'trialing' : 'active'),
+    razorpay_subscription_id: cached?.subscriptionId,
+    trial_end: cached?.trialEnd,
+    current_period_end: cached?.currentPeriodEnd,
+    plan_name: cached?.planName,
+    amount: cached?.amount,
+  };
 
-  // 1. Call Razorpay API
-  await cancelRazorpaySubscription(sub.razorpay_subscription_id, cancelAtCycleEnd);
+  const isTrial = activeSub.status === 'trialing' || activeSub.status === 'authenticated';
+  const subId = activeSub.razorpay_subscription_id || cached?.subscriptionId;
+
+  // 1. Call Razorpay API to cancel subscription mandate
+  if (subId) {
+    try {
+      // If in trial, cancel immediately so mandate is never charged at day 7.
+      // If already paid, cancel at period end so access remains active until paid period ends.
+      await cancelRazorpaySubscription(subId, !isTrial);
+    } catch (rzpErr: any) {
+      console.warn('[DealGuard] Razorpay cancel notice (may already be cancelled):', rzpErr?.message);
+    }
+  }
 
   // 2. Update Supabase
-  const newStatus = isTrial ? 'cancelled' : sub.status;
-  await supabaseAdmin
-    .from('subscriptions')
-    .update({
-      cancel_at_period_end: true,
-      status: newStatus,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('user_id', userId);
+  const newStatus = isTrial ? 'cancelled' : activeSub.status;
+  if (isSupabaseConfigured) {
+    try {
+      await supabaseAdmin
+        .from('subscriptions')
+        .update({
+          cancel_at_period_end: true,
+          status: newStatus,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('user_id', userId);
+    } catch (dbErr: any) {
+      console.warn('[DealGuard] Supabase update notice:', dbErr?.message);
+    }
+  }
+
+  // 3. Update memory store with cancelled subscription status
+  const updatedState: SubscriptionStatusResponse = {
+    status: isTrial ? 'CANCELLED' : 'ACTIVE',
+    rawStatus: newStatus,
+    isPremium: !isTrial,
+    trialEnd: activeSub.trial_end || null,
+    currentPeriodEnd: activeSub.current_period_end || null,
+    cancelAtPeriodEnd: true,
+    subscriptionId: subId || null,
+    planName: activeSub.plan_name || 'DealGuard Pro',
+    amount: activeSub.amount ? Number(activeSub.amount) : 399,
+    hasUsedTrial: true,
+  };
+  serverSubscriptionStore.set(userId, updatedState);
 
   return {
     success: true,
     status: newStatus,
     cancelAtPeriodEnd: true,
+    isTrialCancelled: isTrial,
+    subscription: updatedState,
   };
 }
 

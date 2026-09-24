@@ -11,7 +11,7 @@ interface AuthContextType {
   isConfigured: boolean;
   isEmailVerified: boolean;
   signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUpWithEmail: (fullName: string, email: string, password: string) => Promise<{ error: string | null }>;
+  signUpWithEmail: (fullName: string, email: string, password: string) => Promise<{ error: string | null; needsVerification?: boolean }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateFullName: (fullName: string) => Promise<{ error: string | null }>;
@@ -118,9 +118,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Real Supabase session initialization
+    let trackedUserId: string | null = null;
+
     supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
       setSession(currentSession);
       if (currentSession?.user) {
+        trackedUserId = currentSession.user.id;
         setUser(currentSession.user);
         fetchOrCreateProfile(currentSession.user);
       }
@@ -131,11 +134,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       async (_event, newSession) => {
         setSession(newSession);
         const currentUser = newSession?.user || null;
-        setUser(currentUser);
-        if (currentUser) {
-          await fetchOrCreateProfile(currentUser);
-        } else {
-          setProfile(null);
+        const currentUserId = currentUser?.id || null;
+
+        // Only update user state and profile if the user identity has actually changed
+        if (currentUserId !== trackedUserId) {
+          trackedUserId = currentUserId;
+          setUser(currentUser);
+          if (currentUser) {
+            await fetchOrCreateProfile(currentUser);
+          } else {
+            setProfile(null);
+          }
+        } else if (currentUser && !user) {
+          setUser(currentUser);
         }
         setLoading(false);
       }
@@ -182,12 +193,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signUpWithEmail = async (fullName: string, email: string, password: string) => {
+    const trimmedEmail = email.trim();
+    const trimmedName = fullName.trim();
+
     if (!isSupabaseConfigured) {
       // Demo signup
       const demoUser = {
         id: 'demo-user-' + Math.random().toString(36).substring(2, 9),
-        email,
-        user_metadata: { full_name: fullName },
+        email: trimmedEmail,
+        user_metadata: { full_name: trimmedName },
       } as unknown as User;
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
       setUser(demoUser);
@@ -195,34 +209,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfile({
         id: demoUser.id,
         user_id: demoUser.id,
-        full_name: fullName,
-        email,
+        full_name: trimmedName,
+        email: trimmedEmail,
         created_at: new Date().toISOString(),
       });
-      return { error: null };
+      return { error: null, needsVerification: false };
     }
 
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: trimmedEmail,
         password,
         options: {
           data: {
-            full_name: fullName,
+            full_name: trimmedName,
           },
+          emailRedirectTo: `${window.location.origin}/activate`,
         },
       });
 
       if (error) {
+        const errorMsg = error.message?.toLowerCase() || '';
+        if (
+          errorMsg.includes('already registered') ||
+          errorMsg.includes('user already registered') ||
+          errorMsg.includes('email_exists')
+        ) {
+          return { error: 'An account with this email already exists. Please sign in instead.' };
+        }
         return { error: error.message };
+      }
+
+      // Supabase GoTrue returns an empty identities array if the email is already registered
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return { error: 'An account with this email already exists. Please sign in instead.' };
+      }
+
+      const needsVerification = !data.session && !data.user?.email_confirmed_at;
+
+      if (data.session) {
+        setSession(data.session);
       }
 
       if (data.user) {
         setUser(data.user);
-        await fetchOrCreateProfile(data.user);
+        if (data.session) {
+          await fetchOrCreateProfile(data.user);
+        }
       }
 
-      return { error: null };
+      return { error: null, needsVerification };
     } catch (err: unknown) {
       return { error: (err as Error).message || 'Failed to create account.' };
     }

@@ -20,11 +20,21 @@ import {
   Check,
   Megaphone,
   Ban,
-  FileWarning
+  FileWarning,
+  FileUp,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import type { ContractAnalysisResult } from '../../server/contractAnalyzer';
+
+interface UploadedFileInfo {
+  name: string;
+  size: number;
+  charCount: number;
+  pageCount?: number;
+  truncated?: boolean;
+}
 
 const SAMPLE_AGREEMENT = `INFLUENCER COLLABORATION AGREEMENT
 
@@ -74,10 +84,21 @@ export const TermsCheckerView: React.FC = () => {
   const [copiedQuestionIndex, setCopiedQuestionIndex] = useState<number | null>(null);
   const [expandedClauses, setExpandedClauses] = useState<Record<string, boolean>>({});
 
+  // PDF upload and file processing states
+  const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(null);
+  const [extractingPdf, setExtractingPdf] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
   const MAX_CHARACTERS = 100000;
   const isOverLimit = agreementText.length > MAX_CHARACTERS;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   const toggleClause = (key: string) => {
     setExpandedClauses((prev) => ({
@@ -92,17 +113,40 @@ export const TermsCheckerView: React.FC = () => {
     setTimeout(() => setCopiedQuestionIndex(null), 2000);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const processFile = async (file: File) => {
     if (!file) return;
 
-    // Support plain text / markdown directly
-    if (file.name.endsWith('.txt') || file.name.endsWith('.md') || file.type === 'text/plain') {
+    // 1. File size check (Max 20MB)
+    const MAX_SIZE = 20 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      setError('File size exceeds 20MB limit. Please upload a smaller contract document.');
+      return;
+    }
+
+    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+    const isText =
+      file.name.toLowerCase().endsWith('.txt') ||
+      file.name.toLowerCase().endsWith('.md') ||
+      file.type === 'text/plain';
+
+    if (!isPdf && !isText) {
+      setError('Unsupported file type. Please upload a PDF contract (.pdf) or text file (.txt, .md).');
+      return;
+    }
+
+    // 2. Direct text / markdown reading
+    if (isText) {
       const reader = new FileReader();
       reader.onload = (event) => {
         const content = event.target?.result as string;
         if (content) {
           setAgreementText(content);
+          setUploadedFile({
+            name: file.name,
+            size: file.size,
+            charCount: content.length,
+            pageCount: 1,
+          });
           setError(null);
         }
       };
@@ -110,11 +154,110 @@ export const TermsCheckerView: React.FC = () => {
         setError('Failed to read text file. Please try pasting the contract text directly.');
       };
       reader.readAsText(file);
-    } else {
-      // Clear value so user can select again
-      setError('To ensure 100% accurate analysis, please copy and paste the text of your agreement or contract into the box below.');
+      return;
     }
 
+    // 3. Process and extract text from PDF document
+    try {
+      setExtractingPdf(true);
+      setError(null);
+
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      let token = session?.access_token;
+      if (isSupabaseConfigured) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data?.session?.access_token) {
+            token = data.session.access_token;
+          }
+        } catch {}
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const res = await fetch('/api/deals/extract-pdf', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          fileData: base64Data,
+          fileName: file.name,
+          fileSize: file.size,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to extract text from PDF document.');
+      }
+
+      setAgreementText(data.text);
+      setUploadedFile({
+        name: file.name,
+        size: file.size,
+        charCount: data.charCount,
+        pageCount: data.pageCount,
+        truncated: data.truncated,
+      });
+
+      if (data.truncated) {
+        setError('Notice: Document exceeded 100,000 characters and was truncated to the maximum limit.');
+      }
+    } catch (err: any) {
+      console.error('[DealGuard] PDF upload error:', err);
+      setError(err?.message || 'Failed to read PDF. Please check the file or paste the text directly.');
+    } finally {
+      setExtractingPdf(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      processFile(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      processFile(file);
+    }
+  };
+
+  const removeUploadedFile = () => {
+    setUploadedFile(null);
+    setAgreementText('');
+    setError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -279,6 +422,8 @@ export const TermsCheckerView: React.FC = () => {
             onClick={() => {
               setAnalysis(null);
               setError(null);
+              setUploadedFile(null);
+              setAgreementText('');
             }}
             className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 bg-zinc-900 border border-white/[0.1] hover:bg-zinc-800 hover:text-white transition-colors"
           >
@@ -290,60 +435,169 @@ export const TermsCheckerView: React.FC = () => {
 
       {/* Input Section (shown when no results or user wants to re-check) */}
       {!analysis && (
-        <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <label htmlFor="contract-textarea" className="text-sm font-medium text-zinc-200 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-zinc-400" />
-              <span>Agreement / Contract Text</span>
-            </label>
+        <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 sm:p-6 space-y-6">
+          {/* Upload Contract PDF Section */}
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <FileUp className="w-4 h-4 text-emerald-400" />
+                <span>Upload Contract PDF</span>
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Upload a PDF contract to automatically check its scope, payment terms, usage rights, deliverables, deadlines, exclusivity, cancellation terms, and other important deal conditions.
+              </p>
+            </div>
 
-            <div className="flex items-center gap-2">
+            {/* Hidden file input supporting PDF, TXT, MD */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.txt,.md,application/pdf"
+              onChange={handleFileUpload}
+              className="hidden"
+              id="contract-file-upload"
+            />
+
+            {/* Drag & drop upload area or uploaded file card */}
+            {!uploadedFile && !extractingPdf && (
+              <div
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`relative border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-200 ${
+                  isDragging
+                    ? 'border-emerald-500 bg-emerald-500/10 scale-[1.005]'
+                    : 'border-white/[0.12] hover:border-zinc-400 bg-zinc-950/40 hover:bg-zinc-950/70'
+                }`}
+              >
+                <div className="flex flex-col items-center justify-center space-y-2.5">
+                  <div className="w-10 h-10 rounded-full bg-zinc-800/80 border border-white/[0.08] flex items-center justify-center text-zinc-300">
+                    <Upload className="w-5 h-5 text-zinc-300" />
+                  </div>
+                  <div>
+                    <span className="text-xs sm:text-sm font-medium text-zinc-200">
+                      Drag & drop your contract PDF here, or <span className="text-emerald-400 underline underline-offset-2">browse files</span>
+                    </span>
+                    <p className="text-[11px] text-zinc-500 mt-1">
+                      Accepts PDF documents, TXT, or Markdown up to 20MB
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Extraction progress indicator */}
+            {extractingPdf && (
+              <div className="border border-white/[0.1] rounded-xl p-6 bg-zinc-950/60 text-center space-y-3">
+                <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
+                <div className="space-y-1">
+                  <p className="text-xs sm:text-sm font-medium text-zinc-200">Extracting contract text...</p>
+                  <p className="text-[11px] text-zinc-500">Reading clauses, scope details, and payment conditions from PDF</p>
+                </div>
+              </div>
+            )}
+
+            {/* Uploaded file preview card */}
+            {uploadedFile && !extractingPdf && (
+              <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0 mt-0.5">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs sm:text-sm font-medium text-white">{uploadedFile.name}</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        ✓ Extracted
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1 text-[11px] text-zinc-400 font-mono flex-wrap">
+                      <span>{formatFileSize(uploadedFile.size)}</span>
+                      {uploadedFile.pageCount && uploadedFile.pageCount > 0 && (
+                        <>
+                          <span>•</span>
+                          <span>{uploadedFile.pageCount} page{uploadedFile.pageCount > 1 ? 's' : ''}</span>
+                        </>
+                      )}
+                      <span>•</span>
+                      <span>{uploadedFile.charCount.toLocaleString()} characters</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] transition-colors"
+                  >
+                    Replace file
+                  </button>
+                  <button
+                    type="button"
+                    onClick={removeUploadedFile}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors"
+                    title="Remove file"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Divider */}
+          <div className="relative my-2 text-center">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-white/[0.06]" />
+            </div>
+            <span className="relative px-3 bg-[#0e1017] text-[11px] font-mono text-zinc-500 uppercase tracking-wider">
+              {uploadedFile ? 'Extracted Contract Text' : 'Or Paste Contract Directly'}
+            </span>
+          </div>
+
+          {/* Textarea Section */}
+          <div className="space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <label htmlFor="contract-textarea" className="text-xs font-medium text-zinc-300 flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Agreement Clauses & Conditions</span>
+              </label>
+
               <button
                 type="button"
-                onClick={() => setAgreementText(SAMPLE_AGREEMENT)}
-                className="text-xs text-zinc-400 hover:text-zinc-200 underline decoration-zinc-600 underline-offset-4 cursor-pointer"
+                onClick={() => {
+                  setUploadedFile(null);
+                  setAgreementText(SAMPLE_AGREEMENT);
+                }}
+                className="text-xs text-zinc-400 hover:text-zinc-200 underline decoration-zinc-600 underline-offset-4 cursor-pointer self-start sm:self-auto"
               >
                 Load sample agreement
               </button>
-
-              <span className="text-zinc-600">•</span>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".txt,.md"
-                onChange={handleFileUpload}
-                className="hidden"
-                id="contract-file-upload"
-              />
-              <label
-                htmlFor="contract-file-upload"
-                className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload .txt file</span>
-              </label>
             </div>
-          </div>
 
-          <div className="relative">
-            <textarea
-              id="contract-textarea"
-              rows={12}
-              value={agreementText}
-              onChange={(e) => {
-                setAgreementText(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder="Paste your contract or deal terms here... (e.g. deliverable requirements, payment terms, usage rights, exclusivity, cancellation clauses)"
-              className="w-full px-4 py-3 rounded-lg bg-zinc-950/80 border border-white/[0.1] text-zinc-100 placeholder-zinc-500 focus:border-zinc-400 focus:outline-none text-xs sm:text-sm font-mono leading-relaxed resize-y"
-            />
+            <div className="relative">
+              <textarea
+                id="contract-textarea"
+                rows={10}
+                value={agreementText}
+                onChange={(e) => {
+                  setAgreementText(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Paste contract clauses, payment terms, usage rights, deliverables, exclusivity, or cancellation provisions..."
+                className="w-full px-4 py-3 rounded-lg bg-zinc-950/80 border border-white/[0.1] text-zinc-100 placeholder-zinc-500 focus:border-zinc-400 focus:outline-none text-xs sm:text-sm font-mono leading-relaxed resize-y"
+              />
 
-            <div className="flex items-center justify-between mt-2 px-1 text-[11px] font-mono">
-              <span className="text-zinc-500">Plain text input • Secure session processing</span>
-              <span className={isOverLimit ? 'text-rose-400 font-semibold' : 'text-zinc-500'}>
-                {agreementText.length.toLocaleString()} / 100,000 characters
-              </span>
+              <div className="flex items-center justify-between mt-2 px-1 text-[11px] font-mono">
+                <span className="text-zinc-500">
+                  {uploadedFile ? 'Extracted from PDF • Editable' : 'Direct input • Secure session processing'}
+                </span>
+                <span className={isOverLimit ? 'text-rose-400 font-semibold' : 'text-zinc-500'}>
+                  {agreementText.length.toLocaleString()} / 100,000 characters
+                </span>
+              </div>
             </div>
           </div>
 

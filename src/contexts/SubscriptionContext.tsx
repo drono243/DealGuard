@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { SubscriptionStatusResponse } from '../types';
 import { openRazorpayCheckout } from '../lib/razorpay';
@@ -42,17 +42,25 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [bootstrapping, setBootstrapping] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const setLoading = setActionLoading;
-  const loading = authLoading || bootstrapping || actionLoading;
+  // Route gating only blocks during initial auth and cold bootstrap check, never during background refresh or tab switches
+  const loading = authLoading || bootstrapping;
+
+  // Stable ref for the latest access token to prevent dependency churn
+  const sessionTokenRef = useRef<string | undefined>(session?.access_token);
+  useEffect(() => {
+    sessionTokenRef.current = session?.access_token;
+  }, [session?.access_token]);
 
   const getAuthHeaders = useCallback(() => {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (session?.access_token) {
-      headers['Authorization'] = `Bearer ${session.access_token}`;
+    const token = sessionTokenRef.current;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
-  }, [session?.access_token]);
+  }, []);
 
   const refreshSubscription = useCallback(async () => {
     if (!user) {
@@ -61,49 +69,25 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
 
     try {
-      setActionLoading(true);
       const res = await fetch('/api/subscription/status', {
         headers: getAuthHeaders(),
       });
 
       if (res.ok) {
         const data: SubscriptionStatusResponse = await res.json();
-        if (data && data.isPremium) {
-          setSubscription(data);
-          try {
-            localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
-          } catch {}
-        } else {
-          // Check local verified cache in case server table is still syncing
-          let restored = false;
-          try {
-            const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
-            if (cachedStr) {
-              const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-              const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-              if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
-                setSubscription(cached);
-                restored = true;
-              }
-            }
-          } catch {}
-
-          if (!restored) {
-            setSubscription(data);
-          }
-        }
+        setSubscription(data);
+        try {
+          localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
+        } catch {}
       } else {
-        // Check local cache for active trial
+        // Fallback to local cache only if network failed (offline resilience)
         let restored = false;
         try {
           const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
           if (cachedStr) {
             const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-            const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-            if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
-              setSubscription(cached);
-              restored = true;
-            }
+            setSubscription(cached);
+            restored = true;
           }
         } catch {}
 
@@ -124,10 +108,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
     } catch (err) {
       console.error('Failed to fetch subscription status:', err);
-    } finally {
-      setActionLoading(false);
     }
-  }, [user, getAuthHeaders]);
+  }, [user?.id, getAuthHeaders]);
 
   useEffect(() => {
     // If auth is still loading, wait before evaluating subscription
@@ -139,17 +121,21 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
-    // Try user-specific cached subscription immediately
+    // Try user-specific cached subscription immediately to avoid any screen flicker or blocking delay
+    let hasLocalCache = false;
     try {
       const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
       if (cachedStr) {
         const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-        const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-        if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
-          setSubscription(cached);
-        }
+        setSubscription(cached);
+        hasLocalCache = true;
       }
     } catch {}
+
+    // If local cache already exists, unblock initial screen immediately
+    if (hasLocalCache) {
+      setBootstrapping(false);
+    }
 
     let isMounted = true;
     const initSub = async () => {
@@ -167,7 +153,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => {
       isMounted = false;
     };
-  }, [authLoading, user?.id, session?.access_token, refreshSubscription]);
+  }, [authLoading, user?.id, refreshSubscription]);
 
   const startTrial = async (cycle: 'monthly' | 'yearly' = 'monthly'): Promise<{ success: boolean; error?: string }> => {
     if (!user || !session?.access_token) {
@@ -303,12 +289,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const cancelUserSubscription = async (): Promise<{ success: boolean; error?: string }> => {
-    if (!user || !session?.access_token) {
+    if (!user || !sessionTokenRef.current) {
       return { success: false, error: 'Authentication required' };
     }
 
     try {
-      setLoading(true);
+      setActionLoading(true);
       const res = await fetch('/api/subscription/cancel', {
         method: 'POST',
         headers: getAuthHeaders(),
@@ -319,13 +305,22 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         throw new Error(data?.error || 'Failed to cancel subscription.');
       }
 
-      await refreshSubscription();
+      // Immediately sync state with the updated subscription from server
+      if (data.subscription) {
+        setSubscription(data.subscription);
+        try {
+          localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data.subscription));
+        } catch {}
+      } else {
+        await refreshSubscription();
+      }
+
       return { success: true };
     } catch (err: any) {
       console.error('Cancellation error:', err);
       return { success: false, error: err.message || 'Cancellation failed.' };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 
