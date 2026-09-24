@@ -20,8 +20,9 @@ async function startServer() {
     express.raw({ type: 'application/json' })
   );
 
-  // JSON parser for standard API calls with support for base64 PDF uploads
-  app.use(express.json({ limit: '25mb' }));
+  // JSON parser for standard API calls with support for base64 PDF uploads up to 20MB
+  app.use(express.json({ limit: '35mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '35mb' }));
 
   // Mount API endpoints
   const createSubHandler = (await import('./api/subscription/create.js')).default;

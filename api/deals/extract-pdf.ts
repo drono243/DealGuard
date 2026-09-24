@@ -1,76 +1,155 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
 import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
+import 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
+
+export const config = {
+  runtime: 'nodejs',
+  api: {
+    bodyParser: {
+      sizeLimit: '35mb',
+    },
+    responseLimit: '10mb',
+  },
+  maxDuration: 60,
+};
 
 export default async function handler(req: any, res: any) {
   try {
     if (req.method !== 'POST') {
       res.setHeader?.('Allow', 'POST');
-      return sendJson(res, 405, { error: 'Method not allowed' });
+      return sendJson(res, 405, {
+        error: 'Method not allowed. Use POST.',
+        code: 'METHOD_NOT_ALLOWED',
+        retryable: false,
+      });
     }
 
-    const authHeader = req.headers?.authorization || req.headers?.Authorization;
-    const user = await authenticateRequest(authHeader);
+    // Authenticate user request safely
+    let user = null;
+    try {
+      const authHeader = req.headers?.authorization || req.headers?.Authorization;
+      user = await authenticateRequest(authHeader);
+    } catch (authErr) {
+      console.warn('[DealGuard] Auth verification warning in extract-pdf:', authErr);
+    }
 
     if (!user) {
-      return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
+      return sendJson(res, 401, {
+        error: 'Authentication required. Please log in to extract PDF contracts.',
+        code: 'UNAUTHORIZED',
+        retryable: false,
+      });
     }
 
-    const body = await parseJsonBody(req);
+    // Parse JSON body
+    let body: any = null;
+    try {
+      body = await parseJsonBody(req);
+    } catch {
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
+      });
+    }
+
     if (!body || !body.fileData) {
-      return sendJson(res, 400, { error: 'No PDF file data provided.' });
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
+      });
     }
 
     const fileName = typeof body.fileName === 'string' ? body.fileName : 'contract.pdf';
     let base64Data = body.fileData;
+
+    if (typeof base64Data !== 'string') {
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
+      });
+    }
 
     // Strip Data URL scheme if present (e.g. data:application/pdf;base64,...)
     if (base64Data.includes(',')) {
       base64Data = base64Data.split(',')[1];
     }
 
-    // Convert to buffer
-    const buffer = Buffer.from(base64Data, 'base64');
+    // Decode base64 to buffer
+    let buffer: Buffer;
+    try {
+      buffer = Buffer.from(base64Data, 'base64');
+    } catch {
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
+      });
+    }
+
+    // Validate empty PDF
+    if (!buffer || buffer.length === 0) {
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
+      });
+    }
 
     // Validate buffer size (Max 20MB)
     const MAX_SIZE_BYTES = 20 * 1024 * 1024;
     if (buffer.length > MAX_SIZE_BYTES) {
       return sendJson(res, 400, {
         error: 'PDF file is too large. Maximum supported file size is 20MB.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
       });
     }
 
     // Validate PDF magic bytes: '%PDF-'
-    const header = buffer.subarray(0, 5).toString('ascii');
-    if (header !== '%PDF-') {
+    // In valid PDFs, %PDF- must appear within the first 1024 bytes
+    const header = buffer.subarray(0, Math.min(1024, buffer.length)).toString('latin1');
+    if (!header.includes('%PDF-')) {
       return sendJson(res, 400, {
-        error: 'Invalid file format. Please upload a genuine PDF document.',
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
       });
     }
 
     // Extract text using PDFParse
-    let textResult: { text: string; total: number };
-    const parser = new PDFParse({ data: buffer });
+    let textResult: any = null;
+    let parser: any = null;
     try {
+      parser = new PDFParse({ data: buffer });
       textResult = await parser.getText();
     } catch (parseErr: any) {
       console.error('[DealGuard PDF Extraction Error]:', parseErr?.message || parseErr);
-      const msg = parseErr?.message?.toLowerCase() || '';
+      const msg = (parseErr?.message || '').toLowerCase();
       if (msg.includes('password') || msg.includes('encrypted')) {
-        return sendJson(res, 422, {
+        return sendJson(res, 400, {
           error: 'This PDF is password-protected. Please upload an unlocked PDF contract.',
+          code: 'PDF_PARSE_ERROR',
+          retryable: false,
         });
       }
-      return sendJson(res, 422, {
-        error: 'Could not read text from this PDF. The document may be corrupted or unreadable.',
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
       });
     } finally {
-      try {
-        await parser.destroy();
-      } catch {}
+      if (parser) {
+        try {
+          await parser.destroy();
+        } catch {}
+      }
     }
 
-    let rawText = textResult?.text || '';
+    let rawText = (textResult?.text || '').trim();
 
     // Remove pagination artifacts like "-- 1 of 3 --" or excessive blank lines
     rawText = rawText
@@ -79,10 +158,11 @@ export default async function handler(req: any, res: any) {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    if (!rawText || rawText.length < 20) {
-      return sendJson(res, 422, {
-        error:
-          'No readable text could be extracted from this PDF. It may be a scanned image or photo. Please paste the agreement text directly or use a text-based PDF.',
+    if (!rawText || rawText.length < 5) {
+      return sendJson(res, 400, {
+        error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+        code: 'PDF_PARSE_ERROR',
+        retryable: false,
       });
     }
 
@@ -95,19 +175,27 @@ export default async function handler(req: any, res: any) {
       truncated = true;
     }
 
+    const pageCount =
+      typeof textResult?.total === 'number' && textResult.total > 0
+        ? textResult.total
+        : Array.isArray(textResult?.pages) && textResult.pages.length > 0
+        ? textResult.pages.length
+        : 1;
+
     return sendJson(res, 200, {
-      success: true,
       text: finalText,
-      pageCount: textResult.total || 1,
       charCount: finalText.length,
+      pageCount,
+      truncated,
       fileName,
       fileSize: buffer.length,
-      truncated,
     });
   } catch (error: any) {
-    console.error('[DealGuard PDF Route Error]:', error);
-    return sendJson(res, 500, {
-      error: error?.message || 'An unexpected error occurred while processing the PDF.',
+    console.error('[DealGuard PDF Route Unexpected Error]:', error);
+    return sendJson(res, 502, {
+      error: 'PDF extraction failed. Please try again.',
+      code: 'PDF_EXTRACTION_ERROR',
+      retryable: true,
     });
   }
 }

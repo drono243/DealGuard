@@ -196,18 +196,52 @@ export const TermsCheckerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      // Safely check Content-Type before parsing JSON
+      const contentType = res.headers.get('content-type') || '';
+      let data: any = null;
+
+      if (contentType.toLowerCase().includes('application/json')) {
+        try {
+          data = await res.json();
+        } catch (jsonErr) {
+          console.warn('[DealGuard] Failed to parse JSON response body:', jsonErr);
+        }
+      } else {
+        // Handle non-JSON responses safely (e.g. gateway timeout or proxy error text/html)
+        const rawText = await res.text().catch(() => '');
+        console.warn('[DealGuard] Server returned non-JSON response:', res.status, rawText.slice(0, 100));
+      }
+
+      // Check response status code before treating response as successful
       if (!res.ok) {
-        throw new Error(data?.error || 'Failed to extract text from PDF document.');
+        let userMessage = data?.error;
+        if (!userMessage) {
+          if (res.status === 413) {
+            userMessage = 'PDF file is too large. Maximum supported file size is 20MB.';
+          } else if (res.status === 400) {
+            userMessage = 'Unable to read this PDF. Please upload a valid PDF contract.';
+          } else if (res.status === 401) {
+            userMessage = 'Authentication required. Please log in to upload documents.';
+          } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+            userMessage = 'PDF extraction failed. Please try again.';
+          } else {
+            userMessage = 'Unable to read this PDF. Please upload a valid PDF contract.';
+          }
+        }
+        throw new Error(userMessage);
+      }
+
+      if (!data || typeof data.text !== 'string') {
+        throw new Error('Unable to read this PDF. Please upload a valid PDF contract.');
       }
 
       setAgreementText(data.text);
       setUploadedFile({
         name: file.name,
         size: file.size,
-        charCount: data.charCount,
-        pageCount: data.pageCount,
-        truncated: data.truncated,
+        charCount: data.charCount || data.text.length,
+        pageCount: data.pageCount || 1,
+        truncated: Boolean(data.truncated),
       });
 
       if (data.truncated) {
@@ -215,7 +249,18 @@ export const TermsCheckerView: React.FC = () => {
       }
     } catch (err: any) {
       console.error('[DealGuard] PDF upload error:', err);
-      setError(err?.message || 'Failed to read PDF. Please check the file or paste the text directly.');
+      // Clean and sanitize error message so internals or stack traces are never displayed
+      let message = err?.message || 'Failed to read PDF. Please check the file or paste the text directly.';
+      if (
+        message.includes('Unexpected token') ||
+        message.includes('JSON') ||
+        message.includes('FUNCTION_INVOCATION_FAILED') ||
+        message.includes('Internal Server Error') ||
+        message.includes('SyntaxError')
+      ) {
+        message = 'Unable to read this PDF. Please upload a valid PDF contract.';
+      }
+      setError(message);
     } finally {
       setExtractingPdf(false);
       if (fileInputRef.current) {
