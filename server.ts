@@ -31,6 +31,7 @@ async function startServer() {
   const webhookHandler = (await import('./api/webhooks/razorpay.js')).default;
   const planSetupHandler = (await import('./api/plans/setup.js')).default;
   const dealValidateHandler = (await import('./api/deals/validate.js')).default;
+  const analyzeTermsHandler = (await import('./api/deals/analyze-terms.js')).default;
 
   // Safe async wrapper for API handlers
   const wrap = (fn: (req: any, res: any) => Promise<any>) => async (req: any, res: any, next: any) => {
@@ -48,6 +49,7 @@ async function startServer() {
   app.post('/api/webhooks/razorpay', wrap(webhookHandler));
   app.post('/api/plans/setup', wrap(planSetupHandler));
   app.post('/api/deals/validate', wrap(dealValidateHandler));
+  app.post('/api/deals/analyze-terms', wrap(analyzeTermsHandler));
 
   // Health check endpoint
   app.get('/api/health', (_req, res) => {

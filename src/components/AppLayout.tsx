@@ -12,7 +12,8 @@ import {
   X,
   User as UserIcon,
   Shield,
-  AlertTriangle
+  AlertTriangle,
+  FileCheck
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeals } from '../contexts/DealsContext';
@@ -45,6 +46,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const navItems = [
     { label: 'Overview', href: '/app', icon: LayoutDashboard },
     { label: 'Deals', href: '/app/deals', icon: Briefcase, count: metrics.activeDealsCount },
+    { label: 'Terms Checker', href: '/app/terms-checker', icon: FileCheck },
     { label: 'Payments', href: '/app/payments', icon: CreditCard, count: metrics.overdueCount, urgent: metrics.overdueCount > 0 },
     { label: 'Usage Rights', href: '/app/usage-rights', icon: Shield, count: metrics.usageExpiringCount },
     { label: 'Follow-ups', href: '/app/follow-ups', icon: Clock, count: metrics.followUpsCount, urgent: metrics.followUpsCount > 0 },
