@@ -1,4 +1,4 @@
-import { ai } from './geminiClient.js';
+import { ai, isGeminiConfigured } from './geminiClient.js';
 
 export interface DealSnapshot {
   brandName: string;
@@ -142,7 +142,7 @@ export interface ContractAnalysisResult {
   analyzedAt: string;
 }
 
-const SYSTEM_PROMPT = `You are DealGuard's Creator Contract & Deal Terms Checker.
+export const SYSTEM_PROMPT = `You are DealGuard's Creator Contract & Deal Terms Checker.
 Your purpose is to help creators (influencers, YouTubers, streamers, UGC creators) quickly understand a brand deal contract, agreement, or term sheet before accepting it.
 
 CRITICAL RULES:
@@ -291,26 +291,73 @@ You must output strictly valid JSON matching this schema:
   ]
 }`;
 
+/**
+ * Executes a Promise with a strict timeout.
+ */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, operationName: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const err: any = new Error(`Operation "${operationName}" timed out after ${timeoutMs}ms.`);
+      err.code = 'TIMEOUT';
+      err.status = 504;
+      reject(err);
+    }, timeoutMs);
+
+    promise
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
 export async function analyzeContractText(rawText: string): Promise<ContractAnalysisResult> {
   const text = (rawText || '').trim();
-  if (!text || text.length < 20) {
-    throw new Error('Agreement text is too short to analyze. Please provide deal terms or contract clauses.');
+  if (!text) {
+    const err: any = new Error('Paste your agreement or deal terms first.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (text.length < 20) {
+    const err: any = new Error('Agreement text is too short. Please provide the key terms or contract clauses.');
+    err.status = 400;
+    throw err;
   }
 
   if (text.length > 100000) {
-    throw new Error('Contract text exceeds the 100,000 character limit.');
+    const err: any = new Error('Contract text exceeds the 100,000 character limit.');
+    err.status = 400;
+    throw err;
   }
 
-  // Security: Do not log full contract text to server console
+  // Actionable check: verify server environment configuration
+  if (!isGeminiConfigured()) {
+    console.error('[DealGuard] Missing GEMINI_API_KEY environment variable on server.');
+    const configErr: any = new Error(
+      'Gemini API key is not configured on the server. Please set GEMINI_API_KEY in the server environment.'
+    );
+    configErr.code = 'CONFIG_MISSING';
+    configErr.status = 500;
+    throw configErr;
+  }
+
+  // Security: Do not log full contract text or secret keys to server console
   console.log(`[DealGuard] Analyzing agreement text: length=${text.length} chars`);
 
   let responseText = '';
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'];
+  // Resilient multi-model cascade with preferred flash models
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  let lastError: any = null;
 
   for (let i = 0; i < modelsToTry.length; i++) {
     const model = modelsToTry[i];
     try {
-      const response = await ai.models.generateContent({
+      const generatePromise = ai.models.generateContent({
         model,
         contents: [
           {
@@ -326,24 +373,59 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
           temperature: 0.1,
         },
       });
+
+      // 25-second timeout per model invocation
+      const response = await withTimeout(generatePromise, 25000, `Gemini model ${model}`);
       responseText = response.text || '';
-      if (responseText) break;
-    } catch (err: any) {
-      console.warn(`[DealGuard] Model ${model} call failed:`, err?.message || err);
-      if (i === modelsToTry.length - 1) {
-        throw new Error('Analysis service is temporarily busy. Please retry in a few moments.');
+      if (responseText) {
+        console.log(`[DealGuard] Successfully received analysis from model ${model} (length=${responseText.length})`);
+        break;
       }
-      // Brief pause before trying fallback
-      await new Promise((res) => setTimeout(res, 800));
+    } catch (err: any) {
+      lastError = err;
+      const status = err?.status || err?.code || 'UNKNOWN';
+      const cleanMessage = (err?.message || '').replace(/[a-zA-Z0-9_-]{39,}/g, '[REDACTED_KEY]');
+      
+      console.warn(
+        `[DealGuard Analyzer] Model ${model} call failed (status=${status}): ${cleanMessage.slice(0, 150)} | inputLength=${text.length}`
+      );
+
+      // Fail fast on authentication/authorization errors instead of uselessly retrying other models
+      if (
+        err?.status === 401 ||
+        err?.status === 403 ||
+        /API key|PERMISSION_DENIED|unregistered caller/i.test(cleanMessage)
+      ) {
+        const authErr: any = new Error(
+          'The server AI provider key is invalid or unauthorized. Please verify GEMINI_API_KEY.'
+        );
+        authErr.code = 'CONFIG_ERROR';
+        authErr.status = 500;
+        throw authErr;
+      }
+
+      // If we still have fallback models, pause briefly before next try
+      if (i < modelsToTry.length - 1) {
+        await new Promise((res) => setTimeout(res, 600));
+      }
     }
   }
 
   if (!responseText) {
-    throw new Error('The analysis service did not return a response. Please try again.');
+    console.error(
+      `[DealGuard] All analysis models exhausted. Last error status=${lastError?.status || 'unknown'}`
+    );
+    const busyErr: any = new Error(
+      'Analysis service is temporarily busy due to provider demand. Please retry in a few moments.'
+    );
+    busyErr.code = 'PROVIDER_BUSY';
+    busyErr.status = 503;
+    busyErr.retryable = true;
+    throw busyErr;
   }
 
   try {
-    // Clean potential markdown fences if present
+    // Clean potential markdown fences or surrounding commentary if present
     const cleaned = responseText
       .replace(/^```json\s*/i, '')
       .replace(/^```\s*/i, '')
@@ -352,22 +434,51 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
 
     const parsed = JSON.parse(cleaned);
 
+    // Normalize snapshot values, handling variations
+    const snapshotRaw = parsed.snapshot || {};
+    const brandName =
+      snapshotRaw.brandName || parsed.brandName || parsed.parties?.brand || parsed.brand || 'Not specified';
+    const paymentAmount =
+      snapshotRaw.paymentAmount || parsed.payment?.totalAmount || parsed.compensation?.amount?.toString() || 'Not specified';
+    const paymentCurrency =
+      snapshotRaw.paymentCurrency || parsed.payment?.currency || parsed.compensation?.currency || 'Not specified';
+    const paymentTiming =
+      snapshotRaw.paymentTiming || parsed.payment?.timing || parsed.compensation?.payment_terms || 'Not specified';
+    const deliverablesSummary =
+      snapshotRaw.deliverablesSummary || parsed.deliverablesSummary || 'Not specified';
+    const deadlinesSummary =
+      snapshotRaw.deadlinesSummary || parsed.deadlinesSummary || 'Not specified';
+    const campaignDuration =
+      snapshotRaw.campaignDuration || parsed.campaignDuration || 'Not specified';
+
+    // Normalize deliverables array
+    let deliverables: DeliverableItem[] = [];
+    if (Array.isArray(parsed.deliverables)) {
+      deliverables = parsed.deliverables;
+    } else if (parsed.deliverables && typeof parsed.deliverables === 'object') {
+      deliverables = Object.entries(parsed.deliverables).map(([key, value]) => ({
+        item: `${value} ${key.replace(/_/g, ' ')}`,
+        conditions: [],
+        status: 'specified',
+      }));
+    }
+
     return {
-      snapshot: parsed.snapshot || {
-        brandName: 'Not specified',
-        paymentAmount: 'Not specified',
-        paymentCurrency: 'Not specified',
-        paymentTiming: 'Not specified',
-        deliverablesSummary: 'Not specified',
-        deadlinesSummary: 'Not specified',
-        campaignDuration: 'Not specified',
+      snapshot: {
+        brandName,
+        paymentAmount,
+        paymentCurrency,
+        paymentTiming,
+        deliverablesSummary,
+        deadlinesSummary,
+        campaignDuration,
       },
-      deliverables: Array.isArray(parsed.deliverables) ? parsed.deliverables : [],
+      deliverables,
       deliverablesUnclear: Boolean(parsed.deliverablesUnclear),
       payment: parsed.payment || {
-        totalAmount: 'Not specified',
-        currency: 'Not specified',
-        timing: 'Not specified',
+        totalAmount: paymentAmount,
+        currency: paymentCurrency,
+        timing: paymentTiming,
         method: 'Not specified',
         advanceDeposit: 'Not specified',
         milestonePayments: [],
@@ -439,8 +550,9 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
       clarifications: Array.isArray(parsed.clarifications) ? parsed.clarifications : [],
       analyzedAt: new Date().toISOString(),
     };
-  } catch (parseErr) {
-    console.error('[DealGuard] Failed to parse analysis JSON response');
+  } catch (parseErr: any) {
+    console.error('[DealGuard] Failed to parse analysis JSON response:', parseErr?.message);
     throw new Error('Received an unexpected response format from the terms analyzer. Please try again.');
   }
 }
+

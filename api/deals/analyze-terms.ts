@@ -42,9 +42,15 @@ export default async function handler(req: any, res: any) {
     const analysis = await analyzeContractText(text);
     return sendJson(res, 200, analysis);
   } catch (error: any) {
-    console.error('[DealGuard API Error: /api/deals/analyze-terms]:', error?.message);
-    return sendJson(res, 500, {
+    const statusCode = error?.status || (error?.retryable ? 503 : 500);
+    console.error(
+      `[DealGuard API Error: /api/deals/analyze-terms] status=${statusCode} code=${error?.code || 'UNKNOWN'}: ${error?.message || error}`
+    );
+    return sendJson(res, statusCode, {
       error: error?.message || 'Failed to analyze agreement. Please check your connection and try again.',
+      code: error?.code,
+      retryable: Boolean(error?.retryable),
     });
   }
 }
+
