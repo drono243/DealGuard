@@ -183,27 +183,36 @@ export async function startSubscriptionTrial(
   // Validate and sanitize billing cycle
   const cycle: 'monthly' | 'yearly' = billingCycle === 'yearly' ? 'yearly' : 'monthly';
 
-  // 1. Verify user hasn't already used their trial
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('has_used_trial')
-    .eq('user_id', userId)
-    .maybeSingle();
+  // 1. Verify user hasn't already used their trial if Supabase is configured
+  if (isSupabaseConfigured) {
+    try {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('has_used_trial')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-  if (profile?.has_used_trial) {
-    throw new Error('A 7-day free trial has already been used for this account.');
-  }
+      if (profile?.has_used_trial) {
+        throw new Error('A 7-day free trial has already been used for this account.');
+      }
 
-  // Check if active subscription already exists
-  const { data: existingSub } = await supabaseAdmin
-    .from('subscriptions')
-    .select('id, status, trial_end')
-    .eq('user_id', userId)
-    .maybeSingle();
+      // Check if active subscription already exists
+      const { data: existingSub } = await supabaseAdmin
+        .from('subscriptions')
+        .select('id, status, trial_end')
+        .eq('user_id', userId)
+        .maybeSingle();
 
-  if (existingSub) {
-    if (['trialing', 'authenticated', 'active'].includes(existingSub.status)) {
-      throw new Error('You already have an active subscription or trial.');
+      if (existingSub) {
+        if (['trialing', 'authenticated', 'active'].includes(existingSub.status)) {
+          throw new Error('You already have an active subscription or trial.');
+        }
+      }
+    } catch (dbCheckErr: any) {
+      if (dbCheckErr.message?.includes('already')) {
+        throw dbCheckErr;
+      }
+      console.warn('Supabase profile/subscription check notice:', dbCheckErr?.message);
     }
   }
 

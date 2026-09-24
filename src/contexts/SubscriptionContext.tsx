@@ -16,9 +16,33 @@ interface SubscriptionContextType {
 const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
 
 export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, session } = useAuth();
-  const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(user));
+  const { user, session, loading: authLoading } = useAuth();
+  
+  // Optimistically hydrate verified trial from local cache to avoid screen flicker and premature redirect
+  const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('dealguard_sub_')) {
+          const cachedStr = localStorage.getItem(key);
+          if (cachedStr) {
+            const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+            const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
+            if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+              return cached;
+            }
+          }
+        }
+      }
+    } catch {}
+    return null;
+  });
+
+  const [bootstrapping, setBootstrapping] = useState<boolean>(true);
+  const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const setLoading = setActionLoading;
+  const loading = authLoading || bootstrapping || actionLoading;
 
   const getAuthHeaders = useCallback(() => {
     const headers: Record<string, string> = {
@@ -31,14 +55,13 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [session?.access_token]);
 
   const refreshSubscription = useCallback(async () => {
-    if (!user || !session?.access_token) {
+    if (!user) {
       setSubscription(null);
-      setLoading(false);
       return;
     }
 
     try {
-      setLoading(true);
+      setActionLoading(true);
       const res = await fetch('/api/subscription/status', {
         headers: getAuthHeaders(),
       });
@@ -102,30 +125,49 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     } catch (err) {
       console.error('Failed to fetch subscription status:', err);
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
-  }, [user, session?.access_token, getAuthHeaders]);
+  }, [user, getAuthHeaders]);
 
   useEffect(() => {
-    if (user && session?.access_token) {
-      // Optimistically hydrate verified trial from local cache to avoid screen flicker
-      try {
-        const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
-        if (cachedStr) {
-          const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-          const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-          if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
-            setSubscription(cached);
-          }
-        }
-      } catch {}
+    // If auth is still loading, wait before evaluating subscription
+    if (authLoading) return;
 
-      refreshSubscription();
-    } else {
+    if (!user) {
       setSubscription(null);
-      setLoading(false);
+      setBootstrapping(false);
+      return;
     }
-  }, [user, session?.access_token, refreshSubscription]);
+
+    // Try user-specific cached subscription immediately
+    try {
+      const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
+      if (cachedStr) {
+        const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+        const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
+        if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+          setSubscription(cached);
+        }
+      }
+    } catch {}
+
+    let isMounted = true;
+    const initSub = async () => {
+      try {
+        await refreshSubscription();
+      } finally {
+        if (isMounted) {
+          setBootstrapping(false);
+        }
+      }
+    };
+
+    initSub();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [authLoading, user?.id, session?.access_token, refreshSubscription]);
 
   const startTrial = async (cycle: 'monthly' | 'yearly' = 'monthly'): Promise<{ success: boolean; error?: string }> => {
     if (!user || !session?.access_token) {

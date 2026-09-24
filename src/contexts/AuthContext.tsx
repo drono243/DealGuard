@@ -85,6 +85,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const createDemoSession = (demoUser: User): Session => ({
+    access_token: `demo-token-${demoUser.id}`,
+    token_type: 'bearer',
+    user: demoUser,
+    expires_in: 3600 * 24 * 7,
+    refresh_token: `demo-refresh-${demoUser.id}`,
+  } as unknown as Session);
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       // Check local storage for demo user
@@ -93,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const parsed = JSON.parse(stored);
           setUser(parsed);
+          setSession(createDemoSession(parsed));
           setProfile({
             id: parsed.id,
             user_id: parsed.id,
@@ -147,6 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } as unknown as User;
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
       setUser(demoUser);
+      setSession(createDemoSession(demoUser));
       setProfile({
         id: demoUser.id,
         user_id: demoUser.id,
@@ -181,6 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } as unknown as User;
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
       setUser(demoUser);
+      setSession(createDemoSession(demoUser));
       setProfile({
         id: demoUser.id,
         user_id: demoUser.id,
@@ -226,6 +237,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } as unknown as User;
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
       setUser(demoUser);
+      setSession(createDemoSession(demoUser));
       setProfile({
         id: demoUser.id,
         user_id: demoUser.id,

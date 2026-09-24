@@ -38,16 +38,41 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     usageStartDate && usageEndDate && usageEndDate < usageStartDate
   );
 
+  const resetForm = () => {
+    setBrandName('');
+    setDealAmount('');
+    setCurrency('INR');
+    setDeliverables('');
+    setPaymentDueDate('');
+    setPaymentStatus('pending');
+    setUsageStartDate('');
+    setUsageEndDate('');
+    setUsageType('none');
+    setFollowUpDate('');
+    setDealStatus('active');
+    setNotes('');
+  };
+
+  const handleClose = () => {
+    if (saving) return;
+    if (!dealToEdit) {
+      resetForm();
+    }
+    setError(null);
+    setSuccessMessage(null);
+    onClose();
+  };
+
   // Close modal on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen && !saving) {
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, saving, onClose]);
+  }, [isOpen, saving]);
 
   useEffect(() => {
     if (dealToEdit) {
@@ -64,18 +89,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
       setDealStatus(dealToEdit.deal_status || 'active');
       setNotes(dealToEdit.notes || '');
     } else {
-      setBrandName('');
-      setDealAmount('');
-      setCurrency('INR');
-      setDeliverables('');
-      setPaymentDueDate('');
-      setPaymentStatus('pending');
-      setUsageStartDate('');
-      setUsageEndDate('');
-      setUsageType('none');
-      setFollowUpDate('');
-      setDealStatus('active');
-      setNotes('');
+      resetForm();
     }
     setError(null);
     setSuccessMessage(null);
@@ -85,7 +99,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return; // Prevent duplicate submissions while saving
+    if (saving || successMessage) return; // Prevent duplicate submissions while saving or after success
 
     setError(null);
 
@@ -134,17 +148,22 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
       }
     } catch (err: any) {
       resultError = err.message || 'Failed to save deal.';
-    } finally {
-      setSaving(false);
     }
 
     if (resultError) {
+      // Keep entered data for retry if API fails
+      setSaving(false);
       setError(resultError);
       setSuccessMessage(null);
     } else {
+      // API confirmed success: reset form to clean state and notify
+      setSaving(false);
+      if (!dealToEdit) {
+        resetForm();
+      }
       setSuccessMessage(dealToEdit ? 'Deal updated successfully!' : 'Deal saved successfully!');
       setTimeout(() => {
-        onClose();
+        handleClose();
       }, 750);
     }
   };
@@ -168,7 +187,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close modal"
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
           >
@@ -409,18 +428,18 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
           <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+              onClick={handleClose}
+              className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               id="save-deal-submit-btn"
               type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium transition-all shadow-sm active:scale-[0.98] disabled:opacity-50"
+              disabled={saving || Boolean(successMessage)}
+              className="px-5 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium transition-all shadow-sm active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             >
-              {saving ? 'Saving...' : dealToEdit ? 'Update deal' : 'Save deal'}
+              {saving ? 'Saving...' : successMessage ? (dealToEdit ? 'Updated!' : 'Saved!') : dealToEdit ? 'Update deal' : 'Save deal'}
             </button>
           </div>
         </form>
