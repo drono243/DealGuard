@@ -47,12 +47,18 @@ export const supabaseAdmin: SupabaseClient = isSupabaseConfigured
  * Validates a Supabase JWT Bearer token from the incoming request Authorization header.
  * Returns the authentic Supabase User object if valid, or null.
  */
-export async function authenticateRequest(authHeader?: string | null): Promise<User | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+export async function authenticateRequest(rawAuthHeader?: string | string[] | null): Promise<User | null> {
+  const headerValue = Array.isArray(rawAuthHeader) ? rawAuthHeader[0] : rawAuthHeader;
+  if (!headerValue || typeof headerValue !== 'string') {
     return null;
   }
 
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  const match = headerValue.trim().match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  const token = match[1].trim();
   if (!token) return null;
 
   // If this is a demo mode token, resolve immediately

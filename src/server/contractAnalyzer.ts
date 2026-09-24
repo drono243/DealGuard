@@ -298,7 +298,7 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
   }
 
   if (text.length > 100000) {
-    throw new Error('Agreement text exceeds the 100,000 character limit. Please paste the key sections of your agreement.');
+    throw new Error('Contract text exceeds the 100,000 character limit.');
   }
 
   // Security: Do not log full contract text to server console

@@ -23,6 +23,7 @@ import {
   FileWarning
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import type { ContractAnalysisResult } from '../../server/contractAnalyzer';
 
 const SAMPLE_AGREEMENT = `INFLUENCER COLLABORATION AGREEMENT
@@ -72,6 +73,9 @@ export const TermsCheckerView: React.FC = () => {
   const [analysis, setAnalysis] = useState<ContractAnalysisResult | null>(null);
   const [copiedQuestionIndex, setCopiedQuestionIndex] = useState<number | null>(null);
   const [expandedClauses, setExpandedClauses] = useState<Record<string, boolean>>({});
+
+  const MAX_CHARACTERS = 100000;
+  const isOverLimit = agreementText.length > MAX_CHARACTERS;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -123,13 +127,13 @@ export const TermsCheckerView: React.FC = () => {
       return;
     }
 
-    if (trimmed.length < 20) {
-      setError('Please provide more agreement text so DealGuard can accurately analyze the terms.');
+    if (agreementText.length > MAX_CHARACTERS) {
+      setError('Your contract is too long. Please keep it under 100,000 characters.');
       return;
     }
 
-    if (trimmed.length > 100000) {
-      setError('Agreement text exceeds the 100,000 character limit. Please paste the relevant sections.');
+    if (trimmed.length < 20) {
+      setError('Please provide more agreement text so DealGuard can accurately analyze the terms.');
       return;
     }
 
@@ -137,18 +141,55 @@ export const TermsCheckerView: React.FC = () => {
       setLoading(true);
       setError(null);
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (session?.access_token) {
-        headers['Authorization'] = `Bearer ${session.access_token}`;
+      // Resolve fresh, authenticated access token from Supabase
+      let accessToken = session?.access_token || null;
+
+      if (isSupabaseConfigured) {
+        try {
+          const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+          if (!sessionErr && sessionData?.session?.access_token) {
+            accessToken = sessionData.session.access_token;
+            // Proactively refresh if token expires within 60 seconds
+            const expiresAt = sessionData.session.expires_at;
+            const nowSec = Math.floor(Date.now() / 1000);
+            if (expiresAt && expiresAt - nowSec < 60) {
+              const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
+              if (!refreshErr && refreshData?.session?.access_token) {
+                accessToken = refreshData.session.access_token;
+              }
+            }
+          } else {
+            // Attempt explicit refresh if session is not active
+            const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
+            if (!refreshErr && refreshData?.session?.access_token) {
+              accessToken = refreshData.session.access_token;
+            }
+          }
+        } catch (authErr) {
+          console.error('[DealGuard] Session token retrieval error:', authErr);
+        }
+      }
+
+      if (!accessToken) {
+        setError('Your login session has expired. Please log in again.');
+        setLoading(false);
+        return;
       }
 
       const res = await fetch('/api/deals/analyze-terms', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({ text: trimmed }),
       });
+
+      if (res.status === 401) {
+        setError('Your login session has expired. Please log in again.');
+        setLoading(false);
+        return;
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -298,14 +339,26 @@ export const TermsCheckerView: React.FC = () => {
               className="w-full px-4 py-3 rounded-lg bg-zinc-950/80 border border-white/[0.1] text-zinc-100 placeholder-zinc-500 focus:border-zinc-400 focus:outline-none text-xs sm:text-sm font-mono leading-relaxed resize-y"
             />
 
-            <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-zinc-500 font-mono">
-              <span>Plain text input • Secure session processing</span>
-              <span>{agreementText.length.toLocaleString()} / 100,000 characters</span>
+            <div className="flex items-center justify-between mt-2 px-1 text-[11px] font-mono">
+              <span className="text-zinc-500">Plain text input • Secure session processing</span>
+              <span className={isOverLimit ? 'text-rose-400 font-semibold' : 'text-zinc-500'}>
+                {agreementText.length.toLocaleString()} / 100,000 characters
+              </span>
             </div>
           </div>
 
+          {/* Over-limit inline validation message */}
+          {isOverLimit && (
+            <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <div className="flex-1">
+                <span className="font-medium">Your contract is too long. Please keep it under 100,000 characters.</span>
+              </div>
+            </div>
+          )}
+
           {/* Validation / Error Banner */}
-          {error && (
+          {error && !isOverLimit && (
             <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
               <div className="flex-1">
@@ -324,7 +377,7 @@ export const TermsCheckerView: React.FC = () => {
               type="button"
               id="check-terms-btn"
               onClick={handleAnalyze}
-              disabled={loading}
+              disabled={loading || isOverLimit || !agreementText.trim()}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white text-xs sm:text-sm font-semibold transition-all shadow-sm active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
             >
               {loading ? (

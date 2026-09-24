@@ -17,7 +17,19 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = await parseJsonBody(req);
-    const text = (body?.text || '').trim();
+    
+    // Server-side validation:
+    // 1. Validate that the contract text exists and is a string
+    if (!body || typeof body.text !== 'string') {
+      return sendJson(res, 400, { error: 'Paste your agreement or deal terms first.' });
+    }
+
+    // 2. Validate that it is no more than 100,000 characters
+    if (body.text.length > 100000) {
+      return sendJson(res, 400, { error: 'Contract text exceeds the 100,000 character limit.' });
+    }
+
+    const text = body.text.trim();
 
     if (!text) {
       return sendJson(res, 400, { error: 'Paste your agreement or deal terms first.' });
@@ -25,10 +37,6 @@ export default async function handler(req: any, res: any) {
 
     if (text.length < 20) {
       return sendJson(res, 400, { error: 'Agreement text is too short. Please provide the key terms or contract clauses.' });
-    }
-
-    if (text.length > 100000) {
-      return sendJson(res, 400, { error: 'Agreement text exceeds the 100,000 character limit. Please shorten or paste the relevant deal sections.' });
     }
 
     const analysis = await analyzeContractText(text);
