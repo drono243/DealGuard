@@ -23,7 +23,7 @@ export const Footer: React.FC = () => {
           </div>
 
           {/* Links */}
-          <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-zinc-400">
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-zinc-400 text-xs">
             <a href="#how-it-works" className="hover:text-zinc-200 transition-colors">
               Product
             </a>
@@ -39,9 +39,24 @@ export const Footer: React.FC = () => {
             <Link to="/terms" className="hover:text-zinc-200 transition-colors">
               Terms
             </Link>
-            <a href="mailto:contact@dealguard.app" className="hover:text-zinc-200 transition-colors">
-              Contact
-            </a>
+            <Link to="/refund-policy" className="hover:text-zinc-200 transition-colors">
+              Refunds
+            </Link>
+            <Link to="/cookie-policy" className="hover:text-zinc-200 transition-colors">
+              Cookies
+            </Link>
+            <Link to="/disclaimer" className="hover:text-zinc-200 transition-colors">
+              Disclaimer
+            </Link>
+            <Link to="/copyright" className="hover:text-zinc-200 transition-colors">
+              Copyright
+            </Link>
+            <Link to="/acceptable-use" className="hover:text-zinc-200 transition-colors">
+              Acceptable Use
+            </Link>
+            <Link to="/legal-contact" className="hover:text-zinc-200 transition-colors">
+              Legal / Contact
+            </Link>
           </nav>
         </div>
 

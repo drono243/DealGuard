@@ -1,143 +1,202 @@
 import React from 'react';
-import { ShieldCheck, ArrowLeft, Lock, Eye, Database, Globe } from 'lucide-react';
-import { useRouter, Link } from '../contexts/RouterContext';
+import { Eye, Database, ShieldCheck, Globe, Cpu, Key, Trash2, Mail } from 'lucide-react';
+import { LegalLayout } from '../components/LegalLayout';
+import { Link } from '../contexts/RouterContext';
 
 export const PrivacyPage: React.FC = () => {
-  const { navigate } = useRouter();
-
   return (
-    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] flex flex-col justify-between selection:bg-[#2d1b18] selection:text-[#ffedd5]">
-      {/* Top Header */}
-      <header className="py-5 px-6 border-b border-white/[0.06] bg-[#090a0d]/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <Link
-            to="/"
-            className="flex items-center gap-2 group text-zinc-100 hover:text-white transition-colors"
-          >
-            <div className="w-6 h-6 rounded flex items-center justify-center bg-zinc-800/80 border border-white/[0.1] text-zinc-300 group-hover:border-zinc-500/50 transition-colors">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2.2} />
-            </div>
-            <span className="font-semibold text-[15px] tracking-tight text-zinc-100">
-              DealGuard
-            </span>
-          </Link>
+    <LegalLayout
+      currentPath="/privacy"
+      badgeText="Data Protection & Privacy"
+      title="Privacy Policy"
+      lastUpdated="September 25, 2026"
+      summaryText="This Privacy Policy details how DealGuard collects, protects, processes, and respects creator data, including brand contracts, deal terms, payment records, and AI analysis inputs."
+    >
+      {/* 1. Overview & Commitment */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Eye className="w-4 h-4 text-emerald-400" />
+          1. Overview & Commitment to Creator Privacy
+        </h2>
+        <p>
+          DealGuard ("we", "our", or "us") provides a software platform designed specifically for digital creators, influencers, talent managers, and independent contractors to organize brand sponsorships, track deliverables, monitor payment schedules, and analyze contract terms.
+        </p>
+        <p>
+          We know that your deal terms, brand contracts, rate cards, and financial figures are highly sensitive commercial assets. DealGuard is built on the principle that <strong className="text-white">your deal data belongs to you</strong>. We do not sell, rent, or monetize your commercial data or use it to negotiate against you.
+        </p>
+      </section>
 
-          <button
-            onClick={() => navigate('/')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-white/[0.06] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 py-12 px-4 sm:px-6">
-        <div className="max-w-3xl mx-auto space-y-10">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-800/80 border border-white/[0.08] text-zinc-300 text-xs font-mono mb-4">
-              <Lock className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Legal & Privacy Compliance</span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
-              Privacy Policy
-            </h1>
-            <p className="mt-2 text-xs sm:text-sm text-zinc-400 font-mono">
-              Last updated: September 2026 • DealGuard Inc.
+      {/* 2. Information We Collect */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Database className="w-4 h-4 text-indigo-400" />
+          2. Information We Collect
+        </h2>
+        <p>
+          We collect only information necessary to deliver, authenticate, and improve DealGuard’s features:
+        </p>
+        <div className="space-y-3">
+          <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
+            <h3 className="text-sm font-semibold text-white">A. Account & Profile Information</h3>
+            <p className="text-xs text-zinc-300">
+              When you create an account, we collect your name, email address, password hash, and authentication credentials. If you register or authenticate via Google OAuth, we receive your verified Google email and primary name as authorized by your Google profile.
             </p>
           </div>
 
-          <div className="space-y-8 text-sm text-zinc-300 leading-relaxed">
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
-                <Eye className="w-4 h-4 text-emerald-400" />
-                1. Overview & Commitment
-              </h2>
-              <p>
-                DealGuard ("we", "our", or "us") provides a business management and brand deal tracking platform tailored for digital creators, influencers, and independent talent. We respect your privacy and are committed to safeguarding the personal, financial, and contractual details you entrust to us.
-              </p>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
-                <Database className="w-4 h-4 text-indigo-400" />
-                2. Information We Collect
-              </h2>
-              <ul className="list-disc pl-5 space-y-2 text-zinc-300">
-                <li>
-                  <strong className="text-white">Account Information:</strong> When you register, we collect your name, email address, and authentication credentials securely managed via Supabase Authentication.
-                </li>
-                <li>
-                  <strong className="text-white">Deal & Contract Data:</strong> Brand names, deliverables, contract amounts, invoice due dates, content usage rights licensing periods, and internal deal notes entered by you into your workspace.
-                </li>
-                <li>
-                  <strong className="text-white">Payment & Billing Details:</strong> Subscription transactions and recurring mandate authorizations are handled securely by Razorpay. We do not store full credit card numbers or banking secrets on our servers.
-                </li>
-              </ul>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                3. How We Use Your Data
-              </h2>
-              <p>
-                We use your data solely to provide, operate, and maintain DealGuard features:
-              </p>
-              <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
-                <li>Tracking brand deal deliverables, overdue invoices, and licensing windows.</li>
-                <li>Generating automated follow-up reminders and payment alerts.</li>
-                <li>Processing 7-day free trials and recurring subscription authorizations via Razorpay.</li>
-                <li>Ensuring security, debugging, and preventing unauthorized account access.</li>
-              </ul>
-              <p className="text-xs text-zinc-400 italic">
-                We will never sell, broker, or rent your deal or commercial pricing data to third-party advertisers or brand agencies.
-              </p>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
-                <Globe className="w-4 h-4 text-sky-400" />
-                4. Data Security & Storage
-              </h2>
-              <p>
-                Your deal records and profile information are stored in encrypted databases protected by strict Row Level Security (RLS) policies. Only you have permission to view, edit, or delete your brand deals and invoices.
-              </p>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight">
-                5. Your Rights & Data Deletion
-              </h2>
-              <p>
-                You may request complete export or deletion of your account and associated deal history at any time by contacting us at{' '}
-                <a href="mailto:support@dealguard.app" className="text-white underline hover:text-amber-300">
-                  support@dealguard.app
-                </a>
-                .
-              </p>
-            </section>
+          <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
+            <h3 className="text-sm font-semibold text-white">B. Deal & Commercial Information</h3>
+            <p className="text-xs text-zinc-300">
+              Information you manually input or track within your workspace, including brand/client names, deal scope, agreed deliverables (e.g., YouTube video, Instagram Reel, TikTok post), compensation amounts, invoice dates, payment status, usage-rights licensing periods, exclusivity requirements, and custom notes.
+            </p>
           </div>
 
-          <div className="pt-6 border-t border-white/[0.08] flex items-center justify-between">
-            <button
-              onClick={() => navigate('/')}
-              className="px-4 py-2 rounded-lg bg-zinc-800 text-white text-xs font-medium hover:bg-zinc-700 transition-colors"
-            >
-              ← Return to homepage
-            </button>
-            <span className="text-xs font-mono text-zinc-500">
-              DealGuard Privacy Team
-            </span>
+          <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
+            <h3 className="text-sm font-semibold text-white">C. Uploaded Contracts & Documents (PDFs)</h3>
+            <p className="text-xs text-zinc-300">
+              When you use our Contract & Terms Checker, you may upload PDF contract files (up to 20 MB) or paste contract text directly. We extract the raw text in temporary server memory solely to analyze clauses, identify payment milestones, and flag potential licensing or liability clauses.
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
+            <h3 className="text-sm font-semibold text-white">D. Billing & Subscription Data</h3>
+            <p className="text-xs text-zinc-300">
+              When you subscribe to DealGuard Pro or start a 7-day free trial, payments and recurring mandates are processed securely by our certified payment gateway partner, <strong className="text-white">Razorpay</strong>. DealGuard stores transaction IDs, mandate status, and subscription tier. DealGuard never receives or stores your full credit card number, debit card PIN, or CVV.
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
+            <h3 className="text-sm font-semibold text-white">E. Device, Technical & Diagnostic Logs</h3>
+            <p className="text-xs text-zinc-300">
+              Standard technical information including your IP address, browser type and version, operating system, referrer URL, timestamps, and error logs required for platform security, debugging, and preventing denial-of-service attempts.
+            </p>
           </div>
         </div>
-      </main>
+      </section>
 
-      {/* Footer */}
-      <footer className="py-6 px-6 border-t border-white/[0.06] text-center text-xs text-zinc-500 font-mono">
-        DealGuard © {new Date().getFullYear()} • Privacy & Data Protection
-      </footer>
-    </div>
+      {/* 3. AI Analysis & Processing */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Cpu className="w-4 h-4 text-amber-400" />
+          3. AI Processing & Contract Analysis
+        </h2>
+        <p>
+          DealGuard features an AI-assisted Contract Scope & Terms Checker. When you submit contract text or upload a PDF for analysis:
+        </p>
+        <ul className="list-disc pl-5 space-y-2 text-zinc-300">
+          <li>
+            <strong className="text-white">Ephemeral Analysis:</strong> Contract text submitted for clause analysis is processed securely via enterprise AI inference APIs.
+          </li>
+          <li>
+            <strong className="text-white">No Public Model Training:</strong> Your private contract terms, deal figures, and proprietary creator agreements are <span className="underline decoration-amber-500/60 font-medium">NOT</span> used to train, retrain, or improve public foundational artificial intelligence models.
+          </li>
+          <li>
+            <strong className="text-white">Confidential Processing:</strong> AI prompts and completions are transmitted via encrypted TLS connections and restricted to your active session and workspace database records.
+          </li>
+        </ul>
+      </section>
+
+      {/* 4. How We Use Information */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Key className="w-4 h-4 text-sky-400" />
+          4. How We Use Your Information
+        </h2>
+        <p>
+          We use collected information strictly for operational and functional purposes:
+        </p>
+        <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
+          <li>Authenticating your login sessions and verifying user identities.</li>
+          <li>Providing deal pipeline tracking, overdue invoice alerts, and usage rights expiration counters.</li>
+          <li>Extracting contract terms from user-uploaded PDFs and rendering summary breakdowns.</li>
+          <li>Facilitating recurring subscription renewals, trial authorizations, and invoice billing via Razorpay.</li>
+          <li>Detecting, investigating, and preventing fraudulent transactions, abuse, or unauthorized system access.</li>
+          <li>Providing prompt customer support and responding to technical or billing requests.</li>
+        </ul>
+      </section>
+
+      {/* 5. Third-Party Service Providers */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Globe className="w-4 h-4 text-emerald-400" />
+          5. Third-Party Infrastructure & Subprocessors
+        </h2>
+        <p>
+          We partner with industry-standard, SOC-2 and ISO-compliant infrastructure providers:
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
+            <p className="font-semibold text-white mb-1">Supabase</p>
+            <p className="text-zinc-400">Database hosting, user authentication, and Postgres Row Level Security (RLS) enforcement.</p>
+          </div>
+          <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
+            <p className="font-semibold text-white mb-1">Razorpay</p>
+            <p className="text-zinc-400">PCI-DSS compliant payment processing, e-mandates, UPI, and recurring subscription billing.</p>
+          </div>
+          <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
+            <p className="font-semibold text-white mb-1">AI Inference APIs</p>
+            <p className="text-zinc-400">Enterprise natural language processing for automated contract text parsing and summarization.</p>
+          </div>
+          <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
+            <p className="font-semibold text-white mb-1">Vercel & Cloudflare</p>
+            <p className="text-zinc-400">Secure application hosting, edge SSL/TLS encryption, and automated distributed DDoS mitigation.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Security & Data Protection */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-purple-400" />
+          6. Security & Row-Level Data Isolation
+        </h2>
+        <p>
+          We employ defense-in-depth security measures to protect your creator data:
+        </p>
+        <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
+          <li>
+            <strong className="text-white">Strict Row Level Security (RLS):</strong> Every deal, invoice, deliverable, and contract record in our PostgreSQL database is cryptographically segregated by user ID. No other user can query or view your workspace records.
+          </li>
+          <li>
+            <strong className="text-white">Encryption in Transit & at Rest:</strong> All traffic between your browser and our servers uses TLS 1.3 encryption. Storage volumes and database snapshots are encrypted at rest with AES-256.
+          </li>
+          <li>
+            <strong className="text-white">In-Memory PDF Extraction:</strong> Uploaded PDF files are buffered into ephemeral memory for character extraction and are discarded promptly upon processing completion.
+          </li>
+        </ul>
+      </section>
+
+      {/* 7. Data Retention & Deletion */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Trash2 className="w-4 h-4 text-rose-400" />
+          7. Data Retention & Deletion Rights
+        </h2>
+        <p>
+          We retain your account and deal information for as long as your account remains open. You retain complete control over your data:
+        </p>
+        <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
+          <li>You may edit or delete individual deals, deliverables, and contract analyses directly from your workspace at any time.</li>
+          <li>You may request complete account deletion and data scrubbing by contacting <a href="mailto:privacy@dealguard.app" className="text-amber-400 underline">privacy@dealguard.app</a>. Upon account closure, all associated deal records and database entries are permanently purged within 30 days.</li>
+        </ul>
+      </section>
+
+      {/* 8. User Rights & Contact */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+          <Mail className="w-4 h-4 text-emerald-400" />
+          8. Your Rights & Privacy Inquiries
+        </h2>
+        <p>
+          Depending on your jurisdiction (such as GDPR in Europe or CCPA/CPRA in the United States), you have the right to access, rectify, port, or erase personal data held by DealGuard, as well as the right to lodge a complaint with a supervisory authority.
+        </p>
+        <p>
+          For any privacy inquiries or to exercise your rights, please reach out to our privacy officer at{' '}
+          <a href="mailto:privacy@dealguard.app" className="text-amber-400 underline font-mono">
+            privacy@dealguard.app
+          </a>{' '}
+          or visit our <Link to="/legal-contact" className="text-white underline">Legal Contact Directory</Link>.
+        </p>
+      </section>
+    </LegalLayout>
   );
 };

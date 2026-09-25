@@ -12,6 +12,12 @@ import { SignupPage } from './pages/SignupPage';
 import { ActivatePage } from './pages/ActivatePage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { TermsPage } from './pages/TermsPage';
+import { RefundPolicyPage } from './pages/RefundPolicyPage';
+import { CookiePolicyPage } from './pages/CookiePolicyPage';
+import { DisclaimerPage } from './pages/DisclaimerPage';
+import { CopyrightPage } from './pages/CopyrightPage';
+import { AcceptableUsePage } from './pages/AcceptableUsePage';
+import { LegalContactPage } from './pages/LegalContactPage';
 import { AppLayout } from './components/AppLayout';
 import { OverviewView } from './pages/app/OverviewView';
 import { DealsView } from './pages/app/DealsView';
@@ -104,6 +110,30 @@ export default function App() {
 
   if (path === '/terms' || path === '/terms/') {
     return <TermsPage />;
+  }
+
+  if (path === '/refund-policy' || path === '/refund-policy/') {
+    return <RefundPolicyPage />;
+  }
+
+  if (path === '/cookie-policy' || path === '/cookie-policy/') {
+    return <CookiePolicyPage />;
+  }
+
+  if (path === '/disclaimer' || path === '/disclaimer/') {
+    return <DisclaimerPage />;
+  }
+
+  if (path === '/copyright' || path === '/copyright/') {
+    return <CopyrightPage />;
+  }
+
+  if (path === '/acceptable-use' || path === '/acceptable-use/') {
+    return <AcceptableUsePage />;
+  }
+
+  if (path === '/legal-contact' || path === '/legal-contact/') {
+    return <LegalContactPage />;
   }
 
   // Auth pages
