@@ -34,6 +34,7 @@ import { ProblemSection } from './components/ProblemSection';
 import { PaymentDashboard } from './components/PaymentDashboard';
 import { UsageDashboard } from './components/UsageDashboard';
 import { FollowUpDashboard } from './components/FollowUpDashboard';
+import { ContractTermsSection } from './components/ContractTermsSection';
 import { HowItWorks } from './components/HowItWorks';
 import { ProductPreview } from './components/ProductPreview';
 import { DifferentiatorSection } from './components/DifferentiatorSection';
@@ -251,6 +252,10 @@ export default function App() {
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
           <FollowUpDashboard onActionClick={handleLandingCTA} />
+        </div>
+
+        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+          <ContractTermsSection onActionClick={handleLandingCTA} />
         </div>
 
         <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">

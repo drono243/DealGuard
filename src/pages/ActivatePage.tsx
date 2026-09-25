@@ -127,15 +127,27 @@ export const ActivatePage: React.FC = () => {
           navigate('/app');
         }, 400);
       } else {
-        setErrorMessage(
-          result.error || "We couldn't verify your subscription. Please try again."
-        );
+        const rawErr = result.error || '';
+        let cleanErr = "We couldn't verify your subscription. Please try again.";
+        if (rawErr.includes('cancelled') || rawErr.includes('closed')) {
+          cleanErr = 'Subscription authorization was cancelled. You have not been charged.';
+        } else if (rawErr.includes('connection') || rawErr.includes('network') || rawErr.includes('gateway')) {
+          cleanErr = 'Unable to load payment checkout. Please check your connection and try again.';
+        }
+        setErrorMessage(cleanErr);
         setPhase('idle');
         setProcessing(false);
       }
     } catch (err: any) {
       console.error('Trial activation error:', err);
-      setErrorMessage(err.message || "We couldn't verify your subscription. Please try again.");
+      const rawMsg = err.message || '';
+      let cleanMsg = "We couldn't verify your subscription. Please try again.";
+      if (rawMsg.includes('cancelled') || rawMsg.includes('closed')) {
+        cleanMsg = 'Subscription authorization was cancelled. You have not been charged.';
+      } else if (rawMsg.includes('connection') || rawMsg.includes('network') || rawMsg.includes('gateway') || rawMsg.includes('load')) {
+        cleanMsg = 'Unable to load payment checkout. Please check your connection and try again.';
+      }
+      setErrorMessage(cleanMsg);
       setPhase('idle');
       setProcessing(false);
     } finally {

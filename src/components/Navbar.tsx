@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowRight, ShieldCheck, ChevronDown, User } from 'lucide-react';
+import { ArrowRight, ShieldCheck, ChevronDown, User, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 
 interface NavbarProps {
@@ -11,6 +12,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const { user } = useAuth();
+  const { isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   useEffect(() => {
@@ -88,6 +90,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
                 >
                   Follow-ups
                 </a>
+                <a
+                  href="#features-contract-checker"
+                  className="block px-3 py-2 rounded text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/80 transition-colors"
+                >
+                  Contract & Terms Checker
+                </a>
               </div>
             </div>
           </div>
@@ -116,15 +124,27 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
         {/* Right Auth / CTA buttons */}
         <div className="flex items-center gap-3">
           {user ? (
-            <Link
-              to="/app"
-              id="nav-dashboard-btn"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium text-zinc-100 bg-zinc-800/90 border border-white/[0.12] hover:bg-zinc-700 hover:text-white transition-all shadow-sm active:scale-[0.98]"
-            >
-              <User className="w-3.5 h-3.5 text-zinc-300" />
-              <span>Dashboard</span>
-              <ArrowRight className="w-3 h-3 text-zinc-400" />
-            </Link>
+            isPremium ? (
+              <Link
+                to="/app"
+                id="nav-dashboard-btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium text-zinc-100 bg-zinc-800/90 border border-white/[0.12] hover:bg-zinc-700 hover:text-white transition-all shadow-sm active:scale-[0.98]"
+              >
+                <User className="w-3.5 h-3.5 text-zinc-300" />
+                <span>Dashboard</span>
+                <ArrowRight className="w-3 h-3 text-zinc-400" />
+              </Link>
+            ) : (
+              <Link
+                to="/activate"
+                id="nav-activate-trial-btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-all shadow-sm active:scale-[0.98]"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>Activate Trial</span>
+                <ArrowRight className="w-3 h-3 text-zinc-950" />
+              </Link>
+            )
           ) : (
             <>
               <Link
