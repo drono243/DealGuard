@@ -77,12 +77,26 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
   // Check verified memory store first (immediate resilience)
   const cached = serverSubscriptionStore.get(userId);
   if (cached) {
+    const cachedPeriodEnd = cached.currentPeriodEnd ? new Date(cached.currentPeriodEnd).getTime() : null;
+    const cachedTrialEnd = cached.trialEnd ? new Date(cached.trialEnd).getTime() : null;
+    const effectiveEnd = cachedPeriodEnd || cachedTrialEnd;
+
     if (cached.status === 'CANCELLED') {
-      return cached;
+      // If cancellation was scheduled at period end and we are still within the period, keep access active
+      if (cached.cancelAtPeriodEnd && effectiveEnd && Date.now() < effectiveEnd) {
+        return {
+          ...cached,
+          isPremium: true,
+        };
+      }
+      return {
+        ...cached,
+        isPremium: false,
+      };
     }
     if (cached.isPremium) {
-      // If trial has not expired, return verified state
-      if (!cached.trialEnd || new Date(cached.trialEnd).getTime() > Date.now()) {
+      // If trial or subscription period has not expired, return verified state
+      if (!effectiveEnd || effectiveEnd > Date.now()) {
         return cached;
       }
     }
@@ -171,12 +185,14 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 
       case 'cancelled':
         computedState = 'CANCELLED';
-        // Allow access until period end if paid for current cycle
-        if (subscription.cancel_at_period_end && periodEnd && now < periodEnd) {
-          isPremium = true;
-        } else if (trialEnd && now < trialEnd && !periodEnd) {
-          // If cancelled during trial without payment, trial access is revoked to prevent misuse
-          isPremium = false;
+        // Allow access until period end (paid currentPeriodEnd or 7-day trialEnd) if cancel_at_period_end is set
+        if (subscription.cancel_at_period_end) {
+          const effectiveEnd = periodEnd || trialEnd;
+          if (effectiveEnd && now < effectiveEnd) {
+            isPremium = true;
+          } else {
+            isPremium = false;
+          }
         } else {
           isPremium = false;
         }
@@ -483,8 +499,10 @@ export async function cancelSubscription(userId: string) {
   // 1. Call Razorpay API to cancel subscription mandate
   if (subId) {
     try {
-      // If in trial, cancel immediately so mandate is never charged at day 7.
-      // If already paid, cancel at period end so access remains active until paid period ends.
+      // In Razorpay:
+      // - If already paid/active, cancel_at_cycle_end: 1 ensures it cancels at end of current paid cycle.
+      // - If in trial, cancel_at_cycle_end: 0 cancels the future mandate immediately so day 7 is never charged.
+      // In BOTH cases, DealGuard gives the user access until period end (trial_end or current_period_end).
       await cancelRazorpaySubscription(subId, !isTrial);
     } catch (rzpErr: any) {
       console.warn('[DealGuard] Razorpay cancel notice (may already be cancelled):', rzpErr?.message);
@@ -492,6 +510,9 @@ export async function cancelSubscription(userId: string) {
   }
 
   // 2. Update Supabase
+  // Keep status as 'trialing' or 'active' with cancel_at_period_end: true,
+  // or set status to 'cancelled' with cancel_at_period_end: true.
+  // Both paths preserve access until the actual period end date!
   const newStatus = isTrial ? 'cancelled' : activeSub.status;
   if (isSupabaseConfigured) {
     try {
@@ -508,13 +529,19 @@ export async function cancelSubscription(userId: string) {
     }
   }
 
-  // 3. Update memory store and disk with cancelled subscription status
+  // 3. Determine if still within period end
+  const trialEnd = activeSub.trial_end || cached?.trialEnd || null;
+  const currentPeriodEnd = activeSub.current_period_end || cached?.currentPeriodEnd || null;
+  const effectiveEnd = currentPeriodEnd || trialEnd;
+  const isStillWithinPeriod = effectiveEnd ? new Date(effectiveEnd).getTime() > Date.now() : true;
+
+  // 4. Update memory store and disk with cancelled subscription status
   const updatedState: SubscriptionStatusResponse = {
-    status: isTrial ? 'CANCELLED' : 'ACTIVE',
+    status: isTrial ? 'TRIALING' : 'ACTIVE',
     rawStatus: newStatus,
-    isPremium: !isTrial,
-    trialEnd: activeSub.trial_end || null,
-    currentPeriodEnd: activeSub.current_period_end || null,
+    isPremium: isStillWithinPeriod,
+    trialEnd: trialEnd,
+    currentPeriodEnd: currentPeriodEnd,
     cancelAtPeriodEnd: true,
     subscriptionId: subId || null,
     planName: activeSub.plan_name || 'DealGuard Pro',
@@ -636,7 +663,16 @@ export async function processRazorpayWebhook(params: {
         .eq('razorpay_subscription_id', subscriptionId);
 
       if (subRecord.user_id) {
-        const isPermitted = updatedStatus === 'trialing' || updatedStatus === 'active';
+        const effectiveEnd = currentPeriodEnd || subRecord.trial_end;
+        const isStillWithinPeriod = effectiveEnd ? new Date(effectiveEnd).getTime() > Date.now() : true;
+
+        let isPermitted = false;
+        if (updatedStatus === 'trialing' || updatedStatus === 'active') {
+          isPermitted = true;
+        } else if (updatedStatus === 'cancelled' && cancelAtPeriodEnd) {
+          isPermitted = isStillWithinPeriod;
+        }
+
         const webhookUpdatedState: SubscriptionStatusResponse = {
           status: updatedStatus.toUpperCase() as any,
           rawStatus: updatedStatus,

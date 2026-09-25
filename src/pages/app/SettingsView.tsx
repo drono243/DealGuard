@@ -168,7 +168,13 @@ export const SettingsView: React.FC = () => {
 
           {/* Status Badge */}
           <div>
-            {isTrialActive && (
+            {subscription?.cancelAtPeriodEnd && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800 text-amber-300 border border-amber-500/25">
+                <Clock className="w-3 h-3" />
+                <span>Cancellation Scheduled</span>
+              </span>
+            )}
+            {!subscription?.cancelAtPeriodEnd && isTrialActive && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
                 <Clock className="w-3 h-3" />
                 <span>
@@ -178,15 +184,10 @@ export const SettingsView: React.FC = () => {
                 </span>
               </span>
             )}
-            {isPaidActive && !subscription?.cancelAtPeriodEnd && (
+            {!subscription?.cancelAtPeriodEnd && isPaidActive && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
                 <CheckCircle2 className="w-3 h-3" />
                 <span>Active Pro</span>
-              </span>
-            )}
-            {isPaidActive && subscription?.cancelAtPeriodEnd && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800 text-zinc-300 border border-white/[0.1]">
-                <span>Cancellation Scheduled</span>
               </span>
             )}
             {isPastDue && (
@@ -200,7 +201,7 @@ export const SettingsView: React.FC = () => {
                 <span>Cancelled</span>
               </span>
             )}
-            {!isTrialActive && !isPaidActive && !isPastDue && !isCancelled && (
+            {!isTrialActive && !isPaidActive && !isPastDue && !isCancelled && !subscription?.cancelAtPeriodEnd && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800/80 text-zinc-400 border border-white/[0.06]">
                 <span>No Subscription</span>
               </span>
@@ -233,14 +234,14 @@ export const SettingsView: React.FC = () => {
               7 days free trial. Then ₹399/month automatically billed after trial ends. Cancel anytime.
             </p>
 
-            {isTrialActive && subscription?.trialEnd && (
+            {isTrialActive && subscription?.trialEnd && !subscription?.cancelAtPeriodEnd && (
               <p className="text-xs text-amber-300/90 font-mono mt-2 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>First paid billing cycle starts: {formatDate(subscription.trialEnd)}</span>
               </p>
             )}
 
-            {isPaidActive && subscription?.currentPeriodEnd && (
+            {isPaidActive && subscription?.currentPeriodEnd && !subscription?.cancelAtPeriodEnd && (
               <p className="text-xs text-zinc-400 font-mono mt-2">
                 Next billing date: {formatDate(subscription.currentPeriodEnd)}
               </p>
@@ -250,15 +251,15 @@ export const SettingsView: React.FC = () => {
               <div className="mt-2.5 p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  Cancellation scheduled. Access remains active until{' '}
-                  {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}.
+                  Your DealGuard access remains active until{' '}
+                  {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Your subscription will not renew after that.
                 </span>
               </div>
             )}
           </div>
 
           <div className="shrink-0 flex items-center gap-3">
-            {!isTrialActive && !isPaidActive && (
+            {!isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd && (
               <button
                 id="start-trial-settings-btn"
                 onClick={handleStartTrial}
@@ -279,6 +280,12 @@ export const SettingsView: React.FC = () => {
               >
                 <span>Cancel subscription</span>
               </button>
+            )}
+
+            {subscription?.cancelAtPeriodEnd && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 bg-zinc-800/60 border border-white/[0.08]">
+                <span>Cancellation scheduled</span>
+              </span>
             )}
           </div>
         </div>
@@ -389,9 +396,7 @@ export const SettingsView: React.FC = () => {
             </div>
 
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              {isTrialActive
-                ? 'You are currently in your 7-day free trial. If you cancel now, your recurring mandate will be cancelled immediately and you will not be charged ₹399.'
-                : 'Your subscription will remain active until the end of your current billing period. After that, your mandate will not be charged again.'}
+              Your DealGuard access will remain active until the end of your current {isTrialActive ? 'trial' : 'billing'} period ({formatDate(subscription?.currentPeriodEnd || subscription?.trialEnd)}). After that, your subscription will not renew and you will not be charged.
             </p>
 
             <div className="pt-3 flex items-center justify-end gap-3">
@@ -408,7 +413,7 @@ export const SettingsView: React.FC = () => {
                 disabled={subProcessing}
                 className="px-3.5 py-2 rounded-lg text-xs font-medium text-rose-200 bg-rose-600 hover:bg-rose-500 transition-colors disabled:opacity-50"
               >
-                {subProcessing ? 'Cancelling...' : 'Confirm Cancellation'}
+                {subProcessing ? 'Cancelling...' : 'Cancel Subscription'}
               </button>
             </div>
           </div>
