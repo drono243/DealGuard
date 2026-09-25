@@ -34,7 +34,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
           if (cachedStr) {
             const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
             const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-            if (cached.isPremium && (trialValid || cached.status === 'ACTIVE')) {
+            const periodValid = cached.currentPeriodEnd && new Date(cached.currentPeriodEnd).getTime() > Date.now();
+            const isStillActive = trialValid || periodValid || cached.status === 'ACTIVE' || cached.status === 'TRIALING';
+            if (cached.isPremium && isStillActive) {
               return cached;
             }
           }

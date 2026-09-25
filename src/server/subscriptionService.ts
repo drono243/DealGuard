@@ -510,10 +510,9 @@ export async function cancelSubscription(userId: string) {
   }
 
   // 2. Update Supabase
-  // Keep status as 'trialing' or 'active' with cancel_at_period_end: true,
-  // or set status to 'cancelled' with cancel_at_period_end: true.
-  // Both paths preserve access until the actual period end date!
-  const newStatus = isTrial ? 'cancelled' : activeSub.status;
+  // For both trial and active subscriptions, mark cancel_at_period_end: true while preserving active/trialing status
+  // until the period actually expires!
+  const newStatus = isTrial ? 'trialing' : activeSub.status;
   if (isSupabaseConfigured) {
     try {
       await supabaseAdmin
