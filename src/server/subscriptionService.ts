@@ -211,7 +211,7 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
         break;
     }
 
-    return {
+    const result: SubscriptionStatusResponse = {
       status: computedState,
       rawStatus: subscription.status,
       isPremium,
@@ -223,6 +223,9 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       amount: 399,
       hasUsedTrial: hasUsedTrial || computedState === 'TRIALING' || computedState === 'ACTIVE',
     };
+
+    persistSubscription(userId, result);
+    return result;
   } catch (err) {
     console.error('Error in getSubscriptionStatus:', err);
     return defaultResponse;
