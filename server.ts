@@ -34,6 +34,11 @@ async function startServer() {
   const dealValidateHandler = (await import('./api/deals/validate.js')).default;
   const analyzeTermsHandler = (await import('./api/deals/analyze-terms.js')).default;
   const extractPdfHandler = (await import('./api/deals/extract-pdf.js')).default;
+  const contentAnalyzeHandler = (await import('./api/content/analyze.js')).default;
+  const contentGapsHandler = (await import('./api/content/gaps.js')).default;
+  const contentIdeasHandler = (await import('./api/content/ideas.js')).default;
+  const contentScriptHandler = (await import('./api/content/script.js')).default;
+  const contentStrategyHandler = (await import('./api/content/strategy.js')).default;
 
   // Safe async wrapper for API handlers
   const wrap = (fn: (req: any, res: any) => Promise<any>) => async (req: any, res: any, next: any) => {
@@ -53,6 +58,11 @@ async function startServer() {
   app.post('/api/deals/validate', wrap(dealValidateHandler));
   app.post('/api/deals/analyze-terms', wrap(analyzeTermsHandler));
   app.post('/api/deals/extract-pdf', wrap(extractPdfHandler));
+  app.post('/api/content/analyze', wrap(contentAnalyzeHandler));
+  app.post('/api/content/gaps', wrap(contentGapsHandler));
+  app.post('/api/content/ideas', wrap(contentIdeasHandler));
+  app.post('/api/content/script', wrap(contentScriptHandler));
+  app.post('/api/content/strategy', wrap(contentStrategyHandler));
 
   // Health check endpoint
   app.get('/api/health', (_req, res) => {

@@ -27,6 +27,7 @@ import { UsageRightsView } from './pages/app/UsageRightsView';
 import { FollowUpsView } from './pages/app/FollowUpsView';
 import { SettingsView } from './pages/app/SettingsView';
 import { TermsCheckerView } from './pages/app/TermsCheckerView';
+import { ContentAnalyzerView } from './pages/app/ContentAnalyzerView';
 
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -208,6 +209,8 @@ export default function App() {
       AppContent = <OverviewView />;
     } else if (path === '/app/deals' || path === '/app/deals/') {
       AppContent = <DealsView />;
+    } else if (path === '/app/content-analyzer' || path === '/app/content-analyzer/') {
+      AppContent = <ContentAnalyzerView />;
     } else if (path === '/app/terms-checker' || path === '/app/terms-checker/') {
       AppContent = <TermsCheckerView />;
     } else if (path.startsWith('/app/deals/')) {
