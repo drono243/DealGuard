@@ -118,6 +118,19 @@ export const ContentAnalyzerView: React.FC = () => {
     };
   };
 
+  const readApiResponse = async (res: Response) => {
+    const responseText = await res.text();
+    try {
+      return responseText ? JSON.parse(responseText) : {};
+    } catch {
+      throw new Error(
+        res.status === 404
+          ? 'The content analysis API route was not found. Please refresh the app and try again.'
+          : 'The server returned an invalid response. Please try again shortly.'
+      );
+    }
+  };
+
   // --- ACTIONS ---
 
   // 1. Analyze single content
@@ -132,10 +145,11 @@ export const ContentAnalyzerView: React.FC = () => {
     setAnalyzeError(null);
 
     try {
-      const res = await fetch('/api/content/analyze', {
+      const res = await fetch('/api/content', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          mode: 'analyze',
           content: singleContent,
           niche: niche || undefined,
           audience: targetAudience || undefined,
@@ -144,7 +158,7 @@ export const ContentAnalyzerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to analyze content.');
       }
@@ -169,10 +183,11 @@ export const ContentAnalyzerView: React.FC = () => {
     setGapError(null);
 
     try {
-      const res = await fetch('/api/content/gaps', {
+      const res = await fetch('/api/content', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          mode: 'gaps',
           contents: validInputs,
           niche: niche || undefined,
           audience: targetAudience || undefined,
@@ -180,7 +195,7 @@ export const ContentAnalyzerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to find gaps.');
       }
@@ -209,10 +224,11 @@ export const ContentAnalyzerView: React.FC = () => {
     }
 
     try {
-      const res = await fetch('/api/content/ideas', {
+      const res = await fetch('/api/content', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          mode: 'ideas',
           niche: niche || 'Content Creator',
           audience: targetAudience || 'Target Audience',
           platform: platform || 'Instagram Reels',
@@ -221,7 +237,7 @@ export const ContentAnalyzerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to generate ideas.');
       }
@@ -264,10 +280,11 @@ export const ContentAnalyzerView: React.FC = () => {
     setScriptError(null);
 
     try {
-      const res = await fetch('/api/content/script', {
+      const res = await fetch('/api/content', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          mode: 'script',
           ideaTitle: scriptTitle,
           coreAngle: scriptAngle,
           hook: scriptHook || undefined,
@@ -279,7 +296,7 @@ export const ContentAnalyzerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to build script.');
       }
@@ -306,10 +323,11 @@ export const ContentAnalyzerView: React.FC = () => {
     }
 
     try {
-      const res = await fetch('/api/content/strategy', {
+      const res = await fetch('/api/content', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          mode: 'strategy',
           niche: niche || 'Digital Creator',
           audience: targetAudience || 'Active social audience',
           goals: strategyGoals,
@@ -318,7 +336,7 @@ export const ContentAnalyzerView: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await readApiResponse(res);
       if (!res.ok) {
         throw new Error(data.error || 'Failed to generate strategy.');
       }
