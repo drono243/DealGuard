@@ -81,6 +81,19 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
     const cachedTrialEnd = cached.trialEnd ? new Date(cached.trialEnd).getTime() : null;
     const effectiveEnd = cachedPeriodEnd || cachedTrialEnd;
 
+    // If trial has passed its 7-day expiration time, mark as expired
+    if (cached.status === 'TRIALING' && cachedTrialEnd && Date.now() >= cachedTrialEnd) {
+      const expiredState: SubscriptionStatusResponse = {
+        ...cached,
+        status: 'EXPIRED',
+        rawStatus: 'expired',
+        isPremium: false,
+        hasUsedTrial: true,
+      };
+      persistSubscription(userId, expiredState);
+      return expiredState;
+    }
+
     if (cached.status === 'CANCELLED') {
       // If cancellation was scheduled at period end and we are still within the period, keep access active
       if (cached.cancelAtPeriodEnd && effectiveEnd && Date.now() < effectiveEnd) {
@@ -94,6 +107,20 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
         isPremium: false,
       };
     }
+
+    // Active paid subscription with scheduled cancellation that passed end date
+    if (cached.status === 'ACTIVE' && cached.cancelAtPeriodEnd && cachedPeriodEnd && Date.now() >= cachedPeriodEnd) {
+      const expiredState: SubscriptionStatusResponse = {
+        ...cached,
+        status: 'EXPIRED',
+        rawStatus: 'expired',
+        isPremium: false,
+        hasUsedTrial: true,
+      };
+      persistSubscription(userId, expiredState);
+      return expiredState;
+    }
+
     if (cached.isPremium) {
       // If trial or subscription period has not expired, return verified state
       if (!effectiveEnd || effectiveEnd > Date.now()) {
@@ -221,7 +248,7 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       subscriptionId: subscription.razorpay_subscription_id,
       planName: 'DealGuard Pro',
       amount: 399,
-      hasUsedTrial: hasUsedTrial || computedState === 'TRIALING' || computedState === 'ACTIVE',
+      hasUsedTrial: hasUsedTrial || Boolean(subscription.trial_start) || Boolean(subscription.trial_end) || computedState === 'TRIALING' || computedState === 'ACTIVE' || computedState === 'EXPIRED',
     };
 
     persistSubscription(userId, result);
@@ -233,26 +260,41 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 }
 
 /**
- * Initiates a 7-day free trial subscription via Razorpay for monthly or yearly plans.
+ * Activates an immediate cardless 7-day free trial for a new eligible user.
+ * - Does NOT create a Razorpay subscription.
+ * - Does NOT require payment method or card.
+ * - Does NOT charge ₹5 or anything.
+ * - Records 7-day trial in database and memory store.
+ * - Marks profiles.has_used_trial = true to prevent trial abuse.
  */
-export async function startSubscriptionTrial(
+export async function activateCardlessTrial(
   userId: string,
-  userEmail: string,
-  billingCycle: 'monthly' | 'yearly' = 'monthly'
-) {
+  userEmail?: string
+): Promise<{ success: boolean; subscription: SubscriptionStatusResponse; alreadyActive?: boolean }> {
   if (!userId) {
     throw new Error('User authentication required.');
   }
 
-  // Validate and sanitize billing cycle
-  const cycle: 'monthly' | 'yearly' = billingCycle === 'yearly' ? 'yearly' : 'monthly';
-
-  // 1. Verify user hasn't already used their trial or already active
+  // 1. Check verified memory cache first
   const cachedUserSub = serverSubscriptionStore.get(userId);
-  if (cachedUserSub?.isPremium) {
-    throw new Error('You already have an active subscription or trial.');
+  if (cachedUserSub?.isPremium && cachedUserSub.status === 'ACTIVE') {
+    throw new Error('You already have an active subscription.');
+  }
+  if (cachedUserSub?.isPremium && cachedUserSub.status === 'TRIALING') {
+    const trialEndMs = cachedUserSub.trialEnd ? new Date(cachedUserSub.trialEnd).getTime() : 0;
+    if (trialEndMs > Date.now()) {
+      return {
+        success: true,
+        alreadyActive: true,
+        subscription: cachedUserSub,
+      };
+    }
+  }
+  if (cachedUserSub?.hasUsedTrial) {
+    throw new Error('A 7-day free trial has already been used for this account.');
   }
 
+  // 2. Server/database check to prevent trial abuse
   if (isSupabaseConfigured) {
     try {
       const { data: profile } = await supabaseAdmin
@@ -265,15 +307,17 @@ export async function startSubscriptionTrial(
         throw new Error('A 7-day free trial has already been used for this account.');
       }
 
-      // Check if active subscription already exists
       const { data: existingSub } = await supabaseAdmin
         .from('subscriptions')
-        .select('id, status, trial_end')
+        .select('id, status, trial_start, trial_end')
         .eq('user_id', userId)
         .maybeSingle();
 
       if (existingSub) {
-        if (['trialing', 'authenticated', 'active'].includes(existingSub.status)) {
+        if (existingSub.trial_start || existingSub.trial_end) {
+          throw new Error('A 7-day free trial has already been used for this account.');
+        }
+        if (['active', 'trialing', 'authenticated'].includes(existingSub.status)) {
           throw new Error('You already have an active subscription or trial.');
         }
       }
@@ -281,54 +325,118 @@ export async function startSubscriptionTrial(
       if (dbCheckErr.message?.includes('already')) {
         throw dbCheckErr;
       }
-      console.warn('Supabase profile/subscription check notice:', dbCheckErr?.message);
+      console.warn('Supabase trial check notice:', dbCheckErr?.message);
     }
   }
 
-  // 2. Resolve plan details based on selected billing cycle
+  // 3. Compute 7-day trial timestamps
+  const now = new Date();
+  const trialStart = now.toISOString();
+  const trialDurationMs = 7 * 24 * 60 * 60 * 1000;
+  const trialEnd = new Date(now.getTime() + trialDurationMs).toISOString();
+
+  // 4. Save trial record in Supabase (with NULL razorpay_subscription_id - no fake IDs!)
+  if (isSupabaseConfigured) {
+    try {
+      await supabaseAdmin.from('subscriptions').upsert(
+        {
+          user_id: userId,
+          razorpay_subscription_id: null,
+          razorpay_plan_id: null,
+          status: 'trialing',
+          trial_start: trialStart,
+          trial_end: trialEnd,
+          cancel_at_period_end: false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    } catch (dbErr) {
+      console.warn('[DealGuard DB Warning] Could not save cardless trial to DB:', dbErr);
+    }
+
+    // Mark trial as used on user profile so it cannot be reset by logging out
+    try {
+      await supabaseAdmin
+        .from('profiles')
+        .update({ has_used_trial: true })
+        .eq('user_id', userId);
+    } catch (profErr) {
+      console.warn('Could not update profiles.has_used_trial:', profErr);
+    }
+  }
+
+  // 5. Build verified state and record in memory & disk store
+  const verifiedState: SubscriptionStatusResponse = {
+    status: 'TRIALING',
+    rawStatus: 'trialing',
+    isPremium: true,
+    trialEnd,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    subscriptionId: null,
+    planName: 'DealGuard Pro (7-Day Trial)',
+    amount: 399,
+    hasUsedTrial: true,
+  };
+
+  persistSubscription(userId, verifiedState);
+
+  return {
+    success: true,
+    subscription: verifiedState,
+  };
+}
+
+/**
+ * Creates a paid Razorpay subscription for upgrading (monthly ₹399 or yearly ₹3,599).
+ * Starts immediately upon payment without deferring for a trial.
+ */
+export async function createPaidSubscription(
+  userId: string,
+  userEmail: string,
+  billingCycle: 'monthly' | 'yearly' = 'monthly'
+) {
+  if (!userId) {
+    throw new Error('User authentication required.');
+  }
+
+  const cycle: 'monthly' | 'yearly' = billingCycle === 'yearly' ? 'yearly' : 'monthly';
   const planInfo = getPlanDetailsForCycle(cycle);
 
-  // 3. Compute 7 days trial start_at unix timestamp for Razorpay
-  const trialDurationSeconds = 7 * 24 * 60 * 60;
-  const startAtUnix = Math.floor(Date.now() / 1000) + trialDurationSeconds;
-
-  // 4. Create Subscription in Razorpay with start_at for 7-day trial
   const rzpConfig = getRazorpayConfig();
+  // Create subscription in Razorpay without startAtUnix so it starts immediately
   const rzpSubscription = await createRazorpaySubscription({
     planId: planInfo.planId,
     totalCount: planInfo.totalCount,
-    startAtUnix,
     notes: {
       user_id: userId,
       email: userEmail,
       plan_cycle: cycle,
-      trial_days: '7',
+      upgrade: 'true',
     },
   });
 
-  const trialStart = new Date().toISOString();
-  const trialEnd = new Date(startAtUnix * 1000).toISOString();
+  const periodStart = new Date().toISOString();
 
-  // 5. Save initial record into Supabase (graceful fallback if table is not yet migrated)
-  try {
-    const { error: upsertErr } = await supabaseAdmin.from('subscriptions').upsert(
-      {
-        user_id: userId,
-        razorpay_subscription_id: rzpSubscription.id,
-        razorpay_plan_id: rzpSubscription.plan_id,
-        status: 'created',
-        trial_start: trialStart,
-        trial_end: trialEnd,
-        cancel_at_period_end: false,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' }
-    );
-    if (upsertErr) {
-      console.warn('[DealGuard DB Warning] subscriptions table insert warning:', upsertErr.message);
+  // Save initial record into Supabase
+  if (isSupabaseConfigured) {
+    try {
+      await supabaseAdmin.from('subscriptions').upsert(
+        {
+          user_id: userId,
+          razorpay_subscription_id: rzpSubscription.id,
+          razorpay_plan_id: rzpSubscription.plan_id,
+          status: 'created',
+          current_period_start: periodStart,
+          cancel_at_period_end: false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    } catch (dbErr) {
+      console.warn('[DealGuard DB Warning] Could not save initial paid subscription state to DB:', dbErr);
     }
-  } catch (dbErr) {
-    console.warn('[DealGuard DB Warning] Could not save initial subscription state to DB:', dbErr);
   }
 
   return {
@@ -338,13 +446,64 @@ export async function startSubscriptionTrial(
     currency: planInfo.currency,
     planName: planInfo.planName,
     billingCycle: cycle,
-    trialDays: 7,
-    trialEnd,
   };
 }
 
 /**
- * Verifies the client authorization payment signature and transitions subscription to TRIALING.
+ * Initiates subscription or trial based on user eligibility.
+ * For new users: activates the cardless 7-day trial.
+ * For users who already used their trial: initiates a paid Razorpay subscription checkout.
+ */
+export async function startSubscriptionTrial(
+  userId: string,
+  userEmail: string,
+  billingCycle: 'monthly' | 'yearly' = 'monthly'
+) {
+  if (!userId) {
+    throw new Error('User authentication required.');
+  }
+
+  // Check if user has already used trial
+  let hasUsedTrial = false;
+  const cached = serverSubscriptionStore.get(userId);
+  if (cached?.hasUsedTrial) {
+    hasUsedTrial = true;
+  }
+
+  if (!hasUsedTrial && isSupabaseConfigured) {
+    try {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('has_used_trial')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      hasUsedTrial = Boolean(profile?.has_used_trial);
+
+      if (!hasUsedTrial) {
+        const { data: existingSub } = await supabaseAdmin
+          .from('subscriptions')
+          .select('trial_start, trial_end')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (existingSub?.trial_start || existingSub?.trial_end) {
+          hasUsedTrial = true;
+        }
+      }
+    } catch {}
+  }
+
+  if (!hasUsedTrial) {
+    // Brand new user: activate cardless trial immediately!
+    return activateCardlessTrial(userId, userEmail);
+  }
+
+  // Already used trial: create paid subscription
+  return createPaidSubscription(userId, userEmail, billingCycle);
+}
+
+/**
+ * Verifies the client payment signature and transitions subscription to ACTIVE.
  */
 export async function verifySubscriptionAuthorization(params: {
   userId: string;
@@ -375,12 +534,6 @@ export async function verifySubscriptionAuthorization(params: {
   }
 
   // 3. Determine timestamps & plan
-  const trialStart = new Date().toISOString();
-  // Use start_at from Razorpay if available, otherwise 7 days from now
-  const trialEnd = rzpSub?.start_at
-    ? new Date(rzpSub.start_at * 1000).toISOString()
-    : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
   const rzpCfg = getRazorpayConfig();
   let planId = rzpSub?.plan_id;
   if (!planId) {
@@ -397,8 +550,12 @@ export async function verifySubscriptionAuthorization(params: {
   }
 
   const isYearly = planId === rzpCfg.yearlyPlanId;
+  const currentPeriodStart = new Date().toISOString();
+  const currentPeriodEnd = rzpSub?.current_end
+    ? new Date(rzpSub.current_end * 1000).toISOString()
+    : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
 
-  // 4. Update Supabase subscriptions table (wrapped safely)
+  // 4. Update Supabase subscriptions table to ACTIVE
   if (isSupabaseConfigured) {
     try {
       const { error: updateError } = await supabaseAdmin.from('subscriptions').upsert(
@@ -406,9 +563,11 @@ export async function verifySubscriptionAuthorization(params: {
           user_id: userId,
           razorpay_subscription_id: subscriptionId,
           razorpay_plan_id: planId,
-          status: 'trialing',
-          trial_start: trialStart,
-          trial_end: trialEnd,
+          status: 'active',
+          trial_start: null,
+          trial_end: null,
+          current_period_start: currentPeriodStart,
+          current_period_end: currentPeriodEnd,
           cancel_at_period_end: false,
           updated_at: new Date().toISOString(),
         },
@@ -422,7 +581,7 @@ export async function verifySubscriptionAuthorization(params: {
       console.warn('Could not write subscription to Supabase database:', dbErr);
     }
 
-    // 5. Mark trial as used on user profile
+    // Mark trial as used on user profile
     try {
       await supabaseAdmin
         .from('profiles')
@@ -433,13 +592,13 @@ export async function verifySubscriptionAuthorization(params: {
     }
   }
 
-  // 6. Build verified state and record in server memory cache and disk store
+  // 5. Build verified state and record in server memory cache and disk store
   const verifiedState: SubscriptionStatusResponse = {
-    status: 'TRIALING',
-    rawStatus: 'trialing',
+    status: 'ACTIVE',
+    rawStatus: 'active',
     isPremium: true,
-    trialEnd,
-    currentPeriodEnd: null,
+    trialEnd: null,
+    currentPeriodEnd,
     cancelAtPeriodEnd: false,
     subscriptionId,
     planName: isYearly ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro',

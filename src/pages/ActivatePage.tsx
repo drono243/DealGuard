@@ -28,7 +28,13 @@ export const ActivatePage: React.FC = () => {
     resendVerificationEmail,
     refreshUser,
   } = useAuth();
-  const { subscription, loading: subLoading, isPremium, startTrial } = useSubscription();
+  const {
+    subscription,
+    loading: subLoading,
+    isPremium,
+    startCardlessTrial,
+    upgradeSubscription,
+  } = useSubscription();
   const { navigate } = useRouter();
 
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
@@ -94,16 +100,22 @@ export const ActivatePage: React.FC = () => {
     }
   };
 
-  const handleStartTrial = async () => {
+  // Determine if user has already used trial
+  const hasUsedTrial = Boolean(
+    subscription?.hasUsedTrial ||
+    subscription?.status === 'EXPIRED' ||
+    subscription?.status === 'PAST_DUE'
+  );
+
+  // 1-Click Cardless Free Trial Start
+  const handleStartCardlessTrial = async () => {
     setErrorMessage(null);
 
-    // If user is not authenticated yet, guide them to signup/login first
     if (!user) {
       navigate('/signup');
       return;
     }
 
-    // If authenticated but unverified, require email verification
     if (!isEmailVerified) {
       setErrorMessage(
         'Please check your email to verify your account before starting your trial.'
@@ -115,22 +127,52 @@ export const ActivatePage: React.FC = () => {
     setPhase('initiating');
 
     try {
-      const result = await startTrial(billingCycle, (newPhase) => {
+      const result = await startCardlessTrial();
+      if (result.success) {
+        setPhase('confirmed');
+        setTimeout(() => {
+          navigate('/app');
+        }, 400);
+      } else {
+        setErrorMessage(result.error || 'Failed to activate free trial.');
+        setPhase('idle');
+        setProcessing(false);
+      }
+    } catch (err: any) {
+      console.error('Cardless trial activation error:', err);
+      setErrorMessage(err.message || 'Trial activation failed.');
+      setPhase('idle');
+      setProcessing(false);
+    }
+  };
+
+  // Paid Subscription Upgrade (Razorpay Checkout) for users who already used their trial
+  const handleUpgradeSubscription = async () => {
+    setErrorMessage(null);
+
+    if (!user) {
+      navigate('/signup');
+      return;
+    }
+
+    setProcessing(true);
+    setPhase('initiating');
+
+    try {
+      const result = await upgradeSubscription(billingCycle, (newPhase) => {
         setPhase(newPhase);
       });
 
       if (result.success) {
-        // Successful verification and state update completed -> redirect to dashboard
         setPhase('confirmed');
-        // Give user instantaneous feedback and redirect
         setTimeout(() => {
           navigate('/app');
         }, 400);
       } else {
         const rawErr = result.error || '';
-        let cleanErr = "We couldn't verify your subscription. Please try again.";
+        let cleanErr = "We couldn't complete your subscription. Please try again.";
         if (rawErr.includes('cancelled') || rawErr.includes('closed')) {
-          cleanErr = 'Subscription authorization was cancelled. You have not been charged.';
+          cleanErr = 'Payment was cancelled. You have not been charged.';
         } else if (rawErr.includes('connection') || rawErr.includes('network') || rawErr.includes('gateway')) {
           cleanErr = 'Unable to load payment checkout. Please check your connection and try again.';
         }
@@ -139,19 +181,16 @@ export const ActivatePage: React.FC = () => {
         setProcessing(false);
       }
     } catch (err: any) {
-      console.error('Trial activation error:', err);
+      console.error('Paid upgrade error:', err);
       const rawMsg = err.message || '';
-      let cleanMsg = "We couldn't verify your subscription. Please try again.";
+      let cleanMsg = "We couldn't complete your subscription. Please try again.";
       if (rawMsg.includes('cancelled') || rawMsg.includes('closed')) {
-        cleanMsg = 'Subscription authorization was cancelled. You have not been charged.';
-      } else if (rawMsg.includes('connection') || rawMsg.includes('network') || rawMsg.includes('gateway') || rawMsg.includes('load')) {
-        cleanMsg = 'Unable to load payment checkout. Please check your connection and try again.';
+        cleanMsg = 'Payment was cancelled. You have not been charged.';
       }
       setErrorMessage(cleanMsg);
       setPhase('idle');
       setProcessing(false);
     } finally {
-      // Safety net: ensure loading state never stays indefinitely locked if not confirmed
       setTimeout(() => {
         setPhase((currentPhase) => {
           if (currentPhase !== 'confirmed') {
@@ -169,15 +208,26 @@ export const ActivatePage: React.FC = () => {
     navigate('/login');
   };
 
-  const features = [
+  const trialFeatures = [
     '7-day free trial with full platform access',
-    '₹5 refundable authorization today (released back to your account)',
+    'No credit card or payment details required',
+    'Automated overdue payment follow-up reminders',
+    'Brand deal pipeline & deliverable status tracking',
+    'Content usage rights expiry monitoring',
+    'AI Contract Terms & Content Analyzers',
+    'Zero auto-charge — upgrade only if you choose to continue',
+  ];
+
+  const paidFeatures = [
+    'Full unlimited access to DealGuard Pro',
     billingCycle === 'monthly'
-      ? '₹399/month after trial'
-      : '₹3,599/year after trial (Save 25%)',
-    'Cancel anytime before the trial ends to avoid recurring charges',
+      ? '₹399/month recurring creator plan'
+      : '₹3,599/year annual creator plan (Save 25%)',
     'Automated overdue payment follow-up reminders',
     'Content usage rights expiry monitoring',
+    'AI Contract Terms & Content Analyzers',
+    'Priority creator support & GST invoices',
+    'Cancel anytime with one click',
   ];
 
   // Derive real status from subscription context / database state
@@ -311,8 +361,8 @@ export const ActivatePage: React.FC = () => {
                   </button>
                 </div>
               </div>
-            ) : (
-              /* BEFORE ACTIVATION: MAIN OFFER */
+            ) : !hasUsedTrial ? (
+              /* CARDLESS 7-DAY FREE TRIAL FOR ELIGIBLE USERS */
               <div>
                 {/* Brand Badge */}
                 <div className="flex items-center justify-between mb-4">
@@ -320,8 +370,8 @@ export const ActivatePage: React.FC = () => {
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>DealGuard Pro</span>
                   </div>
-                  <span className="text-xs font-mono text-zinc-400">
-                    7-Day Free Trial
+                  <span className="text-xs font-mono text-emerald-400 font-medium">
+                    No Credit Card Required
                   </span>
                 </div>
 
@@ -329,14 +379,8 @@ export const ActivatePage: React.FC = () => {
                   Start your 7-day free trial
                 </h1>
 
-                <p className="mt-2 text-sm sm:text-base font-medium text-amber-300/90 font-mono">
-                  {billingCycle === 'monthly'
-                    ? '₹399/month after your 7-day free trial'
-                    : '₹3,599/year after your 7-day free trial (save 25%)'}
-                </p>
-
                 <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard.
+                  Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard. Full access for 7 days.
                 </p>
 
                 {/* Expired link notice if detected */}
@@ -416,6 +460,140 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 )}
 
+                {/* Error Banner */}
+                {errorMessage && (
+                  <div className="mt-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="font-medium">Trial Notice</p>
+                      <p className="mt-0.5 text-rose-300/90 leading-relaxed">{errorMessage}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Free Trial Card */}
+                <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
+                  <div className="flex items-baseline justify-between">
+                    <div>
+                      <h3 className="text-base font-semibold text-white">
+                        DealGuard Pro
+                      </h3>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        7-day unlimited trial • All features included
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <div className="flex items-baseline justify-end gap-1">
+                        <span className="text-2xl sm:text-3xl font-semibold text-white font-mono">
+                          ₹0
+                        </span>
+                        <span className="text-xs text-emerald-400 font-mono">for 7 days</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
+                        Then ₹399/mo if you choose to continue
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-4 border-t border-white/[0.06] space-y-2.5 text-xs text-zinc-300">
+                    {trialFeatures.map((feature) => (
+                      <div key={feature} className="flex items-center gap-2.5">
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>{feature}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Reassurance Card */}
+                <div className="mt-4 p-3.5 rounded-xl bg-emerald-500/[0.08] border border-emerald-500/20 text-xs text-emerald-200/90 space-y-1">
+                  <div className="flex items-center gap-2 font-medium text-emerald-300">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Cardless Trial — No Payment Info Needed</span>
+                  </div>
+                  <p className="text-zinc-300/90 leading-relaxed text-[11px]">
+                    Experience DealGuard immediately. You won't be charged anything today, and no payment details are requested to get started.
+                  </p>
+                </div>
+
+                {/* Unauthenticated notice: ONLY show if not signed in */}
+                {!user && (
+                  <div className="mt-4 p-3.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300 flex items-center justify-between">
+                    <span>Sign in or create an account to start your trial.</span>
+                    <Link
+                      to="/login"
+                      className="font-medium underline hover:text-white"
+                    >
+                      Sign in →
+                    </Link>
+                  </div>
+                )}
+
+                {/* Main Prominent Cardless CTA */}
+                <div className="mt-6">
+                  <button
+                    id="activate-start-trial-btn"
+                    type="button"
+                    onClick={handleStartCardlessTrial}
+                    disabled={processing || Boolean(user && !isEmailVerified)}
+                    className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-[0.99] disabled:cursor-not-allowed ${
+                      phase === 'confirmed'
+                        ? 'bg-emerald-400 text-zinc-950 font-bold'
+                        : 'bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-60'
+                    }`}
+                  >
+                    {processing ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
+                        <span>
+                          {phase === 'confirmed' ? 'Trial Activated! Opening DealGuard...' : 'Activating Free Trial...'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Start 7-Day Free Trial</span>
+                        <ArrowRight className="w-4 h-4 text-zinc-950" />
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
+                    <span>Instant activation</span>
+                    <span>•</span>
+                    <span>No credit card needed</span>
+                    <span>•</span>
+                    <span>Cancel anytime</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* PAID SUBSCRIPTION UPGRADE FOR USERS WHO ALREADY USED TRIAL */
+              <div>
+                {/* Brand Badge */}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>DealGuard Pro</span>
+                  </div>
+                  <span className="text-xs font-mono text-zinc-400">
+                    Paid Subscription
+                  </span>
+                </div>
+
+                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white leading-tight">
+                  Upgrade to DealGuard Pro
+                </h1>
+
+                <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  Your 7-day free trial has expired. Subscribe to keep full access to your deals, overdue follow-ups, and AI analyzers.
+                </p>
+
+                {/* Safe Data Banner */}
+                <div className="mt-4 p-3 rounded-xl bg-zinc-900/80 border border-white/[0.08] text-xs text-zinc-300 flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Your deals, contracts, and tracking history are safely saved in your account.</span>
+                </div>
+
                 {/* Plan Toggle (Monthly / Yearly) */}
                 <div className="mt-5 p-1 rounded-xl bg-zinc-900/90 border border-white/[0.08] grid grid-cols-2 gap-1 text-xs">
                   <button
@@ -450,13 +628,13 @@ export const ActivatePage: React.FC = () => {
                   <div className="mt-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-medium">Subscription Activation Notice</p>
+                      <p className="font-medium">Subscription Notice</p>
                       <p className="mt-0.5 text-rose-300/90 leading-relaxed">{errorMessage}</p>
                     </div>
                   </div>
                 )}
 
-                {/* Clear Pricing Disclosure Card */}
+                {/* Paid Pricing Card */}
                 <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
                   <div className="flex items-baseline justify-between">
                     <div>
@@ -474,21 +652,20 @@ export const ActivatePage: React.FC = () => {
                     <div className="text-right">
                       <div className="flex items-baseline justify-end gap-1">
                         <span className="text-2xl sm:text-3xl font-semibold text-white font-mono">
-                          ₹5
+                          {billingCycle === 'monthly' ? '₹399' : '₹3,599'}
                         </span>
-                        <span className="text-xs text-zinc-400 font-mono">today</span>
+                        <span className="text-xs text-zinc-400 font-mono">
+                          {billingCycle === 'monthly' ? '/mo' : '/yr'}
+                        </span>
                       </div>
-                      <span className="text-[11px] font-mono text-amber-300/90 block">
-                        Refundable authorization
-                      </span>
                       <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
-                        {billingCycle === 'monthly' ? '₹399/month after trial' : '₹3,599/year after trial'}
+                        Billed via Razorpay
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-white/[0.06] space-y-2.5 text-xs text-zinc-300">
-                    {features.map((feature) => (
+                    {paidFeatures.map((feature) => (
                       <div key={feature} className="flex items-center gap-2.5">
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span>{feature}</span>
@@ -497,41 +674,13 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Explanation of ₹5 authorization & refund policy */}
-                <div className="mt-4 p-3.5 rounded-xl bg-zinc-950/90 border border-amber-500/25 text-xs text-amber-200/90 space-y-1.5">
-                  <div className="flex items-center gap-2 font-medium text-amber-300">
-                    <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>₹5 Refundable Authorization & 7-Day Free Trial</span>
-                  </div>
-                  <p className="text-zinc-300/90 leading-relaxed text-[11px]">
-                    Razorpay requires a temporary <strong>₹5 refundable authorization hold</strong> to verify your card or UPI recurring mandate. This ₹5 is automatically released / refunded back to your account by your bank within 24 to 48 hours.
-                  </p>
-                  <p className="text-zinc-400 text-[11px] leading-relaxed">
-                    Your first recurring subscription charge of{' '}
-                    <strong>{billingCycle === 'monthly' ? '₹399' : '₹3,599'}</strong> will only occur after your 7-day free trial ends. You can cancel anytime before the trial ends without being charged recurring fees.
-                  </p>
-                </div>
-
-                {/* Unauthenticated notice: ONLY show if not signed in */}
-                {!user && (
-                  <div className="mt-4 p-3.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300 flex items-center justify-between">
-                    <span>Sign in or create an account to start your trial.</span>
-                    <Link
-                      to="/login"
-                      className="font-medium underline hover:text-white"
-                    >
-                      Sign in →
-                    </Link>
-                  </div>
-                )}
-
-                {/* Main Prominent CTA */}
+                {/* Paid Upgrade CTA */}
                 <div className="mt-6">
                   <button
                     id="activate-start-trial-btn"
                     type="button"
-                    onClick={handleStartTrial}
-                    disabled={processing || Boolean(user && !isEmailVerified)}
+                    onClick={handleUpgradeSubscription}
+                    disabled={processing}
                     className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-[0.99] disabled:cursor-not-allowed ${
                       phase === 'confirmed'
                         ? 'bg-emerald-400 text-zinc-950 font-bold'
@@ -540,49 +689,28 @@ export const ActivatePage: React.FC = () => {
                   >
                     {processing ? (
                       <>
-                        {phase === 'confirmed' ? (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-zinc-950 shrink-0" />
-                            <span>Subscription Confirmed! Opening DealGuard...</span>
-                          </>
-                        ) : (
-                          <>
-                            <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
-                            <span>
-                              {phase === 'initiating' && 'Preparing Secure Checkout...'}
-                              {phase === 'checkout' && 'Opening Razorpay Checkout...'}
-                              {phase === 'verifying' && 'Verifying Payment Authorization...'}
-                              {phase === 'confirming' && 'Confirming Subscription...'}
-                              {phase === 'idle' && 'Opening Razorpay Checkout...'}
-                            </span>
-                          </>
-                        )}
+                        <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
+                        <span>
+                          {phase === 'initiating' && 'Opening Razorpay Checkout...'}
+                          {phase === 'checkout' && 'Processing Payment...'}
+                          {phase === 'verifying' && 'Verifying Payment Signature...'}
+                          {phase === 'confirming' && 'Activating Subscription...'}
+                          {phase === 'confirmed' && 'Subscription Confirmed! Opening DealGuard...'}
+                          {phase === 'idle' && 'Opening Razorpay Checkout...'}
+                        </span>
                       </>
                     ) : (
                       <>
-                        <span>Start 7-Day Free Trial</span>
+                        <span>Upgrade to DealGuard Pro</span>
                         <ArrowRight className="w-4 h-4 text-zinc-950" />
                       </>
                     )}
                   </button>
 
-                  {/* Informative verification badge */}
-                  {(phase === 'verifying' || phase === 'confirming') && (
-                    <div className="mt-3 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center text-xs text-amber-300 animate-pulse">
-                      Cryptographically verifying payment authorization with Razorpay and synchronizing subscription status...
-                    </div>
-                  )}
-
-                  {phase === 'confirmed' && (
-                    <div className="mt-3 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-center text-xs text-emerald-300 font-medium">
-                      ✓ Payment verified and subscription confirmed! Moving you into DealGuard...
-                    </div>
-                  )}
-
                   <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
-                    <span>Secure mandate via Razorpay</span>
+                    <span>Secure payment via Razorpay</span>
                     <span>•</span>
-                    <span>₹5 Refundable Auth</span>
+                    <span>GST invoices included</span>
                     <span>•</span>
                     <span>Cancel anytime</span>
                   </div>

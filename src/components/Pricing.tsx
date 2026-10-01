@@ -52,7 +52,7 @@ export const Pricing: React.FC<PricingProps> = ({ onStartFree }) => {
           </div>
 
           <p className="mt-2 text-xs text-amber-300/90 font-mono">
-            7-day free trial • Then ₹399/month automatically billed
+            7-day free trial • No credit card required to start
           </p>
 
           <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-normal">

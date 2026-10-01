@@ -9,18 +9,23 @@ import {
   ExternalLink,
   ChevronRight,
   Calendar,
-  AlertCircle
+  AlertCircle,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDeals } from '../../contexts/DealsContext';
+import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useRouter, Link } from '../../contexts/RouterContext';
 import { AddDealModal } from '../../components/AddDealModal';
+import { UpgradeModal } from '../../components/UpgradeModal';
 
 export const OverviewView: React.FC = () => {
   const { user, profile } = useAuth();
   const { deals, loading, metrics } = useDeals();
+  const { subscription, trialRemainingLabel, trialDaysRemaining } = useSubscription();
   const { navigate } = useRouter();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   // Time-aware greeting
   const getGreeting = () => {
@@ -82,6 +87,38 @@ export const OverviewView: React.FC = () => {
           <span>Add Deal</span>
         </button>
       </div>
+
+      {/* 7-Day Free Trial Indicator */}
+      {subscription?.status === 'TRIALING' && (
+        <div className="p-4 sm:p-4.5 rounded-xl bg-amber-500/[0.08] border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-white text-sm">
+                  {trialRemainingLabel || `${trialDaysRemaining ?? 7} days left in your free trial`}
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              </div>
+              <p className="text-zinc-300 text-[11px] mt-0.5">
+                Full platform access unlocked. Upgrade anytime to keep uninterrupted deal tracking.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+            <button
+              onClick={() => setIsUpgradeModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm active:scale-95"
+            >
+              <span>Upgrade to Pro</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Four Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -356,6 +393,12 @@ export const OverviewView: React.FC = () => {
       <AddDealModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
+      />
+
+      {/* Subscription Upgrade Modal */}
+      <UpgradeModal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => setIsUpgradeModalOpen(false)}
       />
     </div>
   );

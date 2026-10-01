@@ -1,5 +1,9 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { startSubscriptionTrial } from '../../src/server/subscriptionService.js';
+import {
+  startSubscriptionTrial,
+  activateCardlessTrial,
+  createPaidSubscription,
+} from '../../src/server/subscriptionService.js';
 import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
 
 export default async function handler(req: any, res: any) {
@@ -17,15 +21,26 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = await parseJsonBody(req);
+    const action = body?.action || (body?.isTrial ? 'trial' : undefined);
     const billingCycle = body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+
+    if (action === 'trial') {
+      const result = await activateCardlessTrial(user.id, user.email || '');
+      return sendJson(res, 200, result);
+    }
+
+    if (action === 'paid') {
+      const result = await createPaidSubscription(user.id, user.email || '', billingCycle);
+      return sendJson(res, 200, result);
+    }
 
     const result = await startSubscriptionTrial(user.id, user.email || '', billingCycle);
     return sendJson(res, 200, result);
   } catch (error: any) {
     console.error('[DealGuard API Error: /api/subscription/create]:', error);
-    const errorMessage = error?.message || 'Failed to initialize subscription trial';
+    const errorMessage = error?.message || 'Failed to initialize subscription';
     return sendJson(res, 400, {
-      error: 'Unable to create subscription',
+      error: 'Unable to process subscription request',
       details: errorMessage,
     });
   }

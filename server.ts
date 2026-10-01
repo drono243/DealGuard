@@ -26,6 +26,7 @@ async function startServer() {
 
   // Mount API endpoints
   const createSubHandler = (await import('./api/subscription/create.js')).default;
+  const trialSubHandler = (await import('./api/subscription/trial.js')).default;
   const verifySubHandler = (await import('./api/subscription/verify.js')).default;
   const cancelSubHandler = (await import('./api/subscription/cancel.js')).default;
   const statusSubHandler = (await import('./api/subscription/status.js')).default;
@@ -45,6 +46,7 @@ async function startServer() {
     }
   };
 
+  app.post('/api/subscription/trial', wrap(trialSubHandler));
   app.post('/api/subscription/create', wrap(createSubHandler));
   app.post('/api/subscription/verify', wrap(verifySubHandler));
   app.post('/api/subscription/cancel', wrap(cancelSubHandler));

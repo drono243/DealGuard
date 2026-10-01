@@ -10,7 +10,13 @@ interface SubscriptionContextType {
   loading: boolean;
   isPremium: boolean;
   trialDaysRemaining: number | null;
+  trialRemainingLabel: string | null;
   startTrial: (
+    cycle?: 'monthly' | 'yearly',
+    onPhaseChange?: (phase: TrialActivationPhase) => void
+  ) => Promise<{ success: boolean; error?: string }>;
+  startCardlessTrial: () => Promise<{ success: boolean; error?: string }>;
+  upgradeSubscription: (
     cycle?: 'monthly' | 'yearly',
     onPhaseChange?: (phase: TrialActivationPhase) => void
   ) => Promise<{ success: boolean; error?: string }>;
@@ -162,26 +168,76 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, [authLoading, user?.id, refreshSubscription]);
 
-  const startTrial = async (
+  const startCardlessTrial = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!user || !sessionTokenRef.current) {
+      return { success: false, error: 'Please log in to start your trial.' };
+    }
+
+    try {
+      setActionLoading(true);
+      const res = await fetch('/api/subscription/trial', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error('Server returned an unexpected response. Please try again.');
+      }
+
+      if (!res.ok) {
+        throw new Error(data?.details || data?.error || 'Failed to activate free trial.');
+      }
+
+      const activeSub: SubscriptionStatusResponse = data?.subscription || {
+        status: 'TRIALING',
+        rawStatus: 'trialing',
+        isPremium: true,
+        trialEnd: data?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        subscriptionId: null,
+        planName: 'DealGuard Pro (7-Day Trial)',
+        amount: 399,
+        hasUsedTrial: true,
+      };
+
+      setSubscription(activeSub);
+      try {
+        localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(activeSub));
+      } catch {}
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error starting cardless trial:', err);
+      return { success: false, error: err.message || 'Trial activation failed.' };
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const upgradeSubscription = async (
     cycle: 'monthly' | 'yearly' = 'monthly',
     onPhaseChange?: (phase: TrialActivationPhase) => void
   ): Promise<{ success: boolean; error?: string }> => {
-    if (!user || !session?.access_token) {
-      return { success: false, error: 'Please log in to start your trial.' };
+    if (!user || !sessionTokenRef.current) {
+      return { success: false, error: 'Please log in to upgrade.' };
     }
 
     try {
       setActionLoading(true);
       onPhaseChange?.('initiating');
 
-      // 1. Request subscription creation from backend
+      // 1. Request paid subscription creation from backend
       const createRes = await fetch('/api/subscription/create', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ billingCycle: cycle }),
+        body: JSON.stringify({ billingCycle: cycle, action: 'paid' }),
       });
 
-      // Safely read raw text first to prevent JSON parse crashes if server returns HTML or text
       const rawText = await createRes.text();
       let createData: any = null;
       try {
@@ -206,7 +262,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       if (!createRes.ok) {
-        const technicalError = createData?.details || createData?.error || 'Failed to initiate trial subscription';
+        const technicalError = createData?.details || createData?.error || 'Failed to initiate subscription upgrade';
         if (
           technicalError.includes('RAZORPAY_KEY_ID') ||
           technicalError.includes('RAZORPAY_KEY_SECRET') ||
@@ -232,7 +288,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         throw new Error('Payment gateway key is not available. Please verify configuration.');
       }
 
-      // 2. Open Razorpay Checkout modal for user to authorize mandate
+      // 2. Open Razorpay Checkout modal for user to pay
       onPhaseChange?.('checkout');
       const planDisplayName = createData.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro');
       const authResult = await openRazorpayCheckout({
@@ -243,7 +299,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         userName: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Creator',
       });
 
-      // 3. User completed payment! Send authorization tokens to backend for cryptographic signature verification
+      // 3. Send authorization tokens to backend for cryptographic signature verification
       onPhaseChange?.('verifying');
       const verifyRes = await fetch('/api/subscription/verify', {
         method: 'POST',
@@ -260,7 +316,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       try {
         verifyData = verifyRawText ? JSON.parse(verifyRawText) : {};
       } catch {
-        throw new Error('Failed to verify subscription authorization.');
+        throw new Error('Failed to verify subscription payment.');
       }
 
       if (!verifyRes.ok) {
@@ -268,7 +324,6 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       // 4. Verification confirmed by backend!
-      // Synchronize with server status via controlled polling / re-fetch
       onPhaseChange?.('confirming');
       let confirmedSub: SubscriptionStatusResponse = verifyData?.subscription;
       let isConfirmedActive = Boolean(confirmedSub?.isPremium);
@@ -300,11 +355,11 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       // Construct verified subscription state
       const finalSubscription: SubscriptionStatusResponse = {
-        status: confirmedSub?.status || 'TRIALING',
-        rawStatus: confirmedSub?.rawStatus || 'trialing',
+        status: confirmedSub?.status || 'ACTIVE',
+        rawStatus: confirmedSub?.rawStatus || 'active',
         isPremium: true,
-        trialEnd: confirmedSub?.trialEnd || verifyData?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        currentPeriodEnd: confirmedSub?.currentPeriodEnd || null,
+        trialEnd: null,
+        currentPeriodEnd: confirmedSub?.currentPeriodEnd || new Date(Date.now() + (cycle === 'yearly' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString(),
         cancelAtPeriodEnd: Boolean(confirmedSub?.cancelAtPeriodEnd),
         subscriptionId: confirmedSub?.subscriptionId || authResult.subscriptionId,
         planName: confirmedSub?.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro'),
@@ -321,11 +376,23 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       onPhaseChange?.('confirmed');
       return { success: true };
     } catch (err: any) {
-      console.error('Error starting subscription trial:', err);
+      console.error('Error upgrading subscription:', err);
       return { success: false, error: err.message || 'Subscription failed.' };
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const startTrial = async (
+    cycle: 'monthly' | 'yearly' = 'monthly',
+    onPhaseChange?: (phase: TrialActivationPhase) => void
+  ): Promise<{ success: boolean; error?: string }> => {
+    // If eligible for free trial (trial not used yet), activate cardless trial immediately
+    if (!subscription?.hasUsedTrial) {
+      return startCardlessTrial();
+    }
+    // If trial was already used, route to paid upgrade flow with Razorpay
+    return upgradeSubscription(cycle, onPhaseChange);
   };
 
   const cancelUserSubscription = async (): Promise<{ success: boolean; error?: string }> => {
@@ -364,11 +431,29 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   };
 
-  // Compute remaining trial days
+  // Compute remaining trial time
   let trialDaysRemaining: number | null = null;
+  let trialRemainingLabel: string | null = null;
+
   if (subscription?.status === 'TRIALING' && subscription.trialEnd) {
     const diff = new Date(subscription.trialEnd).getTime() - Date.now();
-    trialDaysRemaining = Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+    if (diff <= 0) {
+      trialDaysRemaining = 0;
+      trialRemainingLabel = 'Trial expired';
+    } else {
+      const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+      trialDaysRemaining = days;
+      if (days > 1) {
+        trialRemainingLabel = `${days} days left in your free trial`;
+      } else {
+        const hours = Math.max(1, Math.ceil(diff / (1000 * 60 * 60)));
+        if (hours > 1) {
+          trialRemainingLabel = `${hours} hours left in your free trial`;
+        } else {
+          trialRemainingLabel = 'Less than 1 hour left in your free trial';
+        }
+      }
+    }
   }
 
   return (
@@ -378,7 +463,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         loading,
         isPremium: Boolean(subscription?.isPremium),
         trialDaysRemaining,
+        trialRemainingLabel,
         startTrial,
+        startCardlessTrial,
+        upgradeSubscription,
         cancelUserSubscription,
         refreshSubscription,
       }}

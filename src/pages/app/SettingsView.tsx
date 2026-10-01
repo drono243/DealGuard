@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useRouter } from '../../contexts/RouterContext';
+import { UpgradeModal } from '../../components/UpgradeModal';
 
 export const SettingsView: React.FC = () => {
   const { user, profile, updateFullName, signOut } = useAuth();
@@ -22,7 +23,7 @@ export const SettingsView: React.FC = () => {
     subscription,
     loading: subLoading,
     trialDaysRemaining,
-    startTrial,
+    startCardlessTrial,
     cancelUserSubscription,
   } = useSubscription();
   const { navigate } = useRouter();
@@ -37,6 +38,7 @@ export const SettingsView: React.FC = () => {
   const [subActionError, setSubActionError] = useState<string | null>(null);
   const [subSuccessMsg, setSubSuccessMsg] = useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   // Close modal on Escape key
   React.useEffect(() => {
@@ -81,7 +83,7 @@ export const SettingsView: React.FC = () => {
     setSubSuccessMsg(null);
     setSubProcessing(true);
 
-    const result = await startTrial();
+    const result = await startCardlessTrial();
     setSubProcessing(false);
 
     if (!result.success) {
@@ -260,13 +262,37 @@ export const SettingsView: React.FC = () => {
 
           <div className="shrink-0 flex items-center gap-3">
             {!isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd && (
+              <>
+                {!subscription?.hasUsedTrial ? (
+                  <button
+                    id="start-trial-settings-btn"
+                    onClick={handleStartTrial}
+                    disabled={subProcessing || subLoading}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                  >
+                    <span>{subProcessing ? 'Activating trial...' : 'Start 7-Day Free Trial'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    id="upgrade-sub-settings-btn"
+                    onClick={() => setIsUpgradeModalOpen(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm"
+                  >
+                    <span>Upgrade to Pro</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+
+            {isTrialActive && !subscription?.cancelAtPeriodEnd && (
               <button
-                id="start-trial-settings-btn"
-                onClick={handleStartTrial}
-                disabled={subProcessing || subLoading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                id="upgrade-trial-btn"
+                onClick={() => setIsUpgradeModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm"
               >
-                <span>{subProcessing ? 'Preparing trial...' : 'Start 7-Day Free Trial'}</span>
+                <span>Upgrade to Pro</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -278,7 +304,7 @@ export const SettingsView: React.FC = () => {
                 disabled={subProcessing || subLoading}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 border border-white/[0.08] hover:border-rose-500/20 transition-colors disabled:opacity-50"
               >
-                <span>Cancel subscription</span>
+                <span>{isTrialActive ? 'Cancel trial' : 'Cancel subscription'}</span>
               </button>
             )}
 
@@ -419,6 +445,12 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Subscription Upgrade Modal */}
+      <UpgradeModal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => setIsUpgradeModalOpen(false)}
+      />
     </div>
   );
 };

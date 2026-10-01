@@ -134,12 +134,12 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
               </button>
             </div>
 
-            <div className="flex items-center justify-center gap-4 text-[11px] text-zinc-400 font-mono pt-1">
-              <span>₹0 today</span>
+            <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-400 font-mono pt-1">
+              <span>No credit card required</span>
               <span>•</span>
               <span>7 days free</span>
               <span>•</span>
-              <span>₹399/mo after trial</span>
+              <span>Cancel anytime</span>
             </div>
           </form>
         </div>

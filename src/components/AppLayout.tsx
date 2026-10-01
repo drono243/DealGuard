@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeals } from '../contexts/DealsContext';
+import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { AddDealModal } from './AddDealModal';
 
@@ -28,6 +29,7 @@ interface AppLayoutProps {
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { user, profile, signOut, isConfigured } = useAuth();
   const { metrics } = useDeals();
+  const { subscription, trialDaysRemaining } = useSubscription();
   const { path, navigate } = useRouter();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -151,13 +153,25 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             className="w-full flex items-center justify-between p-2 rounded-lg bg-zinc-900/60 hover:bg-zinc-900 border border-white/[0.06] hover:border-white/[0.1] transition-all group"
           >
             <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  subscription?.status === 'TRIALING'
+                    ? 'bg-amber-400 animate-pulse'
+                    : subscription?.status === 'ACTIVE'
+                    ? 'bg-emerald-400'
+                    : 'bg-zinc-400'
+                }`}
+              />
               <span className="text-[11px] font-medium text-zinc-300 group-hover:text-white">
-                DealGuard Pro
+                {subscription?.status === 'TRIALING'
+                  ? `Trial: ${trialDaysRemaining !== null ? `${trialDaysRemaining}d left` : '7d'}`
+                  : subscription?.status === 'ACTIVE'
+                  ? 'DealGuard Pro'
+                  : 'DealGuard'}
               </span>
             </div>
             <span className="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-200">
-              Manage →
+              {subscription?.status === 'TRIALING' ? 'Upgrade →' : 'Manage →'}
             </span>
           </Link>
         </div>
