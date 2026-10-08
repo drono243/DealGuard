@@ -1,4 +1,5 @@
 import { authenticateRequest } from '../src/server/supabaseAdmin.js';
+import { getSubscriptionStatus } from '../src/server/subscriptionService.js';
 import {
   analyzeCompetitorContent,
   findContentGaps,
@@ -7,6 +8,8 @@ import {
   generateContentStrategy,
 } from '../src/server/contentAnalyzer.js';
 import { sendJson, parseJsonBody } from '../src/server/apiUtils.js';
+import { enforceRateLimit } from '../src/server/rateLimiter.js';
+import { validateSafeUrl, safeFetchUrl } from '../src/server/ssrfGuard.js';
 
 export default async function handler(req: any, res: any) {
   try {
@@ -22,6 +25,20 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
+    // Rate Limiting: Max 30 content intelligence requests per minute per user
+    if (enforceRateLimit(req, res, user.id, { limit: 30, windowMs: 60000, prefix: 'content' })) {
+      return;
+    }
+
+    // Subscription Access Control: Verify active trial or paid subscription
+    const subStatus = await getSubscriptionStatus(user.id);
+    if (!subStatus.isPremium) {
+      return sendJson(res, 403, {
+        error: 'An active subscription or free trial is required to use Content Intelligence tools.',
+        code: 'SUBSCRIPTION_REQUIRED',
+      });
+    }
+
     const body = await parseJsonBody(req);
     const mode = (body?.mode || '').toLowerCase().trim();
 
@@ -33,7 +50,38 @@ export default async function handler(req: any, res: any) {
 
     switch (mode) {
       case 'analyze': {
-        const content = (body?.content || body?.transcript || '').trim();
+        let content = (body?.content || body?.transcript || '').trim();
+        const candidateUrl = (body?.url || body?.competitorUrl || '').trim();
+
+        // SSRF-safe URL fetching if URL is provided directly or passed as content
+        if (candidateUrl || /^https?:\/\//i.test(content)) {
+          const targetUrl = candidateUrl || content;
+          try {
+            await validateSafeUrl(targetUrl);
+            const fetched = await safeFetchUrl(targetUrl, {
+              maxRedirects: 3,
+              maxSizeBytes: 1024 * 512, // 512KB max
+              timeoutMs: 6000,
+            });
+
+            // Clean fetched text/html
+            const textContent = fetched.text
+              .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+              .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+
+            if (textContent.length >= 20) {
+              content = textContent;
+            }
+          } catch (urlErr: any) {
+            return sendJson(res, 400, {
+              error: `Unable to access URL: ${urlErr.message || 'Restricted or invalid address'}`,
+              code: 'SSRF_BLOCKED',
+            });
+          }
+        }
 
         if (!content) {
           return sendJson(res, 400, {
@@ -55,10 +103,10 @@ export default async function handler(req: any, res: any) {
 
         const result = await analyzeCompetitorContent({
           content,
-          niche: body?.niche,
-          audience: body?.audience,
-          platform: body?.platform,
-          competitorName: body?.competitorName,
+          niche: typeof body?.niche === 'string' ? body.niche.slice(0, 200) : undefined,
+          audience: typeof body?.audience === 'string' ? body.audience.slice(0, 200) : undefined,
+          platform: typeof body?.platform === 'string' ? body.platform.slice(0, 100) : undefined,
+          competitorName: typeof body?.competitorName === 'string' ? body.competitorName.slice(0, 150) : undefined,
         });
 
         return sendJson(res, 200, result);

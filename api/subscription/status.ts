@@ -16,6 +16,12 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
+    // Rate Limiting: Max 60 status checks per minute per user
+    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+    if (enforceRateLimit(req, res, user.id, { limit: 60, windowMs: 60000, prefix: 'sub-status' })) {
+      return;
+    }
+
     const status = await getSubscriptionStatus(user.id);
     return sendJson(res, 200, status);
   } catch (error: any) {

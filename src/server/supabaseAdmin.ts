@@ -16,11 +16,11 @@ const rawSupabaseUrl =
 
 export const supabaseUrl = sanitizeSupabaseUrl(rawSupabaseUrl);
 
+// SUPABASE_SERVICE_ROLE_KEY must ONLY be read from secure server-side environment variables.
+// Never read VITE_SUPABASE_SERVICE_ROLE_KEY as Vite exposes VITE_* keys in client bundles.
 const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
   '';
 
 export const isSupabaseConfigured = Boolean(
@@ -61,28 +61,38 @@ export async function authenticateRequest(rawAuthHeader?: string | string[] | nu
   const token = match[1].trim();
   if (!token) return null;
 
-  // If this is a demo mode token, resolve immediately
-  if (token.startsWith('demo-token-')) {
-    const userId = token.replace('demo-token-', '');
-    return {
-      id: userId,
-      email: `${userId}@dealguard.local`,
-      user_metadata: { full_name: 'Creator' },
-    } as unknown as User;
-  }
-
-  if (!isSupabaseConfigured) {
-    return null;
-  }
-
-  try {
-    const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !user) {
+  // Real Supabase validation: When Supabase is configured, enforce real cryptographic JWT verification
+  if (isSupabaseConfigured) {
+    // Strictly disallow demo-token bypass when real Supabase is configured
+    if (token.startsWith('demo-token-')) {
       return null;
     }
-    return user;
-  } catch (err) {
-    console.error('Error authenticating request token:', err);
-    return null;
+
+    try {
+      const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
+      if (error || !user) {
+        return null;
+      }
+      return user;
+    } catch (err) {
+      console.error('Error authenticating request token:', err);
+      return null;
+    }
   }
+
+  // Demo fallback mode ONLY when Supabase credentials are not configured in local development
+  // Never permit in production environments
+  if (process.env.NODE_ENV !== 'production' && token.startsWith('demo-token-')) {
+    const rawUserId = token.replace('demo-token-', '').trim();
+    // Validate demo userId format to prevent injection
+    if (/^[a-zA-Z0-9_-]{1,64}$/.test(rawUserId)) {
+      return {
+        id: rawUserId,
+        email: `${rawUserId}@dealguard.local`,
+        user_metadata: { full_name: 'Creator' },
+      } as unknown as User;
+    }
+  }
+
+  return null;
 }

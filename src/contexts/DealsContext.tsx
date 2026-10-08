@@ -41,7 +41,7 @@ interface DealsContextType {
 const DealsContext = createContext<DealsContextType | undefined>(undefined);
 
 export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const [deals, setDeals] = useState<DbDeal[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -158,9 +158,14 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // Call server validation API
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+      }
+
       const res = await fetch('/api/deals/validate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           brand_name: input.brand_name || 'Brand',
           deal_amount: input.deal_amount,

@@ -155,18 +155,15 @@ DROP POLICY IF EXISTS "Users can view own subscription" ON public.subscriptions;
 CREATE POLICY "Users can view own subscription"
   ON public.subscriptions
   FOR SELECT
+  TO authenticated
   USING (auth.uid() = user_id);
 
+-- Explicitly ensure client-side INSERT, UPDATE, and DELETE are DENIED for users.
+-- Only the backend service role key bypasses RLS to manage subscriptions.
 DROP POLICY IF EXISTS "Users can update own subscription if authenticated" ON public.subscriptions;
-CREATE POLICY "Users can update own subscription if authenticated"
-  ON public.subscriptions
-  FOR UPDATE
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
-
 DROP POLICY IF EXISTS "Users can insert own subscription" ON public.subscriptions;
-CREATE POLICY "Users can insert own subscription"
-  ON public.subscriptions
-  FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can delete own subscription" ON public.subscriptions;
+
+-- Webhook events table: service-role only access (no public policies)
+DROP POLICY IF EXISTS "Deny public access to webhook events" ON public.subscription_webhook_events;
 

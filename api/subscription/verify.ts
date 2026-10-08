@@ -16,6 +16,12 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
+    // Rate Limiting: Max 20 verification attempts per minute per user
+    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+    if (enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'sub-verify' })) {
+      return;
+    }
+
     const body = await parseJsonBody(req);
     const { paymentId, subscriptionId, signature } = body || {};
 
@@ -23,11 +29,32 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 400, { error: 'Missing required authorization parameters' });
     }
 
+    if (
+      typeof paymentId !== 'string' ||
+      typeof subscriptionId !== 'string' ||
+      typeof signature !== 'string'
+    ) {
+      return sendJson(res, 400, { error: 'Invalid parameter formats for authorization verification.' });
+    }
+
+    const trimmedPayId = paymentId.trim();
+    const trimmedSubId = subscriptionId.trim();
+    const trimmedSig = signature.trim();
+
+    // Verify parameter structure: Razorpay payment IDs, subscription IDs, and 64-char hex signature
+    if (
+      !/^[a-zA-Z0-9_-]{8,64}$/.test(trimmedPayId) ||
+      !/^[a-zA-Z0-9_-]{8,64}$/.test(trimmedSubId) ||
+      !/^[a-fA-F0-9]{64}$/.test(trimmedSig)
+    ) {
+      return sendJson(res, 400, { error: 'Invalid payment or signature identifier format.' });
+    }
+
     const result = await verifySubscriptionAuthorization({
       userId: user.id,
-      paymentId,
-      subscriptionId,
-      signature,
+      paymentId: trimmedPayId,
+      subscriptionId: trimmedSubId,
+      signature: trimmedSig,
     });
 
     return sendJson(res, 200, result);

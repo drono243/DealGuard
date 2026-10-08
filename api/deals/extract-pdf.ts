@@ -1,5 +1,7 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
+import { getSubscriptionStatus } from '../../src/server/subscriptionService.js';
 import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
+import { enforceRateLimit } from '../../src/server/rateLimiter.js';
 import 'pdf-parse/worker';
 import { PDFParse } from 'pdf-parse';
 
@@ -42,6 +44,21 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    // Rate Limiting: Max 15 PDF extractions per minute per user
+    if (enforceRateLimit(req, res, user.id, { limit: 15, windowMs: 60000, prefix: 'extract-pdf' })) {
+      return;
+    }
+
+    // Subscription Access Control: Verify active trial or paid subscription
+    const subStatus = await getSubscriptionStatus(user.id);
+    if (!subStatus.isPremium) {
+      return sendJson(res, 403, {
+        error: 'An active subscription or free trial is required to extract PDF contracts.',
+        code: 'SUBSCRIPTION_REQUIRED',
+        retryable: false,
+      });
+    }
+
     // Parse JSON body
     let body: any = null;
     try {
@@ -62,7 +79,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const fileName = typeof body.fileName === 'string' ? body.fileName : 'contract.pdf';
+    // Sanitize fileName to prevent path traversal or header injection
+    const rawFileName = typeof body.fileName === 'string' ? body.fileName : 'contract.pdf';
+    const fileName = rawFileName
+      .replace(/[\/\\]/g, '_')
+      .replace(/\.\./g, '_')
+      .replace(/[\x00-\x1f\x7f]/g, '')
+      .slice(0, 150) || 'contract.pdf';
+
     let base64Data = body.fileData;
 
     if (typeof base64Data !== 'string') {

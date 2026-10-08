@@ -14,15 +14,31 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
   const isProduction = process.env.NODE_ENV === 'production';
 
+  // Defensive HTTP Security Headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
   // Raw body parser for Razorpay webhook signature validation
   app.use(
     '/api/webhooks/razorpay',
-    express.raw({ type: 'application/json' })
+    express.raw({ type: 'application/json', limit: '2mb' })
   );
 
-  // JSON parser for standard API calls with support for base64 PDF uploads up to 20MB
-  app.use(express.json({ limit: '35mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '35mb' }));
+  // Large body limit ONLY for PDF base64 contract uploads
+  app.use(
+    '/api/deals/extract-pdf',
+    express.json({ limit: '30mb' })
+  );
+
+  // Strict 1MB body limit for all standard API endpoints to prevent memory exhaustion
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
   // Mount API endpoints
   const createSubHandler = (await import('./api/subscription/create.js')).default;
@@ -65,11 +81,15 @@ async function startServer() {
 
   // Global JSON error handler for API routes
   app.use('/api', (err: any, _req: any, res: any, _next: any) => {
-    console.error('[DealGuard API Error Caught]:', err);
+    console.error('[DealGuard API Error Caught]:', err?.message || err);
     if (!res.headersSent) {
-      res.status(500).json({
-        error: 'Internal server error',
-        details: err?.message || 'Unexpected server error',
+      const isClientError = typeof err?.status === 'number' && err.status >= 400 && err.status < 500;
+      const status = isClientError ? err.status : 500;
+      const errorMessage = isClientError
+        ? err.message
+        : 'Internal server error. Please check your connection and try again.';
+      res.status(status).json({
+        error: errorMessage,
       });
     }
   });

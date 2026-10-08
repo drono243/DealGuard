@@ -61,22 +61,14 @@ DROP POLICY IF EXISTS "Users can view own subscription" ON public.subscriptions;
 CREATE POLICY "Users can view own subscription"
   ON public.subscriptions
   FOR SELECT
+  TO authenticated
   USING (auth.uid() = user_id);
 
--- Note: Inserts, updates, and deletes on subscriptions are restricted to the service role (backend).
--- If the client needs fallback insert for demo/unprivileged setups, policy can allow upsert for auth.uid():
+-- Explicitly ensure client-side INSERT, UPDATE, and DELETE are strictly DENIED for users.
+-- Subscriptions and billing status must ONLY be managed server-side via Supabase Service Role.
 DROP POLICY IF EXISTS "Users can update own subscription if authenticated" ON public.subscriptions;
-CREATE POLICY "Users can update own subscription if authenticated"
-  ON public.subscriptions
-  FOR UPDATE
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
-
 DROP POLICY IF EXISTS "Users can insert own subscription" ON public.subscriptions;
-CREATE POLICY "Users can insert own subscription"
-  ON public.subscriptions
-  FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can delete own subscription" ON public.subscriptions;
 
 -- 7. Trigger to keep updated_at in sync
 CREATE OR REPLACE FUNCTION public.handle_subscription_updated_at()

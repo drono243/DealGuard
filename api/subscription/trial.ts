@@ -16,6 +16,12 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
+    // Rate Limiting: Max 15 trial requests per minute per user
+    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+    if (enforceRateLimit(req, res, user.id, { limit: 15, windowMs: 60000, prefix: 'sub-trial' })) {
+      return;
+    }
+
     const result = await activateCardlessTrial(user.id, user.email || '');
     return sendJson(res, 200, result);
   } catch (error: any) {

@@ -16,6 +16,16 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required' });
     }
 
+    // Protection: Disallow arbitrary users from creating Razorpay plans in production
+    if (process.env.NODE_ENV === 'production') {
+      return sendJson(res, 403, { error: 'Plan initialization is restricted to administrator setup.' });
+    }
+
+    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+    if (enforceRateLimit(req, res, user.id, { limit: 5, windowMs: 60000, prefix: 'plan-setup' })) {
+      return;
+    }
+
     const body = await parseJsonBody(req);
     const planType = body?.planType || 'all';
 

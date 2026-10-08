@@ -20,6 +20,12 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
     }
 
+    // Rate Limiting: Max 20 subscription creations per minute per user
+    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+    if (enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'sub-create' })) {
+      return;
+    }
+
     const body = await parseJsonBody(req);
     const action = body?.action || (body?.isTrial ? 'trial' : undefined);
     const billingCycle = body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';

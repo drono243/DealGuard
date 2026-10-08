@@ -248,6 +248,21 @@ export async function getRazorpaySubscription(
 }
 
 /**
+ * Constant-time string/hex comparison to protect against timing attacks.
+ */
+function timingSafeHexCompare(a: string, b: string): boolean {
+  if (!a || !b || typeof a !== 'string' || typeof b !== 'string') {
+    return false;
+  }
+  const bufA = Buffer.from(a, 'hex');
+  const bufB = Buffer.from(b, 'hex');
+  if (bufA.length === 0 || bufB.length === 0 || bufA.length !== bufB.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
  * Verifies the HMAC-SHA256 signature returned by Razorpay Checkout upon mandate authorization.
  */
 export function verifySubscriptionPaymentSignature(params: {
@@ -258,7 +273,11 @@ export function verifySubscriptionPaymentSignature(params: {
   const { keySecret } = getRazorpayConfig();
 
   if (!keySecret) {
-    console.error('RAZORPAY_KEY_SECRET is missing. Cannot verify subscription signature.');
+    console.error('[DealGuard Security] RAZORPAY_KEY_SECRET is missing. Cannot verify subscription signature.');
+    return false;
+  }
+
+  if (!params.paymentId || !params.subscriptionId || !params.signature) {
     return false;
   }
 
@@ -268,12 +287,9 @@ export function verifySubscriptionPaymentSignature(params: {
     .update(payload)
     .digest('hex');
 
-  const isValid = expectedSignature === params.signature;
+  const isValid = timingSafeHexCompare(expectedSignature, params.signature);
   if (!isValid) {
-    console.warn('Subscription signature mismatch', {
-      expected: expectedSignature,
-      received: params.signature,
-    });
+    console.warn('[DealGuard Security] Subscription signature verification failed (mismatch).');
   }
 
   return isValid;
@@ -286,7 +302,11 @@ export function verifyWebhookSignature(rawBody: string | Buffer, receivedSignatu
   const { webhookSecret } = getRazorpayConfig();
 
   if (!webhookSecret) {
-    console.error('RAZORPAY_WEBHOOK_SECRET is missing. Webhook signature validation aborted.');
+    console.error('[DealGuard Security] RAZORPAY_WEBHOOK_SECRET is missing. Webhook signature validation aborted.');
+    return false;
+  }
+
+  if (!rawBody || !receivedSignature) {
     return false;
   }
 
@@ -295,7 +315,12 @@ export function verifyWebhookSignature(rawBody: string | Buffer, receivedSignatu
     .update(rawBody)
     .digest('hex');
 
-  return expectedSignature === receivedSignature;
+  const isValid = timingSafeHexCompare(expectedSignature, receivedSignature);
+  if (!isValid) {
+    console.warn('[DealGuard Security] Webhook signature verification failed (mismatch).');
+  }
+
+  return isValid;
 }
 
 /**
