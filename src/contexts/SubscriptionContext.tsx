@@ -60,6 +60,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   // Stable ref for the latest access token to prevent dependency churn
   const sessionTokenRef = useRef<string | undefined>(session?.access_token);
+  sessionTokenRef.current = session?.access_token;
   useEffect(() => {
     sessionTokenRef.current = session?.access_token;
   }, [session?.access_token]);
@@ -68,12 +69,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    const token = sessionTokenRef.current;
+    const token = session?.access_token || sessionTokenRef.current;
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
-  }, []);
+  }, [session?.access_token]);
 
   const refreshSubscription = useCallback(async () => {
     if (!user) {

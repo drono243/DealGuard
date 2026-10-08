@@ -278,7 +278,11 @@ export async function activateCardlessTrial(
   // 1. Check verified memory cache first
   const cachedUserSub = serverSubscriptionStore.get(userId);
   if (cachedUserSub?.isPremium && cachedUserSub.status === 'ACTIVE') {
-    throw new Error('You already have an active subscription.');
+    return {
+      success: true,
+      alreadyActive: true,
+      subscription: cachedUserSub,
+    };
   }
   if (cachedUserSub?.isPremium && cachedUserSub.status === 'TRIALING') {
     const trialEndMs = cachedUserSub.trialEnd ? new Date(cachedUserSub.trialEnd).getTime() : 0;
@@ -290,13 +294,50 @@ export async function activateCardlessTrial(
       };
     }
   }
-  if (cachedUserSub?.hasUsedTrial) {
+  if (cachedUserSub?.hasUsedTrial && !cachedUserSub.isPremium) {
     throw new Error('A 7-day free trial has already been used for this account.');
   }
 
-  // 2. Server/database check to prevent trial abuse
+  // 2. Server/database check to prevent trial abuse and guarantee idempotency
   if (isSupabaseConfigured) {
     try {
+      const { data: existingSub } = await supabaseAdmin
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (existingSub) {
+        const nowMs = Date.now();
+        const trialEndMs = existingSub.trial_end ? new Date(existingSub.trial_end).getTime() : 0;
+        const periodEndMs = existingSub.current_period_end ? new Date(existingSub.current_period_end).getTime() : 0;
+
+        // If existing paid subscription is active, return it idempotently
+        if (existingSub.status === 'active' && (!existingSub.cancel_at_period_end || periodEndMs > nowMs)) {
+          const currentStatus = await getSubscriptionStatus(userId);
+          return {
+            success: true,
+            alreadyActive: true,
+            subscription: currentStatus,
+          };
+        }
+
+        // If existing trial is currently active, return existing trial without extending
+        if (['trialing', 'authenticated'].includes(existingSub.status) && trialEndMs > nowMs) {
+          const currentStatus = await getSubscriptionStatus(userId);
+          return {
+            success: true,
+            alreadyActive: true,
+            subscription: currentStatus,
+          };
+        }
+
+        // If trial was already used/expired
+        if (existingSub.trial_start || existingSub.trial_end || existingSub.status === 'trialing') {
+          throw new Error('A 7-day free trial has already been used for this account.');
+        }
+      }
+
       const { data: profile } = await supabaseAdmin
         .from('profiles')
         .select('has_used_trial')
@@ -305,21 +346,6 @@ export async function activateCardlessTrial(
 
       if (profile?.has_used_trial) {
         throw new Error('A 7-day free trial has already been used for this account.');
-      }
-
-      const { data: existingSub } = await supabaseAdmin
-        .from('subscriptions')
-        .select('id, status, trial_start, trial_end')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (existingSub) {
-        if (existingSub.trial_start || existingSub.trial_end) {
-          throw new Error('A 7-day free trial has already been used for this account.');
-        }
-        if (['active', 'trialing', 'authenticated'].includes(existingSub.status)) {
-          throw new Error('You already have an active subscription or trial.');
-        }
       }
     } catch (dbCheckErr: any) {
       if (dbCheckErr.message?.includes('already')) {
