@@ -13,6 +13,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { useRouter, Link } from '../contexts/RouterContext';
+import { ThemeToggle } from './ThemeToggle';
 
 export interface LegalTab {
   path: string;
@@ -74,6 +75,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
           </Link>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Link
               to="/legal-contact"
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-white/[0.06] transition-colors"

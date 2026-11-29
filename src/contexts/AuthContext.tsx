@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, Session, AuthError } from '@supabase/supabase-js';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey, isSupabaseConfigured } from '../lib/supabase';
 import { DbProfile } from '../types';
 
 interface AuthContextType {
@@ -22,6 +22,142 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const DEMO_USER_KEY = 'dealguard_demo_user';
+
+function isNetworkFetchError(rawMessage: string | undefined): boolean {
+  const lower = (rawMessage || '').trim().toLowerCase();
+  return (
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('fetch failed') ||
+    lower.includes('err_name_not_resolved') ||
+    lower.includes('521') ||
+    lower.includes('web server is down')
+  );
+}
+
+function getSupabaseHostname(): string {
+  try {
+    if (supabaseUrl) {
+      return new URL(supabaseUrl).hostname;
+    }
+  } catch {}
+  return 'Supabase';
+}
+
+function formatServerHealthFailure(code: string, host?: string | null, httpStatus?: number): string {
+  const displayHost = host || getSupabaseHostname();
+  switch (code) {
+    case 'ORIGIN_DOWN':
+      return `Authentication server (${displayHost}) is currently unreachable${httpStatus ? ` (Error ${httpStatus})` : ''}. Even if your project shows Active in the Supabase Dashboard, please pause and restore the project in Supabase Settings → General or check status.supabase.com.`;
+    case 'DNS_ERROR':
+      return `Authentication server domain (${displayHost}) could not be resolved in DNS. Please verify that VITE_SUPABASE_URL matches your active Supabase Project URL in Project Settings → API.`;
+    case 'TIMEOUT':
+      return `Authentication server (${displayHost}) timed out while responding. Please try again in a moment.`;
+    case 'NOT_CONFIGURED':
+      return 'Authentication server URL is not configured properly on the server. Please verify SUPABASE_URL and VITE_SUPABASE_URL.';
+    default:
+      return `Unable to reach authentication server (${displayHost})${httpStatus ? ` (HTTP ${httpStatus})` : ''}. Please verify your Supabase project status and try again.`;
+  }
+}
+
+async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?: string }> {
+  if (!isSupabaseConfigured || !supabaseUrl) {
+    return { ok: true };
+  }
+
+  const host = getSupabaseHostname();
+  let serverProbeSucceeded = false;
+
+  // 1. Server-side health probe (distinguishes Cloudflare 521 / DNS errors from local ISP blocks)
+  try {
+    const serverController = new AbortController();
+    const serverTimer = setTimeout(() => serverController.abort(), 5500);
+    try {
+      const res = await fetch('/api/health?check=auth', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: serverController.signal,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.toLowerCase().includes('application/json')) {
+        const data = await res.json();
+        if (data && data.ok === false) {
+          return {
+            ok: false,
+            errorMessage: formatServerHealthFailure(data.code, data.host, data.httpStatus),
+          };
+        }
+        if (data && data.ok === true) {
+          serverProbeSucceeded = true;
+        }
+      }
+    } finally {
+      clearTimeout(serverTimer);
+    }
+  } catch {
+    // Server probe unavailable; fall back to direct browser health check
+  }
+
+  // 2. Direct browser reachability check (detects local ISP DNS blocks or browser extensions)
+  const clientController = new AbortController();
+  const clientTimer = setTimeout(() => clientController.abort(), 4500);
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
+      method: 'GET',
+      headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
+      signal: clientController.signal,
+    });
+
+    if (!res.ok) {
+      if ([521, 502, 503, 504].includes(res.status)) {
+        return {
+          ok: false,
+          errorMessage: formatServerHealthFailure('ORIGIN_DOWN', host, res.status),
+        };
+      }
+      return {
+        ok: false,
+        errorMessage: formatServerHealthFailure('AUTH_ERROR', host, res.status),
+      };
+    }
+
+    return { ok: true };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return {
+        ok: false,
+        errorMessage: serverProbeSucceeded
+          ? `Your browser timed out connecting directly to ${host}, even though the server is online. Your ISP or network may be blocking Supabase—try switching DNS to 1.1.1.1 / 8.8.8.8 or using a different network.`
+          : formatServerHealthFailure('TIMEOUT', host),
+      };
+    }
+
+    if (serverProbeSucceeded) {
+      return {
+        ok: false,
+        errorMessage: `Your browser or network is blocking direct connections to ${host} (common with certain ISP DNS filters or ad-blockers). Try switching DNS to 1.1.1.1 / 8.8.8.8 or using another network.`,
+      };
+    }
+
+    return {
+      ok: false,
+      errorMessage: `Unable to reach the authentication server (${host}). Please verify that your Supabase project is active and VITE_SUPABASE_URL is correct, or check your internet connection.`,
+    };
+  } finally {
+    clearTimeout(clientTimer);
+  }
+}
+
+function formatAuthNetworkError(rawMessage: string | undefined, fallback: string): string {
+  const msg = (rawMessage || '').trim();
+  if (isNetworkFetchError(msg)) {
+    const host = getSupabaseHostname();
+    return `Unable to reach the authentication server (${host}). Please verify that your Supabase project is active and VITE_SUPABASE_URL is correct, or check your internet connection.`;
+  }
+  return msg || fallback;
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -184,11 +320,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         password,
       });
       if (error) {
-        return { error: error.message };
+        if (isNetworkFetchError(error.message)) {
+          const diag = await diagnoseAuthReachability();
+          if (!diag.ok && diag.errorMessage) {
+            return { error: diag.errorMessage };
+          }
+        }
+        return { error: formatAuthNetworkError(error.message, 'Unable to sign in. Please check your credentials.') };
       }
       return { error: null };
     } catch (err: unknown) {
-      return { error: (err as Error).message || 'Unable to sign in. Please check your credentials.' };
+      const rawMsg = (err as Error)?.message;
+      if (isNetworkFetchError(rawMsg)) {
+        const diag = await diagnoseAuthReachability();
+        if (!diag.ok && diag.errorMessage) {
+          return { error: diag.errorMessage };
+        }
+      }
+      return { error: formatAuthNetworkError(rawMsg, 'Unable to sign in. Please check your credentials.') };
     }
   };
 
@@ -237,7 +386,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ) {
           return { error: 'An account with this email already exists. Please sign in instead.' };
         }
-        return { error: error.message };
+        if (isNetworkFetchError(error.message)) {
+          const diag = await diagnoseAuthReachability();
+          if (!diag.ok && diag.errorMessage) {
+            return { error: diag.errorMessage };
+          }
+        }
+        return { error: formatAuthNetworkError(error.message, 'Failed to create account.') };
       }
 
       // Supabase GoTrue returns an empty identities array if the email is already registered
@@ -260,7 +415,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return { error: null, needsVerification };
     } catch (err: unknown) {
-      return { error: (err as Error).message || 'Failed to create account.' };
+      const rawMsg = (err as Error)?.message;
+      if (isNetworkFetchError(rawMsg)) {
+        const diag = await diagnoseAuthReachability();
+        if (!diag.ok && diag.errorMessage) {
+          return { error: diag.errorMessage };
+        }
+      }
+      return { error: formatAuthNetworkError(rawMsg, 'Failed to create account.') };
     }
   };
 
@@ -285,6 +447,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
+      // Pre-check Supabase Auth availability before triggering a full-page browser redirect
+      const health = await diagnoseAuthReachability();
+      if (!health.ok) {
+        return { error: health.errorMessage || 'Authentication server is currently unavailable.' };
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -293,11 +461,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (error) {
-        return { error: error.message };
+        return { error: formatAuthNetworkError(error.message, 'Failed to initialize Google OAuth.') };
       }
       return { error: null };
     } catch (err: unknown) {
-      return { error: (err as Error).message || 'Failed to initialize Google OAuth.' };
+      return { error: formatAuthNetworkError((err as Error).message, 'Failed to initialize Google OAuth.') };
     }
   };
 
@@ -376,11 +544,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
       });
       if (error) {
-        return { error: error.message };
+        return { error: formatAuthNetworkError(error.message, 'Failed to resend verification email.') };
       }
       return { error: null };
     } catch (err: unknown) {
-      return { error: (err as Error).message || 'Failed to resend verification email.' };
+      return { error: formatAuthNetworkError((err as Error).message, 'Failed to resend verification email.') };
     }
   };
 

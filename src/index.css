@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -64,4 +65,390 @@
   .animate-subtle-float {
     animation: none;
   }
+}
+
+/* ==========================================================================
+   DealGuard Light Mode Theme Layer
+   Active only when <html class="light"> is set; Dark Mode remains untouched.
+   ========================================================================== */
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f8fafc;
+  color: #18181b;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+html.light .selection\:bg-\[\#2d1b18\]::selection,
+html.light .selection\:bg-\[\#382622\]::selection,
+html.light ::selection {
+  background-color: #fed7aa;
+  color: #7c2d12;
+}
+
+/* Base surface & border utilities */
+html.light .border-subtle {
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+html.light .border-subtle-hover:hover {
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+html.light .bg-surface {
+  background-color: #ffffff;
+}
+
+html.light .bg-surface-elevated {
+  background-color: #f8fafc;
+}
+
+/* Page canvases & alternating section bands */
+html.light .bg-\[\#090a0d\],
+html.light .bg-\[\#090b10\] {
+  background-color: #f8fafc;
+}
+
+html.light .bg-\[\#08090c\],
+html.light .bg-\[\#07080a\] {
+  background-color: #f1f5f9;
+}
+
+/* Translucent sticky navbars */
+html.light .bg-\[\#090a0d\]\/80,
+html.light .bg-\[\#090a0d\]\/85,
+html.light .bg-\[\#090a0d\]\/90 {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+html.light .bg-\[\#0c0e12\]\/80 {
+  background-color: rgba(248, 250, 252, 0.92);
+}
+
+/* Cards, sidebar, modals & nested window chrome */
+html.light .bg-\[\#0d0f14\],
+html.light .bg-\[\#0e1017\],
+html.light .bg-\[\#0e1118\],
+html.light .bg-\[\#0f1118\],
+html.light .bg-\[\#10131b\],
+html.light .bg-\[\#11131a\],
+html.light .bg-\[\#0c0e15\],
+html.light .bg-\[\#121017\] {
+  background-color: #ffffff;
+}
+
+html.light .bg-\[\#0d0f14\]\/90 {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+html.light .bg-\[\#0a0c10\],
+html.light .bg-\[\#0a0c12\],
+html.light .bg-\[\#0b0c11\],
+html.light .bg-\[\#0c0d12\],
+html.light .bg-\[\#0c0e12\],
+html.light .bg-\[\#0c0e14\],
+html.light .bg-\[\#0d0f15\],
+html.light .bg-\[\#0e1016\] {
+  background-color: #f1f5f9;
+}
+
+/* Modal backdrops */
+html.light .bg-black\/70,
+html.light .bg-black\/75,
+html.light .bg-black\/80 {
+  background-color: rgba(15, 23, 42, 0.45);
+}
+
+/* Zinc surface tiers */
+html.light .bg-zinc-950\/40,
+html.light .bg-zinc-950\/60,
+html.light .bg-zinc-950\/70,
+html.light .bg-zinc-950\/80 {
+  background-color: #f8fafc;
+}
+
+html.light .bg-zinc-900,
+html.light .bg-zinc-900\/30,
+html.light .bg-zinc-900\/40,
+html.light .bg-zinc-900\/50,
+html.light .bg-zinc-900\/60 {
+  background-color: #f4f4f5;
+}
+
+html.light .bg-zinc-900\/70,
+html.light .bg-zinc-900\/80,
+html.light .bg-zinc-900\/90 {
+  background-color: #ffffff;
+}
+
+html.light .bg-zinc-800,
+html.light .bg-zinc-800\/40,
+html.light .bg-zinc-800\/50,
+html.light .bg-zinc-800\/60,
+html.light .bg-zinc-800\/80,
+html.light .bg-zinc-800\/90 {
+  background-color: #e4e4e7;
+}
+
+html.light .bg-zinc-700 {
+  background-color: #d4d4d8;
+}
+
+/* Window control dots in mockups */
+html.light #hero-dashboard-container .w-2\.5.h-2\.5.bg-zinc-800 {
+  background-color: #cbd5e1;
+}
+
+/* Hover backgrounds */
+html.light .hover\:bg-zinc-950\/70:hover,
+html.light .hover\:bg-zinc-900:hover,
+html.light .hover\:bg-zinc-900\/40:hover,
+html.light .hover\:bg-zinc-900\/60:hover,
+html.light .hover\:bg-zinc-900\/80:hover {
+  background-color: #f1f5f9;
+}
+
+html.light .hover\:bg-zinc-800:hover,
+html.light .hover\:bg-zinc-800\/40:hover,
+html.light .hover\:bg-zinc-800\/50:hover,
+html.light .hover\:bg-zinc-800\/60:hover,
+html.light .hover\:bg-zinc-800\/80:hover,
+html.light .hover\:bg-zinc-800\/90:hover {
+  background-color: #e4e4e7;
+}
+
+html.light .hover\:bg-zinc-700:hover {
+  background-color: #d4d4d8;
+}
+
+/* Primary inverted CTA buttons (white/zinc-100 in dark -> crisp dark ink in light) */
+html.light .bg-white.text-zinc-950,
+html.light .bg-zinc-100.text-zinc-950 {
+  background-color: #18181b;
+  color: #ffffff;
+}
+
+html.light .bg-white.text-zinc-950 .text-zinc-950,
+html.light .bg-zinc-100.text-zinc-950 .text-zinc-950 {
+  color: #ffffff;
+}
+
+html.light .bg-white.text-zinc-950 .text-amber-600 {
+  color: #fbbf24;
+}
+
+html.light .bg-white.hover\:bg-zinc-200:hover,
+html.light .bg-zinc-100.hover\:bg-white:hover {
+  background-color: #27272a;
+}
+
+/* Spinners inside inverted primary CTA buttons */
+html.light .bg-zinc-100.text-zinc-950 .border-zinc-900,
+html.light .bg-white.text-zinc-950 .border-zinc-900 {
+  border-color: #ffffff;
+  border-top-color: transparent;
+}
+
+/* Text colors */
+html.light .text-white,
+html.light .text-\[\#e4e4e7\],
+html.light .text-zinc-100 {
+  color: #09090b;
+}
+
+html.light .text-zinc-200,
+html.light .text-zinc-300,
+html.light .text-zinc-300\/90 {
+  color: #27272a;
+}
+
+html.light .text-zinc-400 {
+  color: #52525b;
+}
+
+html.light .text-zinc-500,
+html.light .text-zinc-600 {
+  color: #71717a;
+}
+
+html.light .placeholder-zinc-400::placeholder,
+html.light .placeholder-zinc-500::placeholder,
+html.light .placeholder-zinc-600::placeholder {
+  color: #a1a1aa;
+}
+
+/* Hover & Group-hover text */
+html.light .hover\:text-white:hover,
+html.light .hover\:text-zinc-100:hover,
+html.light .hover\:text-zinc-200:hover,
+html.light .hover\:text-zinc-300:hover {
+  color: #09090b;
+}
+
+html.light .group:hover .group-hover\:text-white,
+html.light .group:hover .group-hover\:text-zinc-200,
+html.light .group:hover .group-hover\:text-zinc-300 {
+  color: #09090b;
+}
+
+/* Semantic accent text colors tuned for crisp contrast on light surfaces */
+html.light .text-amber-200,
+html.light .text-amber-200\/90,
+html.light .text-amber-300,
+html.light .text-amber-300\/90,
+html.light .text-amber-400,
+html.light .text-amber-400\/80,
+html.light .hover\:text-amber-300:hover,
+html.light .group:hover .group-hover\:text-amber-300,
+html.light .group:hover .group-hover\:text-amber-400 {
+  color: #b45309;
+}
+
+html.light .text-emerald-200\/90,
+html.light .text-emerald-300,
+html.light .text-emerald-300\/90,
+html.light .text-emerald-400,
+html.light .text-emerald-400\/90 {
+  color: #047857;
+}
+
+html.light .text-rose-200,
+html.light .text-rose-300,
+html.light .text-rose-300\/80,
+html.light .text-rose-300\/90,
+html.light .text-rose-400,
+html.light .hover\:text-rose-200:hover,
+html.light .hover\:text-rose-300:hover,
+html.light .hover\:text-rose-400:hover {
+  color: #be123c;
+}
+
+/* Preserve bright text on solid rose-600 destructive action buttons */
+html.light .bg-rose-600.text-rose-200 {
+  color: #fff1f2;
+}
+
+html.light .text-blue-300,
+html.light .text-blue-400 {
+  color: #1d4ed8;
+}
+
+html.light .text-sky-400 {
+  color: #0284c7;
+}
+
+html.light .text-indigo-400 {
+  color: #4338ca;
+}
+
+html.light .text-purple-400 {
+  color: #7e22ce;
+}
+
+/* Dark tinted alert backgrounds -> soft daylight tints */
+html.light .bg-amber-950\/20 {
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+html.light .bg-emerald-950\/20 {
+  background-color: rgba(16, 185, 129, 0.08);
+}
+
+html.light .bg-rose-950\/20,
+html.light .bg-rose-950\/40 {
+  background-color: rgba(244, 63, 94, 0.08);
+}
+
+/* Borders & Dividers */
+html.light .border-white\/\[0\.04\],
+html.light .border-white\/\[0\.05\],
+html.light .border-white\/\[0\.06\],
+html.light .border-white\/\[0\.07\],
+html.light .border-white\/\[0\.08\],
+html.light .border-white\/\[0\.09\] {
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+html.light .border-white\/\[0\.1\],
+html.light .border-white\/\[0\.12\],
+html.light .border-white\/\[0\.2\],
+html.light .border-zinc-900,
+html.light .border-zinc-700,
+html.light .border-zinc-600\/40 {
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html.light .border-zinc-300 {
+  border-color: #52525b;
+}
+
+html.light .border-t-transparent {
+  border-top-color: transparent;
+}
+
+html.light .border-transparent {
+  border-color: transparent;
+}
+
+html.light .hover\:border-white\/\[0\.1\]:hover,
+html.light .hover\:border-white\/\[0\.12\]:hover,
+html.light .hover\:border-white\/\[0\.14\]:hover,
+html.light .hover\:border-white\/\[0\.15\]:hover,
+html.light .hover\:border-white\/\[0\.16\]:hover,
+html.light .hover\:border-white\/\[0\.2\]:hover,
+html.light .hover\:border-zinc-400:hover,
+html.light .hover\:border-zinc-500\/50:hover,
+html.light .hover\:border-zinc-500\/60:hover,
+html.light .group:hover .group-hover\:border-zinc-500,
+html.light .group:hover .group-hover\:border-zinc-500\/50 {
+  border-color: rgba(15, 23, 42, 0.24);
+}
+
+html.light .focus\:border-zinc-400:focus,
+html.light .focus\:border-zinc-500:focus {
+  border-color: #52525b;
+}
+
+html.light .focus\:ring-zinc-400:focus {
+  --tw-ring-color: rgba(82, 82, 91, 0.35);
+}
+
+html.light .divide-white\/\[0\.04\] > *,
+html.light .divide-white\/\[0\.05\] > *,
+html.light .divide-white\/\[0\.06\] > * {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html.light .bg-gradient-to-r.via-white\/\[0\.08\] {
+  background-image: linear-gradient(to right, transparent, rgba(15, 23, 42, 0.09), transparent);
+}
+
+/* Soft daylight shadows */
+html.light .shadow-black\/40,
+html.light .shadow-black\/50,
+html.light .shadow-black\/60,
+html.light .shadow-black\/70,
+html.light .shadow-black\/80,
+html.light .shadow-2xl,
+html.light .shadow-xl {
+  --tw-shadow-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.1), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+}
+
+html.light select option {
+  background-color: #ffffff;
+  color: #18181b;
 }

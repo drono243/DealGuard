@@ -15,7 +15,7 @@ import type { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscriptio
 
 // Local disk persistence for verified subscriptions
 // Ensures uninterrupted entitlement across server reloads, container restarts, or Supabase migration lag
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), '.data');
 const STORE_FILE = path.join(DATA_DIR, 'subscriptions.json');
 
 function loadPersistentStore(): Map<string, SubscriptionStatusResponse> {

@@ -2,7 +2,10 @@ import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 
 export function sanitizeSupabaseUrl(url?: string): string {
   if (!url) return '';
-  let cleaned = url.trim().replace(/\/+$/, '');
+  let cleaned = url.trim();
+  cleaned = cleaned.replace(/^(?:VITE_)?SUPABASE_URL\s*=\s*/i, '').trim();
+  cleaned = cleaned.replace(/^["']+|["']+$/g, '').trim();
+  cleaned = cleaned.replace(/\/+$/, '');
   cleaned = cleaned.replace(/\/rest\/v1\/?$/, '');
   cleaned = cleaned.replace(/\/auth\/v1\/?$/, '');
   return cleaned.replace(/\/+$/, '');
@@ -80,9 +83,8 @@ export async function authenticateRequest(rawAuthHeader?: string | string[] | nu
     }
   }
 
-  // Demo fallback mode ONLY when Supabase credentials are not configured in local development
-  // Never permit in production environments
-  if (process.env.NODE_ENV !== 'production' && token.startsWith('demo-token-')) {
+  // Demo fallback mode ONLY when Supabase credentials are not configured
+  if (!isSupabaseConfigured && token.startsWith('demo-token-')) {
     const rawUserId = token.replace('demo-token-', '').trim();
     // Validate demo userId format to prevent injection
     if (/^[a-zA-Z0-9_-]{1,64}$/.test(rawUserId)) {

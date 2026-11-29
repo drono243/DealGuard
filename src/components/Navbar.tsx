@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, ChevronDown, User, Sparkles } from 'lucide-rea
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavbarProps {
   onOpenStartFree: () => void;
@@ -122,7 +123,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
         </nav>
 
         {/* Right Auth / CTA buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle />
           {user ? (
             isPremium ? (
               <Link

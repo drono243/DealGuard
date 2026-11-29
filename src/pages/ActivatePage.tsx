@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription, TrialActivationPhase } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export const ActivatePage: React.FC = () => {
   const {
@@ -253,6 +254,7 @@ export const ActivatePage: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             {user ? (
               <>
                 <span className="text-xs font-mono text-zinc-400 hidden sm:inline">

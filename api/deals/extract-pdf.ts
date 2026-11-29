@@ -2,8 +2,6 @@ import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
 import { getSubscriptionStatus } from '../../src/server/subscriptionService.js';
 import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
 import { enforceRateLimit } from '../../src/server/rateLimiter.js';
-import 'pdf-parse/worker';
-import { PDFParse } from 'pdf-parse';
 
 export const config = {
   runtime: 'nodejs',
@@ -144,10 +142,12 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // Extract text using PDFParse
+    // Extract text using PDFParse (lazy-loaded to avoid heavy memory usage at server boot)
     let textResult: any = null;
     let parser: any = null;
     try {
+      await import('pdf-parse/worker');
+      const { PDFParse } = await import('pdf-parse');
       parser = new PDFParse({ data: buffer });
       textResult = await parser.getText();
     } catch (parseErr: any) {

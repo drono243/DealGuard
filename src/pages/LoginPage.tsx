@@ -3,6 +3,7 @@ import { ShieldCheck, ArrowRight, Lock, Mail, AlertCircle, Clock, CreditCard, Sp
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export const LoginPage: React.FC = () => {
   const { user, loading: authLoading, signInWithEmail, signInWithGoogle, isConfigured } = useAuth();
@@ -55,17 +56,20 @@ export const LoginPage: React.FC = () => {
     }
 
     setLoading(true);
-    const { error } = await signInWithEmail(email, password);
-    setLoading(false);
+    try {
+      const { error } = await signInWithEmail(email, password);
 
-    if (error) {
-      if (error.toLowerCase().includes('invalid login credentials') || error.toLowerCase().includes('invalid credentials')) {
-        setErrorMessage('Invalid email or password. Please double check and try again.');
-      } else if (error.toLowerCase().includes('email not confirmed')) {
-        setErrorMessage('Please verify your email address or check your inbox.');
-      } else {
-        setErrorMessage(error);
+      if (error) {
+        if (error.toLowerCase().includes('invalid login credentials') || error.toLowerCase().includes('invalid credentials')) {
+          setErrorMessage('Invalid email or password. Please double check and try again.');
+        } else if (error.toLowerCase().includes('email not confirmed')) {
+          setErrorMessage('Please verify your email address or check your inbox.');
+        } else {
+          setErrorMessage(error);
+        }
       }
+    } finally {
+      setLoading(false);
     }
     // Navigation is automatically governed by the useEffect subscription check above
   };
@@ -73,10 +77,15 @@ export const LoginPage: React.FC = () => {
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
     setGoogleLoading(true);
-    const { error } = await signInWithGoogle();
-    setGoogleLoading(false);
-    if (error) {
-      setErrorMessage(error);
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        setErrorMessage(error);
+        setGoogleLoading(false);
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to initialize Google Sign-In.');
+      setGoogleLoading(false);
     }
   };
 
@@ -94,12 +103,15 @@ export const LoginPage: React.FC = () => {
             </span>
           </Link>
 
-          <Link
-            to="/signup"
-            className="text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors"
-          >
-            Don't have an account? <span className="text-zinc-200 underline underline-offset-4">Sign up</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <Link
+              to="/signup"
+              className="text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors"
+            >
+              Don't have an account? <span className="text-zinc-200 underline underline-offset-4">Sign up</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -274,25 +286,34 @@ export const LoginPage: React.FC = () => {
                 disabled={googleLoading}
                 className="w-full py-2.5 px-4 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.1] text-sm text-zinc-200 font-medium flex items-center justify-center gap-3 transition-colors active:scale-[0.99] disabled:opacity-50"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path
-                    fill="#EA4335"
-                    d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z"
-                  />
-                  <path
-                    fill="#4285F4"
-                    d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.3 0 15.1s.7 5.4 1.9 7.8l3.7-2.9z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23.5c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.3-6.4-5.2L1.9 16.5C3.7 20.2 7.5 23.5 12 23.5z"
-                  />
-                </svg>
-                <span>Continue with Google</span>
+                {googleLoading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin" />
+                    <span>Connecting to Google...</span>
+                  </span>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" viewBox="0 0 24 24">
+                      <path
+                        fill="#EA4335"
+                        d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z"
+                      />
+                      <path
+                        fill="#4285F4"
+                        d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.3 0 15.1s.7 5.4 1.9 7.8l3.7-2.9z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23.5c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.3-6.4-5.2L1.9 16.5C3.7 20.2 7.5 23.5 12 23.5z"
+                      />
+                    </svg>
+                    <span>Continue with Google</span>
+                  </>
+                )}
               </button>
 
               <div className="mt-7 text-center">

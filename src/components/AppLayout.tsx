@@ -21,6 +21,7 @@ import { useDeals } from '../contexts/DealsContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { AddDealModal } from './AddDealModal';
+import { ThemeToggle } from './ThemeToggle';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -69,17 +70,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex flex-col w-64 bg-[#0d0f14] border-r border-white/[0.07] p-5 shrink-0 select-none">
         {/* Brand */}
-        <Link to="/" className="flex items-center gap-2.5 pb-6 border-b border-white/[0.06] group text-zinc-100">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800 border border-white/[0.1] text-zinc-200 group-hover:border-zinc-500 transition-colors">
-            <ShieldCheck className="w-4 h-4" strokeWidth={2.2} />
-          </div>
-          <div>
-            <span className="font-semibold text-[15px] tracking-tight text-zinc-100 block leading-none">
-              DealGuard
-            </span>
-            <span className="text-[10px] font-mono text-zinc-500 mt-1 block">Creator Suite</span>
-          </div>
-        </Link>
+        <div className="flex items-center justify-between gap-2 pb-6 border-b border-white/[0.06]">
+          <Link to="/" className="flex items-center gap-2.5 group text-zinc-100">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800 border border-white/[0.1] text-zinc-200 group-hover:border-zinc-500 transition-colors">
+              <ShieldCheck className="w-4 h-4" strokeWidth={2.2} />
+            </div>
+            <div>
+              <span className="font-semibold text-[15px] tracking-tight text-zinc-100 block leading-none">
+                DealGuard
+              </span>
+              <span className="text-[10px] font-mono text-zinc-500 mt-1 block">Creator Suite</span>
+            </div>
+          </Link>
+          <ThemeToggle />
+        </div>
 
         {/* Quick Add Deal CTA */}
         <div className="my-5">
@@ -218,6 +222,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </button>
 
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           <button
             type="button"
             onClick={() => {

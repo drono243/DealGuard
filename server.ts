@@ -40,44 +40,35 @@ async function startServer() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-  // Mount API endpoints
-  const createSubHandler = (await import('./api/subscription/create.js')).default;
-  const trialSubHandler = (await import('./api/subscription/trial.js')).default;
-  const verifySubHandler = (await import('./api/subscription/verify.js')).default;
-  const cancelSubHandler = (await import('./api/subscription/cancel.js')).default;
-  const statusSubHandler = (await import('./api/subscription/status.js')).default;
-  const webhookHandler = (await import('./api/webhooks/razorpay.js')).default;
-  const planSetupHandler = (await import('./api/plans/setup.js')).default;
-  const dealValidateHandler = (await import('./api/deals/validate.js')).default;
-  const analyzeTermsHandler = (await import('./api/deals/analyze-terms.js')).default;
-  const extractPdfHandler = (await import('./api/deals/extract-pdf.js')).default;
-  const contentHandler = (await import('./api/content.js')).default;
-
-  // Safe async wrapper for API handlers
-  const wrap = (fn: (req: any, res: any) => Promise<any>) => async (req: any, res: any, next: any) => {
-    try {
-      await fn(req, res);
-    } catch (err) {
-      next(err);
-    }
+  // Lazy async wrapper so heavy API modules (e.g. pdf-parse, genai) only load when invoked
+  const lazy = (loader: () => Promise<{ default: (req: any, res: any) => Promise<any> }>) => {
+    let cached: ((req: any, res: any) => Promise<any>) | null = null;
+    return async (req: any, res: any, next: any) => {
+      try {
+        if (!cached) {
+          cached = (await loader()).default;
+        }
+        await cached(req, res);
+      } catch (err) {
+        next(err);
+      }
+    };
   };
 
-  app.post('/api/subscription/trial', wrap(trialSubHandler));
-  app.post('/api/subscription/create', wrap(createSubHandler));
-  app.post('/api/subscription/verify', wrap(verifySubHandler));
-  app.post('/api/subscription/cancel', wrap(cancelSubHandler));
-  app.get('/api/subscription/status', wrap(statusSubHandler));
-  app.post('/api/webhooks/razorpay', wrap(webhookHandler));
-  app.post('/api/plans/setup', wrap(planSetupHandler));
-  app.post('/api/deals/validate', wrap(dealValidateHandler));
-  app.post('/api/deals/analyze-terms', wrap(analyzeTermsHandler));
-  app.post('/api/deals/extract-pdf', wrap(extractPdfHandler));
-  app.post('/api/content', wrap(contentHandler));
+  app.post('/api/subscription/trial', lazy(() => import('./api/subscription/trial.js')));
+  app.post('/api/subscription/create', lazy(() => import('./api/subscription/create.js')));
+  app.post('/api/subscription/verify', lazy(() => import('./api/subscription/verify.js')));
+  app.post('/api/subscription/cancel', lazy(() => import('./api/subscription/cancel.js')));
+  app.get('/api/subscription/status', lazy(() => import('./api/subscription/status.js')));
+  app.post('/api/webhooks/razorpay', lazy(() => import('./api/webhooks/razorpay.js')));
+  app.post('/api/plans/setup', lazy(() => import('./api/plans/setup.js')));
+  app.post('/api/deals/validate', lazy(() => import('./api/deals/validate.js')));
+  app.post('/api/deals/analyze-terms', lazy(() => import('./api/deals/analyze-terms.js')));
+  app.post('/api/deals/extract-pdf', lazy(() => import('./api/deals/extract-pdf.js')));
+  app.post('/api/content', lazy(() => import('./api/content.js')));
 
-  // Health check endpoint
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'DealGuard Subscription API', timestamp: new Date().toISOString() });
-  });
+  // Health & auth diagnostic endpoint
+  app.get('/api/health', lazy(() => import('./api/health.js')));
 
   // Global JSON error handler for API routes
   app.use('/api', (err: any, _req: any, res: any, _next: any) => {
@@ -104,7 +95,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     // Production mode: serve built assets
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
