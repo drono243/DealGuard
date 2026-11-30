@@ -16,6 +16,19 @@ const normalizePath = (p: string): string => {
   return trimmed === '' ? '/' : trimmed;
 };
 
+const sanitizeInternalRoute = (to: string): string => {
+  if (typeof to !== 'string') return '/';
+  const trimmed = to.trim();
+  // Allow only root-relative paths (not //protocol-relative) or hash anchors
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('#')) {
+    return trimmed;
+  }
+  return '/';
+};
+
 export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [path, setPath] = useState<string>(() => normalizePath(window.location.pathname));
 
@@ -28,9 +41,10 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const navigate = useCallback((to: string) => {
-    const normalizedTo = normalizePath(to);
+    const safeTo = sanitizeInternalRoute(to);
+    const normalizedTo = normalizePath(safeTo);
     if (normalizePath(window.location.pathname) !== normalizedTo) {
-      window.history.pushState({}, '', to);
+      window.history.pushState({}, '', safeTo);
       setPath(normalizedTo);
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
@@ -53,18 +67,19 @@ export const Link: React.FC<{
   onClick?: () => void;
 }> = ({ to, className, children, id, onClick }) => {
   const { navigate } = useRouter();
+  const safeHref = sanitizeInternalRoute(to);
 
   return (
     <a
       id={id}
-      href={to}
+      href={safeHref}
       className={className}
       onClick={(e) => {
         // Allow ctrl/cmd + click to open in new tab
         if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
           e.preventDefault();
           if (onClick) onClick();
-          navigate(to);
+          navigate(safeHref);
         }
       }}
     >

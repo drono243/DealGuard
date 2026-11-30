@@ -210,7 +210,7 @@ export async function openRazorpayCheckout(
             <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(244, 63, 94, 0.15); border: 1px solid rgba(244, 63, 94, 0.3); display: flex; align-items: center; justify-content: center; color: ${c.errText}; font-size: 15px; flex-shrink: 0;">✕</div>
             <div>
               <div style="font-size: 14px; font-weight: 600; color: ${c.heading};">Unable to load payment checkout.</div>
-              <div style="font-size: 12px; color: ${c.muted}; margin-top: 4px; line-height: 1.4;">${msg || 'Please check your connection and try again.'}</div>
+              <div id="dealguard-rzp-error-msg" style="font-size: 12px; color: ${c.muted}; margin-top: 4px; line-height: 1.4;"></div>
             </div>
           </div>
           <div style="margin-top: 20px; display: flex; gap: 10px;">
@@ -219,6 +219,11 @@ export async function openRazorpayCheckout(
           </div>
         </div>
       `;
+
+      const errMsgEl = overlayEl.querySelector('#dealguard-rzp-error-msg');
+      if (errMsgEl) {
+        errMsgEl.textContent = msg || 'Please check your connection and try again.';
+      }
 
       const retryBtn = overlayEl.querySelector('#dealguard-rzp-retry-btn');
       const dismissBtn = overlayEl.querySelector('#dealguard-rzp-dismiss-btn');

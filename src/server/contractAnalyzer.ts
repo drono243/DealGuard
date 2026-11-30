@@ -355,6 +355,8 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
   const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
   let lastError: any = null;
 
+  const safeText = text.replace(/<\/?contract_text[^>]*>/gi, '[contract_delimiter]');
+
   for (let i = 0; i < modelsToTry.length; i++) {
     const model = modelsToTry[i];
     try {
@@ -365,7 +367,7 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
             role: 'user',
             parts: [
               {
-                text: `Analyze the following brand deal contract/agreement text thoroughly according to your system instructions:\n\n<contract_text>\n${text}\n</contract_text>`,
+                text: `Analyze the following brand deal contract/agreement text thoroughly according to your system instructions:\n\n<contract_text>\n${safeText}\n</contract_text>`,
               },
             ],
           },

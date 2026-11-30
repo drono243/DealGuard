@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseAdmin.js';
@@ -74,14 +75,11 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 
   if (!userId) return defaultResponse;
 
-  // Check verified memory store first (immediate resilience)
-  const cached = serverSubscriptionStore.get(userId);
-  if (cached) {
+  const evaluateCached = (cached: SubscriptionStatusResponse): SubscriptionStatusResponse => {
     const cachedPeriodEnd = cached.currentPeriodEnd ? new Date(cached.currentPeriodEnd).getTime() : null;
     const cachedTrialEnd = cached.trialEnd ? new Date(cached.trialEnd).getTime() : null;
     const effectiveEnd = cachedPeriodEnd || cachedTrialEnd;
 
-    // If trial has passed its 7-day expiration time, mark as expired
     if (cached.status === 'TRIALING' && cachedTrialEnd && Date.now() >= cachedTrialEnd) {
       const expiredState: SubscriptionStatusResponse = {
         ...cached,
@@ -95,20 +93,12 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
     }
 
     if (cached.status === 'CANCELLED') {
-      // If cancellation was scheduled at period end and we are still within the period, keep access active
       if (cached.cancelAtPeriodEnd && effectiveEnd && Date.now() < effectiveEnd) {
-        return {
-          ...cached,
-          isPremium: true,
-        };
+        return { ...cached, isPremium: true };
       }
-      return {
-        ...cached,
-        isPremium: false,
-      };
+      return { ...cached, isPremium: false };
     }
 
-    // Active paid subscription with scheduled cancellation that passed end date
     if (cached.status === 'ACTIVE' && cached.cancelAtPeriodEnd && cachedPeriodEnd && Date.now() >= cachedPeriodEnd) {
       const expiredState: SubscriptionStatusResponse = {
         ...cached,
@@ -121,16 +111,19 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       return expiredState;
     }
 
-    if (cached.isPremium) {
-      // If trial or subscription period has not expired, return verified state
-      if (!effectiveEnd || effectiveEnd > Date.now()) {
-        return cached;
-      }
+    if (cached.isPremium && (!effectiveEnd || effectiveEnd > Date.now())) {
+      return cached;
     }
-  }
 
+    return cached;
+  };
+
+  const cached = serverSubscriptionStore.get(userId);
+
+  // Only rely on local disk/memory store as primary when Supabase is not configured (local demo mode).
+  // When Supabase IS configured, query the database as the authoritative source of truth.
   if (!isSupabaseConfigured) {
-    return cached || defaultResponse;
+    return cached ? evaluateCached(cached) : defaultResponse;
   }
 
   try {
@@ -155,11 +148,18 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (error || !sub) {
-      // If Supabase table is not yet migrated or has no record, fallback to cached verified session
-      if (cached && cached.isPremium) {
-        return cached;
+    if (error) {
+      // Fallback to verified local cache ONLY on transient database query error
+      if (cached) {
+        return evaluateCached(cached);
       }
+      return {
+        ...defaultResponse,
+        hasUsedTrial,
+      };
+    }
+
+    if (!sub) {
       return {
         ...defaultResponse,
         hasUsedTrial: hasUsedTrial || Boolean(cached?.hasUsedTrial),
@@ -549,7 +549,26 @@ export async function verifySubscriptionAuthorization(params: {
     throw new Error('Invalid Razorpay signature. Authorization verification failed.');
   }
 
-  // 2. Fetch fresh status from Razorpay API safely (non-blocking if API times out or lags)
+  // 2. Verify subscription ownership in Supabase before activating (prevents cross-account replay)
+  if (isSupabaseConfigured) {
+    try {
+      const { data: existingByRzpId } = await supabaseAdmin
+        .from('subscriptions')
+        .select('user_id')
+        .eq('razorpay_subscription_id', subscriptionId)
+        .maybeSingle();
+
+      if (existingByRzpId && existingByRzpId.user_id !== userId) {
+        throw new Error('Subscription ownership mismatch. This payment belongs to another account.');
+      }
+    } catch (ownErr: any) {
+      if (ownErr?.message?.includes('ownership mismatch')) {
+        throw ownErr;
+      }
+    }
+  }
+
+  // 3. Fetch fresh status from Razorpay API safely (non-blocking if API times out or lags)
   let rzpSub: RazorpaySubscriptionResponse | null = null;
   try {
     rzpSub = await getRazorpaySubscription(subscriptionId);
@@ -559,7 +578,15 @@ export async function verifySubscriptionAuthorization(params: {
     );
   }
 
-  // 3. Determine timestamps & plan
+  if (rzpSub?.notes?.user_id && rzpSub.notes.user_id !== userId) {
+    throw new Error('Subscription ownership mismatch. Payment notes do not match the authenticated account.');
+  }
+
+  if (rzpSub?.status && ['cancelled', 'halted', 'expired', 'completed'].includes(rzpSub.status)) {
+    throw new Error(`Subscription is no longer active (status: ${rzpSub.status}).`);
+  }
+
+  // 4. Determine timestamps & plan
   const rzpCfg = getRazorpayConfig();
   let planId = rzpSub?.plan_id;
   if (!planId) {
@@ -766,7 +793,15 @@ export async function processRazorpayWebhook(params: {
   const rzpEvent = payload.event;
   const subEntity = payload.payload?.subscription?.entity;
   const paymentEntity = payload.payload?.payment?.entity;
-  const effectiveEventId = eventId || payload.id || `evt_${Date.now()}`;
+  const payloadHash = crypto
+    .createHash('sha256')
+    .update(typeof rawBody === 'string' || Buffer.isBuffer(rawBody) ? rawBody : JSON.stringify(payload))
+    .digest('hex');
+  const effectiveEventId = eventId || payload.id || `evt_sha256_${payloadHash}`;
+
+  if (!isSupabaseConfigured) {
+    return { received: true, event: rzpEvent, skippedPersistence: true };
+  }
 
   // 2. Idempotency Check
   const { data: existingEvent } = await supabaseAdmin
@@ -878,13 +913,17 @@ export async function processRazorpayWebhook(params: {
   }
 
   // 4. Log event for idempotency
-  await supabaseAdmin.from('subscription_webhook_events').insert({
+  const { error: insertErr } = await supabaseAdmin.from('subscription_webhook_events').insert({
     event_id: effectiveEventId,
     event_type: rzpEvent,
     subscription_id: subscriptionId || null,
     payload,
     processed_at: new Date().toISOString(),
   });
+
+  if (insertErr && insertErr.code === '23505') {
+    return { received: true, duplicate: true };
+  }
 
   return { received: true, event: rzpEvent };
 }

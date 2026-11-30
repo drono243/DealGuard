@@ -182,6 +182,12 @@ export async function createRazorpaySubscription(
   return data;
 }
 
+function assertValidSubscriptionId(subscriptionId: string): void {
+  if (!subscriptionId || typeof subscriptionId !== 'string' || !/^[a-zA-Z0-9_-]{4,64}$/.test(subscriptionId)) {
+    throw new Error('Invalid Razorpay subscription ID format.');
+  }
+}
+
 /**
  * Cancels an active or trialing Razorpay subscription.
  */
@@ -189,6 +195,7 @@ export async function cancelRazorpaySubscription(
   subscriptionId: string,
   cancelAtCycleEnd: boolean = true
 ): Promise<RazorpaySubscriptionResponse> {
+  assertValidSubscriptionId(subscriptionId);
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
@@ -199,7 +206,7 @@ export async function cancelRazorpaySubscription(
     cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0,
   };
 
-  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${subscriptionId}/cancel`, {
+  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -224,13 +231,14 @@ export async function cancelRazorpaySubscription(
 export async function getRazorpaySubscription(
   subscriptionId: string
 ): Promise<RazorpaySubscriptionResponse> {
+  assertValidSubscriptionId(subscriptionId);
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
     throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
   }
 
-  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${subscriptionId}`, {
+  const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     method: 'GET',
     headers: {
       Authorization: getAuthHeader(keyId, keySecret),
@@ -254,9 +262,20 @@ function timingSafeHexCompare(a: string, b: string): boolean {
   if (!a || !b || typeof a !== 'string' || typeof b !== 'string') {
     return false;
   }
-  const bufA = Buffer.from(a, 'hex');
-  const bufB = Buffer.from(b, 'hex');
-  if (bufA.length === 0 || bufB.length === 0 || bufA.length !== bufB.length) {
+  const cleanA = a.trim().toLowerCase();
+  const cleanB = b.trim().toLowerCase();
+  if (
+    cleanA.length !== cleanB.length ||
+    cleanA.length === 0 ||
+    cleanA.length % 2 !== 0 ||
+    !/^[0-9a-f]+$/.test(cleanA) ||
+    !/^[0-9a-f]+$/.test(cleanB)
+  ) {
+    return false;
+  }
+  const bufA = Buffer.from(cleanA, 'hex');
+  const bufB = Buffer.from(cleanB, 'hex');
+  if (bufA.length === 0 || bufA.length !== bufB.length) {
     return false;
   }
   return crypto.timingSafeEqual(bufA, bufB);

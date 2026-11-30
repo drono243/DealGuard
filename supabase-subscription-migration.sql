@@ -72,12 +72,15 @@ DROP POLICY IF EXISTS "Users can delete own subscription" ON public.subscription
 
 -- 7. Trigger to keep updated_at in sync
 CREATE OR REPLACE FUNCTION public.handle_subscription_updated_at()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 DROP TRIGGER IF EXISTS on_subscription_updated ON public.subscriptions;
 CREATE TRIGGER on_subscription_updated

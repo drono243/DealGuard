@@ -4,6 +4,11 @@ import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
 interface DealValidationBody {
   brand_name?: unknown;
   deal_amount?: unknown;
+  currency?: unknown;
+  deliverables?: unknown;
+  payment_status?: unknown;
+  deal_status?: unknown;
+  notes?: unknown;
   usage_start_date?: unknown;
   usage_end_date?: unknown;
   usage_type?: unknown;
@@ -12,6 +17,9 @@ interface DealValidationBody {
 }
 
 const ALLOWED_USAGE_TYPES = new Set(['none', 'organic', 'paid_ads', 'paid_and_organic']);
+const ALLOWED_PAYMENT_STATUSES = new Set(['pending', 'paid', 'overdue']);
+const ALLOWED_DEAL_STATUSES = new Set(['active', 'completed', 'cancelled']);
+const ALLOWED_CURRENCIES = new Set(['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'SGD', 'AED']);
 
 export function validateDealData(data: DealValidationBody): { valid: boolean; error: string | null } {
   if (data.brand_name === undefined || typeof data.brand_name !== 'string' || !data.brand_name.trim()) {
@@ -27,6 +35,36 @@ export function validateDealData(data: DealValidationBody): { valid: boolean; er
     const amt = Number(data.deal_amount);
     if (!Number.isFinite(amt) || amt < 0 || amt > 1000000000) {
       return { valid: false, error: 'Deal amount must be a valid non-negative number up to 1,000,000,000.' };
+    }
+  }
+
+  if (data.currency !== undefined && data.currency !== null && data.currency !== '') {
+    if (typeof data.currency !== 'string' || !ALLOWED_CURRENCIES.has(data.currency.trim().toUpperCase())) {
+      return { valid: false, error: 'Invalid currency code specified.' };
+    }
+  }
+
+  if (data.payment_status !== undefined && data.payment_status !== null) {
+    if (typeof data.payment_status !== 'string' || !ALLOWED_PAYMENT_STATUSES.has(data.payment_status)) {
+      return { valid: false, error: 'Invalid payment status specified.' };
+    }
+  }
+
+  if (data.deal_status !== undefined && data.deal_status !== null) {
+    if (typeof data.deal_status !== 'string' || !ALLOWED_DEAL_STATUSES.has(data.deal_status)) {
+      return { valid: false, error: 'Invalid deal status specified.' };
+    }
+  }
+
+  if (data.deliverables !== undefined && data.deliverables !== null) {
+    if (typeof data.deliverables !== 'string' || data.deliverables.length > 2000) {
+      return { valid: false, error: 'Deliverables description cannot exceed 2,000 characters.' };
+    }
+  }
+
+  if (data.notes !== undefined && data.notes !== null) {
+    if (typeof data.notes !== 'string' || data.notes.length > 5000) {
+      return { valid: false, error: 'Deal notes cannot exceed 5,000 characters.' };
     }
   }
 
@@ -90,6 +128,11 @@ export default async function handler(req: any, res: any) {
 
   if (!user) {
     return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
+  }
+
+  const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
+  if (enforceRateLimit(req, res, user.id, { limit: 60, windowMs: 60000, prefix: 'deal-validate' })) {
+    return;
   }
 
   const body = await parseJsonBody(req);

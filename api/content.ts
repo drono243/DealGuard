@@ -40,7 +40,9 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = await parseJsonBody(req);
-    const mode = (body?.mode || '').toLowerCase().trim();
+    const cleanStr = (val: unknown, maxLen: number): string =>
+      typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+    const mode = cleanStr(body?.mode, 32).toLowerCase();
 
     if (!mode) {
       return sendJson(res, 400, {
@@ -50,8 +52,8 @@ export default async function handler(req: any, res: any) {
 
     switch (mode) {
       case 'analyze': {
-        let content = (body?.content || body?.transcript || '').trim();
-        const candidateUrl = (body?.url || body?.competitorUrl || '').trim();
+        let content = cleanStr(body?.content ?? body?.transcript, 50000);
+        const candidateUrl = cleanStr(body?.url ?? body?.competitorUrl, 2048);
 
         // SSRF-safe URL fetching if URL is provided directly or passed as content
         if (candidateUrl || /^https?:\/\//i.test(content)) {
@@ -103,10 +105,10 @@ export default async function handler(req: any, res: any) {
 
         const result = await analyzeCompetitorContent({
           content,
-          niche: typeof body?.niche === 'string' ? body.niche.slice(0, 200) : undefined,
-          audience: typeof body?.audience === 'string' ? body.audience.slice(0, 200) : undefined,
-          platform: typeof body?.platform === 'string' ? body.platform.slice(0, 100) : undefined,
-          competitorName: typeof body?.competitorName === 'string' ? body.competitorName.slice(0, 150) : undefined,
+          niche: cleanStr(body?.niche, 200) || undefined,
+          audience: cleanStr(body?.audience, 200) || undefined,
+          platform: cleanStr(body?.platform, 100) || undefined,
+          competitorName: cleanStr(body?.competitorName, 150) || undefined,
         });
 
         return sendJson(res, 200, result);
@@ -117,12 +119,13 @@ export default async function handler(req: any, res: any) {
 
         if (Array.isArray(body?.contents)) {
           contents = body.contents
-            .map((c: any) => (typeof c === 'string' ? c.trim() : ''))
+            .map((c: unknown) => cleanStr(c, 15000))
             .filter((c: string) => c.length >= 15);
         } else if (typeof body?.combinedContent === 'string' && body.combinedContent.trim()) {
           contents = body.combinedContent
+            .slice(0, 100000)
             .split(/(?:\r?\n){2,}|---|==+/g)
-            .map((c: string) => c.trim())
+            .map((c: string) => c.trim().slice(0, 15000))
             .filter((c: string) => c.length >= 15);
         }
 
@@ -138,19 +141,20 @@ export default async function handler(req: any, res: any) {
 
         const result = await findContentGaps({
           contents,
-          niche: body?.niche,
-          audience: body?.audience,
-          platform: body?.platform,
+          niche: cleanStr(body?.niche, 200) || undefined,
+          audience: cleanStr(body?.audience, 200) || undefined,
+          platform: cleanStr(body?.platform, 100) || undefined,
         });
 
         return sendJson(res, 200, result);
       }
 
       case 'ideas': {
-        const niche = (body?.niche || '').trim();
-        const audience = (body?.audience || '').trim();
+        const niche = cleanStr(body?.niche, 200);
+        const audience = cleanStr(body?.audience, 200);
+        const competitorContext = cleanStr(body?.competitorContext, 4000);
 
-        if (!niche && !audience && !body?.competitorContext) {
+        if (!niche && !audience && !competitorContext) {
           return sendJson(res, 400, {
             error: 'Please specify your niche or audience to generate relevant content ideas.',
           });
@@ -159,17 +163,17 @@ export default async function handler(req: any, res: any) {
         const result = await generateContentIdeas({
           niche: niche || 'Content Creator',
           audience: audience || 'Target Followers',
-          platform: body?.platform || 'Instagram Reels / YouTube Shorts',
-          goal: body?.goal || 'Build Authority & Educate',
-          competitorContext: body?.competitorContext,
+          platform: cleanStr(body?.platform, 100) || 'Instagram Reels & YouTube Shorts',
+          goal: cleanStr(body?.goal, 200) || 'Build Authority & Educate',
+          competitorContext: competitorContext || undefined,
         });
 
         return sendJson(res, 200, result);
       }
 
       case 'script': {
-        const ideaTitle = (body?.ideaTitle || body?.title || '').trim();
-        const coreAngle = (body?.coreAngle || body?.angle || '').trim();
+        const ideaTitle = cleanStr(body?.ideaTitle ?? body?.title, 300);
+        const coreAngle = cleanStr(body?.coreAngle ?? body?.angle, 1000);
 
         if (!ideaTitle && !coreAngle) {
           return sendJson(res, 400, {
@@ -180,22 +184,22 @@ export default async function handler(req: any, res: any) {
         const result = await buildScript({
           ideaTitle: ideaTitle || 'Original Creator Video',
           coreAngle: coreAngle || ideaTitle,
-          hook: body?.hook,
-          platform: body?.platform,
-          duration: body?.duration || '30 sec',
-          tone: body?.tone || 'Direct & Educational',
-          niche: body?.niche,
-          audience: body?.audience,
-          cta: body?.cta,
+          hook: cleanStr(body?.hook, 500) || undefined,
+          platform: cleanStr(body?.platform, 100) || undefined,
+          duration: cleanStr(body?.duration, 40) || '30 sec',
+          tone: cleanStr(body?.tone, 60) || 'Direct & Educational',
+          niche: cleanStr(body?.niche, 200) || undefined,
+          audience: cleanStr(body?.audience, 200) || undefined,
+          cta: cleanStr(body?.cta, 300) || undefined,
         });
 
         return sendJson(res, 200, result);
       }
 
       case 'strategy': {
-        const niche = (body?.niche || '').trim();
-        const audience = (body?.audience || '').trim();
-        const goals = (body?.goals || body?.goal || '').trim();
+        const niche = cleanStr(body?.niche, 200);
+        const audience = cleanStr(body?.audience, 200);
+        const goals = cleanStr(body?.goals ?? body?.goal, 400);
 
         if (!niche && !audience && !goals) {
           return sendJson(res, 400, {
@@ -207,8 +211,8 @@ export default async function handler(req: any, res: any) {
           niche: niche || 'Creator Niche',
           audience: audience || 'Target Community',
           goals: goals || 'Build Long-Term Authority and Audience Trust',
-          platform: body?.platform,
-          competitorInsights: body?.competitorInsights,
+          platform: cleanStr(body?.platform, 100) || undefined,
+          competitorInsights: cleanStr(body?.competitorInsights, 3000) || undefined,
         });
 
         return sendJson(res, 200, result);
@@ -222,8 +226,14 @@ export default async function handler(req: any, res: any) {
   } catch (error: any) {
     const statusCode = error?.status || (error?.retryable ? 503 : 500);
     console.error(`[DealGuard API Error: /api/content]: ${error?.message || error}`);
+    const safeMessage =
+      statusCode >= 400 && statusCode < 500
+        ? error?.message || 'Invalid request parameters.'
+        : statusCode === 503
+        ? 'Content intelligence service is temporarily busy. Please try again shortly.'
+        : 'Failed to process content request. Please try again.';
     return sendJson(res, statusCode, {
-      error: error?.message || 'Failed to process content request. Please try again.',
+      error: safeMessage,
       code: error?.code,
     });
   }

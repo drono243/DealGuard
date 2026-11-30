@@ -29,28 +29,8 @@ const SubscriptionContext = createContext<SubscriptionContextType | undefined>(u
 export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, session, loading: authLoading } = useAuth();
   
-  // Optimistically hydrate verified trial from local cache to avoid screen flicker and premature redirect
-  const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('dealguard_sub_')) {
-          const cachedStr = localStorage.getItem(key);
-          if (cachedStr) {
-            const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-            const trialValid = cached.trialEnd && new Date(cached.trialEnd).getTime() > Date.now();
-            const periodValid = cached.currentPeriodEnd && new Date(cached.currentPeriodEnd).getTime() > Date.now();
-            const isStillActive = trialValid || periodValid || cached.status === 'ACTIVE' || cached.status === 'TRIALING';
-            if (cached.isPremium && isStillActive) {
-              return cached;
-            }
-          }
-        }
-      }
-    } catch {}
-    return null;
-  });
+  // Wait for authenticated user context before reading user-scoped cache (no cross-user hydration)
+  const [subscription, setSubscription] = useState<SubscriptionStatusResponse | null>(null);
 
   const [bootstrapping, setBootstrapping] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
@@ -94,16 +74,25 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
           localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
         } catch {}
       } else {
-        // Fallback to local cache only if network failed (offline resilience)
+        const isAuthRejected = res.status === 401 || res.status === 403;
+        if (isAuthRejected) {
+          try {
+            localStorage.removeItem(`dealguard_sub_${user.id}`);
+          } catch {}
+        }
+
+        // Fallback to local cache ONLY on transient 5xx/server errors (never on 401/403 auth rejection)
         let restored = false;
-        try {
-          const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
-          if (cachedStr) {
-            const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-            setSubscription(cached);
-            restored = true;
-          }
-        } catch {}
+        if (!isAuthRejected && res.status >= 500) {
+          try {
+            const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
+            if (cachedStr) {
+              const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
+              setSubscription(cached);
+              restored = true;
+            }
+          } catch {}
+        }
 
         if (!restored) {
           setSubscription({

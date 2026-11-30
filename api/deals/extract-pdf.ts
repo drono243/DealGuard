@@ -145,11 +145,19 @@ export default async function handler(req: any, res: any) {
     // Extract text using PDFParse (lazy-loaded to avoid heavy memory usage at server boot)
     let textResult: any = null;
     let parser: any = null;
+    let parseTimer: ReturnType<typeof setTimeout> | null = null;
     try {
       await import('pdf-parse/worker');
       const { PDFParse } = await import('pdf-parse');
       parser = new PDFParse({ data: buffer });
-      textResult = await parser.getText();
+      textResult = await Promise.race([
+        parser.getText(),
+        new Promise((_, reject) => {
+          parseTimer = setTimeout(() => {
+            reject(new Error('PDF parsing timed out after 20 seconds.'));
+          }, 20000);
+        }),
+      ]);
     } catch (parseErr: any) {
       console.error('[DealGuard PDF Extraction Error]:', parseErr?.message || parseErr);
       const msg = (parseErr?.message || '').toLowerCase();
@@ -166,6 +174,7 @@ export default async function handler(req: any, res: any) {
         retryable: false,
       });
     } finally {
+      if (parseTimer) clearTimeout(parseTimer);
       if (parser) {
         try {
           await parser.destroy();

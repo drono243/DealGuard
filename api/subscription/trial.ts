@@ -26,10 +26,13 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 200, result);
   } catch (error: any) {
     console.error('[DealGuard API Error: /api/subscription/trial]:', error);
-    const errorMessage = error?.message || 'Failed to activate free trial';
+    const rawMsg = typeof error?.message === 'string' ? error.message : '';
+    const safeDetails = rawMsg.includes('already been used')
+      ? rawMsg
+      : 'Unable to activate free trial right now. Please try again.';
     return sendJson(res, 400, {
       error: 'Unable to activate free trial',
-      details: errorMessage,
+      details: safeDetails,
     });
   }
 }

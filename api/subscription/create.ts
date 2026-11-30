@@ -44,10 +44,18 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 200, result);
   } catch (error: any) {
     console.error('[DealGuard API Error: /api/subscription/create]:', error);
-    const errorMessage = error?.message || 'Failed to initialize subscription';
+    const rawMsg = typeof error?.message === 'string' ? error.message : '';
+    const isSafeUserError =
+      rawMsg.includes('already been used') ||
+      rawMsg.includes('Plan ID is missing') ||
+      rawMsg.includes('RAZORPAY_') ||
+      rawMsg.includes('authentication required');
+    const safeDetails = isSafeUserError
+      ? rawMsg
+      : 'Unable to initialize subscription right now. Please try again.';
     return sendJson(res, 400, {
       error: 'Unable to process subscription request',
-      details: errorMessage,
+      details: safeDetails,
     });
   }
 }

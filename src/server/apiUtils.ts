@@ -44,28 +44,57 @@ export function sendJson(res: any, statusCode: number, data: any) {
   return data;
 }
 
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function sanitizeParsedObject<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeParsedObject(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (!DANGEROUS_KEYS.has(k)) {
+        clean[k] = sanitizeParsedObject(v);
+      }
+    }
+    return clean as T;
+  }
+  return value;
+}
+
 /**
- * Safely parse JSON request body regardless of runtime environment.
+ * Safely parse JSON request body regardless of runtime environment,
+ * stripping prototype-pollution keys (__proto__, constructor, prototype).
  */
-export async function parseJsonBody(req: any): Promise<any> {
+export async function parseJsonBody(req: any, maxBytes: number = 30 * 1024 * 1024): Promise<any> {
   if (req.body && typeof req.body === 'object') {
-    return req.body;
+    return sanitizeParsedObject(req.body);
   }
   if (typeof req.body === 'string') {
     try {
-      return JSON.parse(req.body);
+      return sanitizeParsedObject(JSON.parse(req.body));
     } catch {
       return {};
     }
   }
   return new Promise((resolve) => {
     let data = '';
+    let totalBytes = 0;
+    let aborted = false;
     req.on?.('data', (chunk: any) => {
+      if (aborted) return;
+      totalBytes += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk));
+      if (totalBytes > maxBytes) {
+        aborted = true;
+        resolve({});
+        return;
+      }
       data += chunk;
     });
     req.on?.('end', () => {
+      if (aborted) return;
       try {
-        resolve(data ? JSON.parse(data) : {});
+        resolve(data ? sanitizeParsedObject(JSON.parse(data)) : {});
       } catch {
         resolve({});
       }

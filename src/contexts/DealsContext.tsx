@@ -169,6 +169,11 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         body: JSON.stringify({
           brand_name: input.brand_name || 'Brand',
           deal_amount: input.deal_amount,
+          currency: input.currency,
+          deliverables: input.deliverables,
+          payment_status: input.payment_status,
+          deal_status: input.deal_status,
+          notes: input.notes,
           usage_start_date: input.usage_start_date,
           usage_end_date: input.usage_end_date,
           usage_type: input.usage_type,
@@ -244,7 +249,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  // Update Deal
+  // Update Deal with explicit field allowlist (prevents mass assignment of id / user_id / created_at)
   const updateDeal = async (id: string, input: Partial<DealInput>) => {
     if (!user) return { error: 'User is not logged in.' };
 
@@ -253,14 +258,28 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { error: validationError };
     }
 
+    const allowedPatch: Partial<DealInput> & { updated_at: string } = {
+      updated_at: new Date().toISOString(),
+    };
+    if (input.brand_name !== undefined) allowedPatch.brand_name = String(input.brand_name).trim();
+    if (input.deal_amount !== undefined) allowedPatch.deal_amount = Number(input.deal_amount);
+    if (input.currency !== undefined) allowedPatch.currency = input.currency;
+    if (input.deliverables !== undefined) allowedPatch.deliverables = input.deliverables;
+    if (input.payment_due_date !== undefined) allowedPatch.payment_due_date = input.payment_due_date;
+    if (input.payment_status !== undefined) allowedPatch.payment_status = input.payment_status;
+    if (input.usage_start_date !== undefined) allowedPatch.usage_start_date = input.usage_start_date;
+    if (input.usage_end_date !== undefined) allowedPatch.usage_end_date = input.usage_end_date;
+    if (input.usage_type !== undefined) allowedPatch.usage_type = input.usage_type;
+    if (input.follow_up_date !== undefined) allowedPatch.follow_up_date = input.follow_up_date;
+    if (input.deal_status !== undefined) allowedPatch.deal_status = input.deal_status;
+    if (input.notes !== undefined) allowedPatch.notes = input.notes;
+
     if (!isSupabaseConfigured) {
       const updated = deals.map((d) =>
         d.id === id
           ? {
               ...d,
-              ...input,
-              deal_amount: input.deal_amount !== undefined ? Number(input.deal_amount) : d.deal_amount,
-              updated_at: new Date().toISOString(),
+              ...allowedPatch,
             }
           : d
       );
@@ -270,17 +289,9 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     try {
-      const payload: Record<string, unknown> = {
-        ...input,
-        updated_at: new Date().toISOString(),
-      };
-      if (input.deal_amount !== undefined) {
-        payload.deal_amount = Number(input.deal_amount);
-      }
-
       const { error: updateErr } = await supabase
         .from('deals')
-        .update(payload)
+        .update(allowedPatch)
         .eq('id', id)
         .eq('user_id', user.id);
 
@@ -289,7 +300,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       setDeals((prev) =>
-        prev.map((d) => (d.id === id ? ({ ...d, ...payload } as DbDeal) : d))
+        prev.map((d) => (d.id === id ? ({ ...d, ...allowedPatch } as DbDeal) : d))
       );
       return { error: null };
     } catch (err: unknown) {

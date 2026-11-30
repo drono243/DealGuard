@@ -4,7 +4,8 @@ interface RateLimitRecord {
   timestamps: number[];
 }
 
-// In-memory sliding-window store with automatic garbage collection
+// In-memory sliding-window store with automatic garbage collection & bounded capacity
+const MAX_RATE_LIMIT_KEYS = 10000;
 const rateLimitStore = new Map<string, RateLimitRecord>();
 
 // Clean up stale entries every 5 minutes to prevent memory leaks
@@ -25,15 +26,27 @@ export interface RateLimitOptions {
 }
 
 /**
- * Extracts the client IP from request headers or connection.
+ * Extracts the client IP safely.
+ * Prefers Express `req.ip` (resolved via trusted proxy settings) or socket address
+ * rather than trusting client-spoofable leftmost X-Forwarded-For values directly.
  */
 export function getClientIp(req: any): string {
-  const forwarded = req.headers?.['x-forwarded-for'];
-  if (forwarded) {
-    const ips = (Array.isArray(forwarded) ? forwarded[0] : forwarded).split(',');
-    return ips[0].trim();
+  if (typeof req?.ip === 'string' && req.ip.trim()) {
+    return req.ip.trim();
   }
-  return req.ip || req.connection?.remoteAddress || req.socket?.remoteAddress || '127.0.0.1';
+  const remoteAddr = req?.connection?.remoteAddress || req?.socket?.remoteAddress;
+  if (typeof remoteAddr === 'string' && remoteAddr.trim()) {
+    return remoteAddr.trim();
+  }
+  const forwarded = req?.headers?.['x-forwarded-for'];
+  if (forwarded) {
+    const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+    const ips = String(raw).split(',').map((ip) => ip.trim()).filter(Boolean);
+    if (ips.length > 0) {
+      return ips[ips.length - 1];
+    }
+  }
+  return '127.0.0.1';
 }
 
 /**
@@ -50,7 +63,17 @@ export function checkRateLimit(
 
   let record = rateLimitStore.get(key);
   if (!record) {
+    if (rateLimitStore.size >= MAX_RATE_LIMIT_KEYS) {
+      const oldestKey = rateLimitStore.keys().next().value;
+      if (oldestKey !== undefined) {
+        rateLimitStore.delete(oldestKey);
+      }
+    }
     record = { timestamps: [] };
+    rateLimitStore.set(key, record);
+  } else {
+    // Refresh insertion order for LRU behavior
+    rateLimitStore.delete(key);
     rateLimitStore.set(key, record);
   }
 
