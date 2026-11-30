@@ -19,7 +19,7 @@
 
 <br />
 
-[✨ Why DealGuard](#-why-dealguard) • [🎯 Key Uses](#-who-its-for--real-world-uses) • [🚀 How to Use It](#-how-to-use-dealguard-step-by-step) • [🧭 Workspace Tour](#-inside-your-workspace) • [🛠️ Local Setup](#%EF%B8%8F-local-setup--developer-guide)
+[✨ Why DealGuard](#-why-dealguard) • [📸 Feature Showcase](#-feature-showcase) • [🎯 Key Uses](#-who-its-for--real-world-uses) • [🚀 How to Use It](#-how-to-use-dealguard-step-by-step) • [🧭 Workspace Tour](#-inside-your-workspace) • [🛠️ Local Setup](#%EF%B8%8F-local-setup--developer-guide)
 
 <br />
 
@@ -38,6 +38,43 @@ That's how money quietly slips away:
 - ⏰ **Missed brand follow-ups** that could have turned into repeat retainers
 
 **DealGuard brings calm, clarity, and protection to every single brand partnership**—wrapped in a crisp, distraction-free interface with full **Dark & Light mode** support.
+
+---
+
+## 📸 Feature Showcase
+
+### 1. 📊 Overview & Brand Deals Command Center
+Track active sponsorships, multi-currency totals (`INR`, `USD`, `EUR`, and more), deliverables, and urgent alerts from one calm dashboard.
+
+![DealGuard Overview & Brand Deals Command Center](src/assets/images/overview_dashboard_1796064202363.jpg)
+
+---
+
+### 2. 💸 Payments Tracker & Usage Rights Countdown Radar
+Spot overdue invoices instantly and watch organic or paid-ads whitelisting windows count down day by day so you never miss a licensing renewal fee.
+
+![DealGuard Payments Tracker and Usage Rights Countdown Radar](src/assets/images/payments_usage_radar_1796064205334.jpg)
+
+---
+
+### 3. 📄 AI Contract & PDF Terms Checker
+Upload a brand agreement PDF (up to 20 MB) or paste raw terms to extract deliverables, Net payment schedules, whitelisting durations, and hidden red flags before you sign.
+
+![DealGuard AI Contract and PDF Terms Checker](src/assets/images/terms_checker_1796064202484.jpg)
+
+---
+
+### 4. ✨ Content Intelligence Studio (5 Modes)
+Analyze competitor hooks, uncover niche content gaps, generate tailored ideas, build structured Reel/Short scripts, and map your content strategy in one studio.
+
+![DealGuard Content Intelligence Studio](src/assets/images/content_analyzer_1796064204613.jpg)
+
+---
+
+### 5. ☀️ Crisp Light Mode & Cardless 7-Day Free Trial
+Switch effortlessly between Dark and Light themes from the header or sidebar, and activate your 7-day free trial with zero credit card friction.
+
+![DealGuard Light Mode Workspace and 7-Day Free Trial](src/assets/images/light_mode_workspace_1796064206637.jpg)
 
 ---
 
@@ -157,6 +194,7 @@ DealGuard treats creator contracts and commercial numbers as sensitive assets:
 │   ├── content.ts               # AI Content Intelligence modes + SSRF-safe URL fetch
 │   └── health.ts                # Auth & service health diagnostics
 ├── src/
+│   ├── assets/images/           # Feature showcase screenshots
 │   ├── components/              # Shared UI, modals, theme toggle, landing sections
 │   ├── contexts/                # Auth, Deals, Subscription, Theme & Router state
 │   ├── pages/                   # Auth, activation, legal pages & /app/* workspace views
