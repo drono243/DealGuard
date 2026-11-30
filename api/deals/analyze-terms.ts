@@ -1,14 +1,24 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { getSubscriptionStatus } from '../../src/server/subscriptionService.js';
+import { getSubscriptionStatus, SubscriptionServiceError } from '../../src/server/subscriptionService.js';
 import { analyzeContractText } from '../../src/server/contractAnalyzer.js';
-import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
-import { enforceRateLimit } from '../../src/server/rateLimiter.js';
+import {
+  sendJson,
+  parseJsonBody,
+  PayloadTooLargeError,
+  InvalidJsonError,
+} from '../../src/server/apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
 
 export default async function handler(req: any, res: any) {
   try {
     if (req.method !== 'POST') {
       res.setHeader?.('Allow', 'POST');
       return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    const clientIp = getClientIp(req);
+    if (await enforceRateLimit(req, res, clientIp, { limit: 40, windowMs: 60000, prefix: 'analyze-terms-ip' })) {
+      return;
     }
 
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
@@ -19,7 +29,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // Rate Limiting: Max 20 contract analyses per minute per user
-    if (enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'analyze-terms' })) {
+    if (await enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'analyze-terms' })) {
       return;
     }
 
@@ -32,8 +42,8 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const body = await parseJsonBody(req);
-    
+    const body = await parseJsonBody(req, 512 * 1024);
+
     // Server-side validation:
     // 1. Validate that the contract text exists and is a string
     const rawText = body?.text ?? body?.agreementText;
@@ -59,6 +69,12 @@ export default async function handler(req: any, res: any) {
     const analysis = await analyzeContractText(text);
     return sendJson(res, 200, analysis);
   } catch (error: any) {
+    if (error instanceof PayloadTooLargeError || error instanceof InvalidJsonError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
+    if (error instanceof SubscriptionServiceError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
     const statusCode = error?.status || (error?.retryable ? 503 : 500);
     console.error(
       `[DealGuard API Error: /api/deals/analyze-terms] status=${statusCode} code=${error?.code || 'UNKNOWN'}: ${error?.message || error}`
@@ -77,4 +93,3 @@ export default async function handler(req: any, res: any) {
     });
   }
 }
-

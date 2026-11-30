@@ -1,3 +1,21 @@
+export class PayloadTooLargeError extends Error {
+  status = 413;
+  code = 'PAYLOAD_TOO_LARGE';
+  constructor(maxBytes: number) {
+    super(`Request payload exceeds the maximum permitted size of ${Math.round(maxBytes / (1024 * 1024)) || 1}MB.`);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
+export class InvalidJsonError extends Error {
+  status = 400;
+  code = 'INVALID_JSON';
+  constructor(message = 'Invalid JSON request body.') {
+    super(message);
+    this.name = 'InvalidJsonError';
+  }
+}
+
 /**
  * Safe JSON response helper compatible across:
  * - Express (res.status(code).json(data))
@@ -7,6 +25,10 @@
 export function sendJson(res: any, statusCode: number, data: any) {
   try {
     res.setHeader?.('Content-Type', 'application/json');
+    const existingCacheControl = res.getHeader?.('Cache-Control');
+    if (!existingCacheControl) {
+      res.setHeader?.('Cache-Control', 'private, no-store');
+    }
   } catch {
     // header might already be sent or unsupported
   }
@@ -64,41 +86,98 @@ export function sanitizeParsedObject<T>(value: T): T {
 
 /**
  * Safely parse JSON request body regardless of runtime environment,
- * stripping prototype-pollution keys (__proto__, constructor, prototype).
+ * rejecting oversized payloads early and stripping prototype-pollution keys.
  */
-export async function parseJsonBody(req: any, maxBytes: number = 30 * 1024 * 1024): Promise<any> {
-  if (req.body && typeof req.body === 'object') {
-    return sanitizeParsedObject(req.body);
-  }
-  if (typeof req.body === 'string') {
-    try {
-      return sanitizeParsedObject(JSON.parse(req.body));
-    } catch {
-      return {};
+export async function parseJsonBody(req: any, maxBytes: number = 1024 * 1024): Promise<any> {
+  const rawContentLength = req?.headers?.['content-length'] ?? req?.headers?.['Content-Length'];
+  if (rawContentLength !== undefined) {
+    const parsedLength = Number(Array.isArray(rawContentLength) ? rawContentLength[0] : rawContentLength);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      throw new PayloadTooLargeError(maxBytes);
     }
   }
-  return new Promise((resolve) => {
-    let data = '';
+
+  if (req?.body !== undefined && req?.body !== null) {
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > maxBytes) {
+        throw new PayloadTooLargeError(maxBytes);
+      }
+      const str = req.body.toString('utf8').trim();
+      if (!str) return {};
+      try {
+        return sanitizeParsedObject(JSON.parse(str));
+      } catch {
+        throw new InvalidJsonError();
+      }
+    }
+    if (typeof req.body === 'object') {
+      const approxBytes = Buffer.byteLength(JSON.stringify(req.body), 'utf8');
+      if (approxBytes > maxBytes) {
+        throw new PayloadTooLargeError(maxBytes);
+      }
+      return sanitizeParsedObject(req.body);
+    }
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > maxBytes) {
+        throw new PayloadTooLargeError(maxBytes);
+      }
+      const trimmed = req.body.trim();
+      if (!trimmed) return {};
+      try {
+        return sanitizeParsedObject(JSON.parse(trimmed));
+      } catch {
+        throw new InvalidJsonError();
+      }
+    }
+  }
+
+  if (typeof req?.on !== 'function') {
+    return {};
+  }
+
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
     let totalBytes = 0;
-    let aborted = false;
-    req.on?.('data', (chunk: any) => {
-      if (aborted) return;
-      totalBytes += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk));
+    let settled = false;
+
+    const finishErr = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    req.on('data', (chunk: any) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+      totalBytes += buf.length;
       if (totalBytes > maxBytes) {
-        aborted = true;
+        try {
+          req.pause?.();
+          req.destroy?.();
+        } catch {}
+        finishErr(new PayloadTooLargeError(maxBytes));
+        return;
+      }
+      chunks.push(buf);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const rawText = Buffer.concat(chunks).toString('utf8').trim();
+      if (!rawText) {
         resolve({});
         return;
       }
-      data += chunk;
-    });
-    req.on?.('end', () => {
-      if (aborted) return;
       try {
-        resolve(data ? sanitizeParsedObject(JSON.parse(data)) : {});
+        resolve(sanitizeParsedObject(JSON.parse(rawText)));
       } catch {
-        resolve({});
+        reject(new InvalidJsonError());
       }
     });
-    req.on?.('error', () => resolve({}));
+
+    req.on('error', () => {
+      finishErr(new InvalidJsonError('Failed to read request body.'));
+    });
   });
 }

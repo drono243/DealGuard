@@ -77,20 +77,23 @@ export const PrivacyPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <Cpu className="w-4 h-4 text-amber-400" />
-          3. AI Processing & Contract Analysis
+          3. AI Processing & Google Gemini API Disclosure
         </h2>
         <p>
-          DealGuard features an AI-assisted Contract Scope & Terms Checker. When you submit contract text or upload a PDF for analysis:
+          DealGuard uses the <strong className="text-white">Google Gemini API</strong> (operated by <strong className="text-white">Google LLC</strong>) to power AI-assisted Contract &amp; Terms Analysis and Content Intelligence features. When you submit contract text, extracted PDF text, or content analysis inputs:
         </p>
         <ul className="list-disc pl-5 space-y-2 text-zinc-300">
           <li>
-            <strong className="text-white">Ephemeral Analysis:</strong> Contract text submitted for clause analysis is processed securely via enterprise AI inference APIs.
+            <strong className="text-white">Server-Side TLS Transmission:</strong> Prompts and extracted contract text are transmitted solely from DealGuard&rsquo;s backend servers to the Google Gemini API over encrypted TLS connections; your API key is never exposed to browsers.
           </li>
           <li>
-            <strong className="text-white">No Public Model Training:</strong> Your private contract terms, deal figures, and proprietary creator agreements are <span className="underline decoration-amber-500/60 font-medium">NOT</span> used to train, retrain, or improve public foundational artificial intelligence models.
+            <strong className="text-white">Paid API Tier Terms (Production):</strong> When DealGuard operates on a billed Google Cloud / Gemini API Paid Tier, Google does <span className="underline decoration-amber-500/60 font-medium">not</span> use your prompts, contract clauses, or responses to train or improve Google models, and retains inputs/outputs only transiently as required for abuse monitoring, safety enforcement, and legal compliance under Google&rsquo;s Paid Services terms.
           </li>
           <li>
-            <strong className="text-white">Confidential Processing:</strong> AI prompts and completions are transmitted via encrypted TLS connections and restricted to your active session and workspace database records.
+            <strong className="text-white">Unpaid / Free Tier Notice (Non-Billed Environments):</strong> If an evaluation or development deployment uses an unpaid Google Gemini API tier (outside the EEA, UK, and Switzerland), Google&rsquo;s Unpaid Services terms permit Google to retain prompts and outputs and use them&mdash;including human review&mdash;to improve Google products and AI models. Do not submit sensitive, confidential, or regulated personal information when testing in an unpaid environment.
+          </li>
+          <li>
+            <strong className="text-white">DealGuard Storage Control:</strong> DealGuard itself does not sell your contract text or use it to train DealGuard-owned models; your saved deal records remain isolated to your authenticated workspace.
           </li>
         </ul>
       </section>
@@ -133,8 +136,8 @@ export const PrivacyPage: React.FC = () => {
             <p className="text-zinc-400">PCI-DSS compliant payment processing, e-mandates, UPI, and recurring subscription billing.</p>
           </div>
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-            <p className="font-semibold text-white mb-1">AI Inference APIs</p>
-            <p className="text-zinc-400">Enterprise natural language processing for automated contract text parsing and summarization.</p>
+            <p className="font-semibold text-white mb-1">Google Gemini API (Google LLC)</p>
+            <p className="text-zinc-400">Natural language processing for automated contract clause analysis and creator content intelligence, subject to Google&rsquo;s Paid or Unpaid Gemini API Data Terms depending on project billing configuration.</p>
           </div>
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
             <p className="font-semibold text-white mb-1">Vercel & Cloudflare</p>

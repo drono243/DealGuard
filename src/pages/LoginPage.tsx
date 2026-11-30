@@ -191,8 +191,8 @@ export const LoginPage: React.FC = () => {
                 </p>
               </div>
 
-              {/* Notice if Supabase keys not set */}
-              {!isConfigured && (
+              {/* Notice if Supabase keys not set (development only) */}
+              {!isConfigured && !import.meta.env.PROD && (
                 <div className="mb-5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
                   <div>

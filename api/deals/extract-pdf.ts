@@ -1,7 +1,12 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { getSubscriptionStatus } from '../../src/server/subscriptionService.js';
-import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
-import { enforceRateLimit } from '../../src/server/rateLimiter.js';
+import { getSubscriptionStatus, SubscriptionServiceError } from '../../src/server/subscriptionService.js';
+import {
+  sendJson,
+  parseJsonBody,
+  PayloadTooLargeError,
+  InvalidJsonError,
+} from '../../src/server/apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
 
 export const config = {
   runtime: 'nodejs',
@@ -25,6 +30,12 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    // Pre-auth IP rate limit before token validation
+    const clientIp = getClientIp(req);
+    if (await enforceRateLimit(req, res, clientIp, { limit: 30, windowMs: 60000, prefix: 'extract-pdf-ip' })) {
+      return;
+    }
+
     // Authenticate user request safely
     let user = null;
     try {
@@ -43,7 +54,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // Rate Limiting: Max 15 PDF extractions per minute per user
-    if (enforceRateLimit(req, res, user.id, { limit: 15, windowMs: 60000, prefix: 'extract-pdf' })) {
+    if (await enforceRateLimit(req, res, user.id, { limit: 15, windowMs: 60000, prefix: 'extract-pdf' })) {
       return;
     }
 
@@ -57,11 +68,25 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // Parse JSON body
+    // Parse JSON body (up to 30MB for base64 PDF payloads)
     let body: any = null;
     try {
-      body = await parseJsonBody(req);
-    } catch {
+      body = await parseJsonBody(req, 30 * 1024 * 1024);
+    } catch (parseErr: any) {
+      if (parseErr instanceof PayloadTooLargeError) {
+        return sendJson(res, 413, {
+          error: 'PDF file is too large. Maximum supported file size is 20MB.',
+          code: parseErr.code,
+          retryable: false,
+        });
+      }
+      if (parseErr instanceof InvalidJsonError) {
+        return sendJson(res, 400, {
+          error: 'Unable to read this PDF. Please upload a valid PDF contract.',
+          code: parseErr.code,
+          retryable: false,
+        });
+      }
       return sendJson(res, 400, {
         error: 'Unable to read this PDF. Please upload a valid PDF contract.',
         code: 'PDF_PARSE_ERROR',
@@ -224,7 +249,14 @@ export default async function handler(req: any, res: any) {
       fileSize: buffer.length,
     });
   } catch (error: any) {
-    console.error('[DealGuard PDF Route Unexpected Error]:', error);
+    if (error instanceof SubscriptionServiceError) {
+      return sendJson(res, error.status, {
+        error: error.message,
+        code: error.code,
+        retryable: error.status >= 500,
+      });
+    }
+    console.error('[DealGuard PDF Route Unexpected Error]:', error?.message || error);
     return sendJson(res, 502, {
       error: 'PDF extraction failed. Please try again.',
       code: 'PDF_EXTRACTION_ERROR',

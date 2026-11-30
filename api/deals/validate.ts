@@ -1,5 +1,11 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
+import {
+  sendJson,
+  parseJsonBody,
+  PayloadTooLargeError,
+  InvalidJsonError,
+} from '../../src/server/apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
 
 interface DealValidationBody {
   brand_name?: unknown;
@@ -117,29 +123,41 @@ export function validateDealData(data: DealValidationBody): { valid: boolean; er
 }
 
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'POST') {
-    res.setHeader?.('Allow', 'POST');
-    return sendJson(res, 405, { error: 'Method not allowed' });
+  try {
+    if (req.method !== 'POST') {
+      res.setHeader?.('Allow', 'POST');
+      return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    const clientIp = getClientIp(req);
+    if (await enforceRateLimit(req, res, clientIp, { limit: 120, windowMs: 60000, prefix: 'deal-validate-ip' })) {
+      return;
+    }
+
+    // Authenticate user request
+    const authHeader = req.headers?.authorization || req.headers?.Authorization;
+    const user = await authenticateRequest(authHeader);
+
+    if (!user) {
+      return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
+    }
+
+    if (await enforceRateLimit(req, res, user.id, { limit: 60, windowMs: 60000, prefix: 'deal-validate' })) {
+      return;
+    }
+
+    const body = await parseJsonBody(req, 64 * 1024);
+    const validation = validateDealData(body || {});
+    if (!validation.valid) {
+      return sendJson(res, 400, { error: validation.error });
+    }
+
+    return sendJson(res, 200, { valid: true });
+  } catch (error: any) {
+    if (error instanceof PayloadTooLargeError || error instanceof InvalidJsonError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
+    console.error('[DealGuard API Error: /api/deals/validate]:', error?.message || error);
+    return sendJson(res, 500, { error: 'Failed to validate deal data.' });
   }
-
-  // Authenticate user request
-  const authHeader = req.headers?.authorization || req.headers?.Authorization;
-  const user = await authenticateRequest(authHeader);
-
-  if (!user) {
-    return sendJson(res, 401, { error: 'Authentication required. Please log in.' });
-  }
-
-  const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
-  if (enforceRateLimit(req, res, user.id, { limit: 60, windowMs: 60000, prefix: 'deal-validate' })) {
-    return;
-  }
-
-  const body = await parseJsonBody(req);
-  const validation = validateDealData(body || {});
-  if (!validation.valid) {
-    return sendJson(res, 400, { error: validation.error });
-  }
-
-  return sendJson(res, 200, { valid: true });
 }

@@ -1,5 +1,5 @@
 import { authenticateRequest } from '../src/server/supabaseAdmin.js';
-import { getSubscriptionStatus } from '../src/server/subscriptionService.js';
+import { getSubscriptionStatus, SubscriptionServiceError } from '../src/server/subscriptionService.js';
 import {
   analyzeCompetitorContent,
   findContentGaps,
@@ -7,15 +7,26 @@ import {
   buildScript,
   generateContentStrategy,
 } from '../src/server/contentAnalyzer.js';
-import { sendJson, parseJsonBody } from '../src/server/apiUtils.js';
-import { enforceRateLimit } from '../src/server/rateLimiter.js';
-import { validateSafeUrl, safeFetchUrl } from '../src/server/ssrfGuard.js';
+import {
+  sendJson,
+  parseJsonBody,
+  PayloadTooLargeError,
+  InvalidJsonError,
+} from '../src/server/apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../src/server/rateLimiter.js';
+import { safeFetchUrl } from '../src/server/ssrfGuard.js';
 
 export default async function handler(req: any, res: any) {
   try {
     if (req.method !== 'POST') {
       res.setHeader?.('Allow', 'POST');
       return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    // Pre-auth IP rate limit before Supabase JWT verification
+    const clientIp = getClientIp(req);
+    if (await enforceRateLimit(req, res, clientIp, { limit: 60, windowMs: 60000, prefix: 'content-ip' })) {
+      return;
     }
 
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
@@ -26,7 +37,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // Rate Limiting: Max 30 content intelligence requests per minute per user
-    if (enforceRateLimit(req, res, user.id, { limit: 30, windowMs: 60000, prefix: 'content' })) {
+    if (await enforceRateLimit(req, res, user.id, { limit: 30, windowMs: 60000, prefix: 'content' })) {
       return;
     }
 
@@ -39,7 +50,7 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const body = await parseJsonBody(req);
+    const body = await parseJsonBody(req, 512 * 1024);
     const cleanStr = (val: unknown, maxLen: number): string =>
       typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
     const mode = cleanStr(body?.mode, 32).toLowerCase();
@@ -55,11 +66,10 @@ export default async function handler(req: any, res: any) {
         let content = cleanStr(body?.content ?? body?.transcript, 50000);
         const candidateUrl = cleanStr(body?.url ?? body?.competitorUrl, 2048);
 
-        // SSRF-safe URL fetching if URL is provided directly or passed as content
+        // SSRF-safe URL fetching with single DNS resolution & IP pinning
         if (candidateUrl || /^https?:\/\//i.test(content)) {
           const targetUrl = candidateUrl || content;
           try {
-            await validateSafeUrl(targetUrl);
             const fetched = await safeFetchUrl(targetUrl, {
               maxRedirects: 3,
               maxSizeBytes: 1024 * 512, // 512KB max
@@ -224,6 +234,12 @@ export default async function handler(req: any, res: any) {
         });
     }
   } catch (error: any) {
+    if (error instanceof PayloadTooLargeError || error instanceof InvalidJsonError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
+    if (error instanceof SubscriptionServiceError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
     const statusCode = error?.status || (error?.retryable ? 503 : 500);
     console.error(`[DealGuard API Error: /api/content]: ${error?.message || error}`);
     const safeMessage =

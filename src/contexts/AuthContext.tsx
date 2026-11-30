@@ -22,6 +22,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const DEMO_USER_KEY = 'dealguard_demo_user';
+const ALLOW_LOCAL_DEMO = !import.meta.env.PROD && !isSupabaseConfigured;
 
 function isNetworkFetchError(rawMessage: string | undefined): boolean {
   const lower = (rawMessage || '').trim().toLowerCase();
@@ -45,8 +46,8 @@ function getSupabaseHostname(): string {
   return 'Supabase';
 }
 
-function formatServerHealthFailure(code: string, host?: string | null, httpStatus?: number): string {
-  const displayHost = host || getSupabaseHostname();
+function formatServerHealthFailure(code: string, httpStatus?: number): string {
+  const displayHost = getSupabaseHostname();
   switch (code) {
     case 'ORIGIN_DOWN':
       return `Authentication server (${displayHost}) is currently unreachable${httpStatus ? ` (Error ${httpStatus})` : ''}. Even if your project shows Active in the Supabase Dashboard, please pause and restore the project in Supabase Settings → General or check status.supabase.com.`;
@@ -55,7 +56,7 @@ function formatServerHealthFailure(code: string, host?: string | null, httpStatu
     case 'TIMEOUT':
       return `Authentication server (${displayHost}) timed out while responding. Please try again in a moment.`;
     case 'NOT_CONFIGURED':
-      return 'Authentication server URL is not configured properly on the server. Please verify SUPABASE_URL and VITE_SUPABASE_URL.';
+      return 'Authentication service configuration is incomplete on the server. Please check deployment settings.';
     default:
       return `Unable to reach authentication server (${displayHost})${httpStatus ? ` (HTTP ${httpStatus})` : ''}. Please verify your Supabase project status and try again.`;
   }
@@ -81,15 +82,15 @@ async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?:
       });
 
       const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.toLowerCase().includes('application/json')) {
+      if (res.status !== 404 && res.status !== 429 && contentType.toLowerCase().includes('application/json')) {
         const data = await res.json();
         if (data && data.ok === false) {
           return {
             ok: false,
-            errorMessage: formatServerHealthFailure(data.code, data.host, data.httpStatus),
+            errorMessage: formatServerHealthFailure(data.code, data.httpStatus),
           };
         }
-        if (data && data.ok === true) {
+        if (res.ok && data && data.ok === true) {
           serverProbeSucceeded = true;
         }
       }
@@ -114,12 +115,12 @@ async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?:
       if ([521, 502, 503, 504].includes(res.status)) {
         return {
           ok: false,
-          errorMessage: formatServerHealthFailure('ORIGIN_DOWN', host, res.status),
+          errorMessage: formatServerHealthFailure('ORIGIN_DOWN', res.status),
         };
       }
       return {
         ok: false,
-        errorMessage: formatServerHealthFailure('AUTH_ERROR', host, res.status),
+        errorMessage: formatServerHealthFailure('AUTH_ERROR', res.status),
       };
     }
 
@@ -130,7 +131,7 @@ async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?:
         ok: false,
         errorMessage: serverProbeSucceeded
           ? `Your browser timed out connecting directly to ${host}, even though the server is online. Your ISP or network may be blocking Supabase—try switching DNS to 1.1.1.1 / 8.8.8.8 or using a different network.`
-          : formatServerHealthFailure('TIMEOUT', host),
+          : formatServerHealthFailure('TIMEOUT'),
       };
     }
 
@@ -167,7 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Helper to fetch/create profile
   const fetchOrCreateProfile = async (currentUser: User) => {
-    if (!isSupabaseConfigured) {
+    if (ALLOW_LOCAL_DEMO) {
       setProfile({
         id: currentUser.id,
         user_id: currentUser.id,
@@ -175,6 +176,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: currentUser.email || '',
         created_at: new Date().toISOString(),
       });
+      return;
+    }
+
+    if (!isSupabaseConfigured) {
+      setProfile(null);
       return;
     }
 
@@ -231,27 +237,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      // Check local storage for demo user
-      const stored = localStorage.getItem(DEMO_USER_KEY);
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          setUser(parsed);
-          setSession(createDemoSession(parsed));
-          setProfile({
-            id: parsed.id,
-            user_id: parsed.id,
-            full_name: parsed.user_metadata?.full_name || 'Creator',
-            email: parsed.email,
-            created_at: new Date().toISOString(),
-          });
-        } catch {
-          // ignore
+      if (ALLOW_LOCAL_DEMO) {
+        // Local development sandbox only
+        const stored = localStorage.getItem(DEMO_USER_KEY);
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            setUser(parsed);
+            setSession(createDemoSession(parsed));
+            setProfile({
+              id: parsed.id,
+              user_id: parsed.id,
+              full_name: parsed.user_metadata?.full_name || 'Creator',
+              email: parsed.email,
+              created_at: new Date().toISOString(),
+            });
+          } catch {
+            // ignore
+          }
         }
+      } else {
+        // Ensure stale demo credentials never persist in production
+        localStorage.removeItem(DEMO_USER_KEY);
       }
       setLoading(false);
       return;
     }
+
+    // Clear any leftover local demo key when real Supabase is configured
+    localStorage.removeItem(DEMO_USER_KEY);
 
     // Real Supabase session initialization
     let trackedUserId: string | null = null;
@@ -294,12 +308,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signInWithEmail = async (email: string, password: string) => {
+    const normalizedEmail = email.trim().toLowerCase();
+
     if (!isSupabaseConfigured) {
-      // Demo authentication
+      if (!ALLOW_LOCAL_DEMO) {
+        return { error: 'Authentication service is not configured for this environment.' };
+      }
+      // Demo authentication (local dev only)
       const demoUser = {
-        id: 'demo-user-' + email.replace(/[^a-zA-Z0-9]/g, ''),
-        email,
-        user_metadata: { full_name: email.split('@')[0] },
+        id: 'demo-user-' + normalizedEmail.replace(/[^a-zA-Z0-9]/g, ''),
+        email: normalizedEmail,
+        user_metadata: { full_name: normalizedEmail.split('@')[0] },
       } as unknown as User;
       localStorage.setItem(DEMO_USER_KEY, JSON.stringify(demoUser));
       setUser(demoUser);
@@ -308,26 +327,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: demoUser.id,
         user_id: demoUser.id,
         full_name: demoUser.user_metadata?.full_name || 'Creator',
-        email,
+        email: normalizedEmail,
         created_at: new Date().toISOString(),
       });
       return { error: null };
     }
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
-      if (error) {
-        if (isNetworkFetchError(error.message)) {
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 503) {
           const diag = await diagnoseAuthReachability();
           if (!diag.ok && diag.errorMessage) {
             return { error: diag.errorMessage };
           }
         }
-        return { error: formatAuthNetworkError(error.message, 'Unable to sign in. Please check your credentials.') };
+        return { error: data?.error || 'Unable to sign in. Please check your credentials.' };
       }
+
+      if (data?.session?.access_token && data?.session?.refresh_token) {
+        const { error: sessionErr } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (sessionErr) {
+          return { error: sessionErr.message || 'Failed to establish login session.' };
+        }
+      }
+
       return { error: null };
     } catch (err: unknown) {
       const rawMsg = (err as Error)?.message;
@@ -342,11 +375,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signUpWithEmail = async (fullName: string, email: string, password: string) => {
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = fullName.trim();
 
     if (!isSupabaseConfigured) {
-      // Demo signup
+      if (!ALLOW_LOCAL_DEMO) {
+        return { error: 'Authentication service is not configured for this environment.' };
+      }
+      // Demo signup (local dev only)
       const demoUser = {
         id: 'demo-user-' + Math.random().toString(36).substring(2, 9),
         email: trimmedEmail,
@@ -366,54 +402,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-        options: {
-          data: {
-            full_name: trimmedName,
-          },
-          emailRedirectTo: `${window.location.origin}/activate`,
-        },
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          password,
+        }),
       });
 
-      if (error) {
-        const errorMsg = error.message?.toLowerCase() || '';
-        if (
-          errorMsg.includes('already registered') ||
-          errorMsg.includes('user already registered') ||
-          errorMsg.includes('email_exists')
-        ) {
-          return { error: 'An account with this email already exists. Please sign in instead.' };
-        }
-        if (isNetworkFetchError(error.message)) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 503) {
           const diag = await diagnoseAuthReachability();
           if (!diag.ok && diag.errorMessage) {
             return { error: diag.errorMessage };
           }
         }
-        return { error: formatAuthNetworkError(error.message, 'Failed to create account.') };
+        return { error: data?.error || 'Failed to create account.' };
       }
 
-      // Supabase GoTrue returns an empty identities array if the email is already registered
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        return { error: 'An account with this email already exists. Please sign in instead.' };
-      }
-
-      const needsVerification = !data.session && !data.user?.email_confirmed_at;
-
-      if (data.session) {
-        setSession(data.session);
-      }
-
-      if (data.user) {
-        setUser(data.user);
-        if (data.session) {
+      if (data?.session?.access_token && data?.session?.refresh_token) {
+        const { error: sessionErr } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (sessionErr) {
+          return { error: sessionErr.message || 'Account created, but failed to initialize session.' };
+        }
+        if (data.user) {
+          setUser(data.user);
           await fetchOrCreateProfile(data.user);
         }
+        return { error: null, needsVerification: false };
       }
 
-      return { error: null, needsVerification };
+      return { error: null, needsVerification: true };
     } catch (err: unknown) {
       const rawMsg = (err as Error)?.message;
       if (isNetworkFetchError(rawMsg)) {
@@ -428,6 +453,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithGoogle = async () => {
     if (!isSupabaseConfigured) {
+      if (!ALLOW_LOCAL_DEMO) {
+        return { error: 'Authentication service is not configured for this environment.' };
+      }
       const demoUser = {
         id: 'demo-google-user',
         email: 'creator@gmail.com',
@@ -483,6 +511,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return { error: 'Not authenticated' };
 
     if (!isSupabaseConfigured) {
+      if (!ALLOW_LOCAL_DEMO) {
+        return { error: 'Authentication service is not configured for this environment.' };
+      }
       const updatedUser = {
         ...user,
         user_metadata: { ...user.user_metadata, full_name: fullName },
@@ -519,7 +550,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isEmailVerified: boolean = !user
     ? false
-    : !isSupabaseConfigured
+    : ALLOW_LOCAL_DEMO
     ? true
     : Boolean(
         user.email_confirmed_at ||
@@ -528,23 +559,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
 
   const resendVerificationEmail = async (email?: string): Promise<{ error: string | null }> => {
-    const targetEmail = email || user?.email;
+    const targetEmail = (email || user?.email || '').trim().toLowerCase();
     if (!targetEmail) {
       return { error: 'No email address provided.' };
     }
     if (!isSupabaseConfigured) {
-      return { error: null };
+      return ALLOW_LOCAL_DEMO
+        ? { error: null }
+        : { error: 'Authentication service is not configured for this environment.' };
     }
     try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email: targetEmail,
-        options: {
-          emailRedirectTo: `${window.location.origin}/activate`,
-        },
+      const res = await fetch('/api/auth/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail }),
       });
-      if (error) {
-        return { error: formatAuthNetworkError(error.message, 'Failed to resend verification email.') };
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { error: data?.error || 'Failed to resend verification email.' };
       }
       return { error: null };
     } catch (err: unknown) {

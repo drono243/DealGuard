@@ -1,12 +1,26 @@
 import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { verifySubscriptionAuthorization } from '../../src/server/subscriptionService.js';
-import { sendJson, parseJsonBody } from '../../src/server/apiUtils.js';
+import {
+  verifySubscriptionAuthorization,
+  SubscriptionServiceError,
+} from '../../src/server/subscriptionService.js';
+import {
+  sendJson,
+  parseJsonBody,
+  PayloadTooLargeError,
+  InvalidJsonError,
+} from '../../src/server/apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
 
 export default async function handler(req: any, res: any) {
   try {
     if (req.method !== 'POST') {
       res.setHeader?.('Allow', 'POST');
       return sendJson(res, 405, { error: 'Method not allowed' });
+    }
+
+    const clientIp = getClientIp(req);
+    if (await enforceRateLimit(req, res, clientIp, { limit: 30, windowMs: 60000, prefix: 'sub-verify-ip' })) {
+      return;
     }
 
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
@@ -17,12 +31,11 @@ export default async function handler(req: any, res: any) {
     }
 
     // Rate Limiting: Max 20 verification attempts per minute per user
-    const { enforceRateLimit } = await import('../../src/server/rateLimiter.js');
-    if (enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'sub-verify' })) {
+    if (await enforceRateLimit(req, res, user.id, { limit: 20, windowMs: 60000, prefix: 'sub-verify' })) {
       return;
     }
 
-    const body = await parseJsonBody(req);
+    const body = await parseJsonBody(req, 64 * 1024);
     const { paymentId, subscriptionId, signature } = body || {};
 
     if (!paymentId || !subscriptionId || !signature) {
@@ -59,9 +72,15 @@ export default async function handler(req: any, res: any) {
 
     return sendJson(res, 200, result);
   } catch (error: any) {
-    console.error('[DealGuard API Error: /api/subscription/verify]:', error);
-    return sendJson(res, 400, {
-      error: error?.message || 'Verification failed',
+    if (error instanceof PayloadTooLargeError || error instanceof InvalidJsonError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
+    if (error instanceof SubscriptionServiceError) {
+      return sendJson(res, error.status, { error: error.message, code: error.code });
+    }
+    console.error('[DealGuard API Error: /api/subscription/verify]:', error?.message || error);
+    return sendJson(res, 503, {
+      error: 'Unable to verify subscription payment right now. Please try again shortly.',
     });
   }
 }

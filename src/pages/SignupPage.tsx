@@ -81,8 +81,8 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+    if (password.length < 10) {
+      setErrorMessage('Password must be at least 10 characters long.');
       return;
     }
 
@@ -102,10 +102,8 @@ export const SignupPage: React.FC = () => {
 
       if (result.error) {
         const err = result.error.toLowerCase();
-        if (err.includes('already registered') || err.includes('already exists') || err.includes('email_exists')) {
-          setErrorMessage('An account with this email already exists. Please sign in instead.');
-        } else if (err.includes('rate limit') || err.includes('over_email_send_rate_limit')) {
-          setErrorMessage('Email rate limit reached. Please wait a few moments or log in directly if you already signed up.');
+        if (err.includes('rate limit') || err.includes('over_email_send_rate_limit') || err.includes('too many')) {
+          setErrorMessage('Too many verification requests. Please wait a few moments or sign in if you already registered.');
         } else {
           setErrorMessage(result.error);
         }
@@ -128,7 +126,7 @@ export const SignupPage: React.FC = () => {
     if (error) {
       setResendMessage(error);
     } else {
-      setResendMessage('Verification email resent! Check your inbox and spam folder.');
+      setResendMessage('If an unconfirmed account exists for this email, a verification link has been sent.');
     }
   };
 
@@ -229,8 +227,8 @@ export const SignupPage: React.FC = () => {
                 </p>
               </div>
 
-              {/* Local Sandbox Mode Notice */}
-              {!isConfigured && (
+              {/* Local Sandbox Mode Notice (development only) */}
+              {!isConfigured && !import.meta.env.PROD && (
                 <div className="mb-5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
                   <div>
@@ -256,7 +254,7 @@ export const SignupPage: React.FC = () => {
                   <div className="space-y-2">
                     <h3 className="text-lg font-semibold text-white">Check your email</h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      We sent a confirmation link to <span className="font-medium text-white">{email}</span>. Click the link in your email to verify your address and start your 7-day free trial.
+                      If <span className="font-medium text-white">{email}</span> can be registered, we sent a confirmation link to your inbox. If you already have an account, please sign in instead.
                     </p>
                   </div>
 
@@ -332,7 +330,8 @@ export const SignupPage: React.FC = () => {
                       id="signup-password"
                       type="password"
                       required
-                      placeholder="At least 6 characters"
+                      minLength={10}
+                      placeholder="At least 10 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/90 border border-white/[0.1] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400 transition-colors"

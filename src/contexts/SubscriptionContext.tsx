@@ -62,9 +62,23 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
+    const defaultClosedState: SubscriptionStatusResponse = {
+      status: 'NO_SUBSCRIPTION',
+      rawStatus: null,
+      isPremium: false,
+      trialEnd: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      subscriptionId: null,
+      planName: 'DealGuard Pro',
+      amount: 399,
+      hasUsedTrial: false,
+    };
+
     try {
       const res = await fetch('/api/subscription/status', {
         headers: getAuthHeaders(),
+        cache: 'no-store',
       });
 
       if (res.ok) {
@@ -74,43 +88,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
           localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
         } catch {}
       } else {
-        const isAuthRejected = res.status === 401 || res.status === 403;
-        if (isAuthRejected) {
+        // Fail closed: clear cached entitlement on auth rejection or unverified status
+        if (res.status === 401 || res.status === 403) {
           try {
             localStorage.removeItem(`dealguard_sub_${user.id}`);
           } catch {}
         }
-
-        // Fallback to local cache ONLY on transient 5xx/server errors (never on 401/403 auth rejection)
-        let restored = false;
-        if (!isAuthRejected && res.status >= 500) {
-          try {
-            const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
-            if (cachedStr) {
-              const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-              setSubscription(cached);
-              restored = true;
-            }
-          } catch {}
-        }
-
-        if (!restored) {
-          setSubscription({
-            status: 'NO_SUBSCRIPTION',
-            rawStatus: null,
-            isPremium: false,
-            trialEnd: null,
-            currentPeriodEnd: null,
-            cancelAtPeriodEnd: false,
-            subscriptionId: null,
-            planName: 'DealGuard Pro',
-            amount: 399,
-            hasUsedTrial: false,
-          });
-        }
+        setSubscription(defaultClosedState);
       }
     } catch (err) {
       console.error('Failed to fetch subscription status:', err);
+      setSubscription(defaultClosedState);
     }
   }, [user?.id, getAuthHeaders]);
 
@@ -124,23 +112,8 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
-    // Try user-specific cached subscription immediately to avoid any screen flicker or blocking delay
-    let hasLocalCache = false;
-    try {
-      const cachedStr = localStorage.getItem(`dealguard_sub_${user.id}`);
-      if (cachedStr) {
-        const cached: SubscriptionStatusResponse = JSON.parse(cachedStr);
-        setSubscription(cached);
-        hasLocalCache = true;
-      }
-    } catch {}
-
-    // If local cache already exists, unblock initial screen immediately
-    if (hasLocalCache) {
-      setBootstrapping(false);
-    }
-
     let isMounted = true;
+    setBootstrapping(true);
     const initSub = async () => {
       try {
         await refreshSubscription();
@@ -254,16 +227,10 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (!createRes.ok) {
         const technicalError = createData?.details || createData?.error || 'Failed to initiate subscription upgrade';
         if (
-          technicalError.includes('RAZORPAY_KEY_ID') ||
-          technicalError.includes('RAZORPAY_KEY_SECRET') ||
-          technicalError.includes('API credentials')
+          technicalError.includes('API credentials') ||
+          technicalError.includes('Plan ID is missing')
         ) {
-          console.error('[DealGuard Subscriptions] Missing keys:', technicalError);
-          throw new Error('Payment gateway configuration is missing (RAZORPAY_KEY_ID / SECRET). Please add your Razorpay API keys in environment settings.');
-        }
-        if (technicalError.includes('Plan ID is missing') || technicalError.includes('RAZORPAY_')) {
-          console.error('[DealGuard Subscriptions] Missing Plan:', technicalError);
-          throw new Error(technicalError);
+          throw new Error('Payment gateway configuration is incomplete on the server. Please try again later.');
         }
         throw new Error(technicalError);
       }

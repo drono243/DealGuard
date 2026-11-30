@@ -86,3 +86,58 @@ DROP TRIGGER IF EXISTS on_subscription_updated ON public.subscriptions;
 CREATE TRIGGER on_subscription_updated
   BEFORE UPDATE ON public.subscriptions
   FOR EACH ROW EXECUTE FUNCTION public.handle_subscription_updated_at();
+
+-- 8. Shared Serverless Rate Limiting Table & Atomic RPC
+CREATE TABLE IF NOT EXISTS public.rate_limits (
+  key TEXT PRIMARY KEY,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT now(),
+  count INTEGER NOT NULL DEFAULT 1
+);
+
+ALTER TABLE public.rate_limits ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.check_rate_limit(
+  p_key TEXT,
+  p_limit INTEGER,
+  p_window_ms INTEGER
+)
+RETURNS TABLE(allowed BOOLEAN, remaining INTEGER, retry_after_sec INTEGER)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_now TIMESTAMPTZ := clock_timestamp();
+  v_window_interval INTERVAL := (p_window_ms || ' milliseconds')::INTERVAL;
+  v_count INTEGER;
+  v_window_start TIMESTAMPTZ;
+  v_retry INTEGER;
+BEGIN
+  DELETE FROM public.rate_limits
+  WHERE window_start < v_now - INTERVAL '1 hour';
+
+  INSERT INTO public.rate_limits AS rl (key, window_start, count)
+  VALUES (p_key, v_now, 1)
+  ON CONFLICT (key) DO UPDATE
+  SET
+    count = CASE
+      WHEN rl.window_start + v_window_interval <= v_now THEN 1
+      ELSE rl.count + 1
+    END,
+    window_start = CASE
+      WHEN rl.window_start + v_window_interval <= v_now THEN v_now
+      ELSE rl.window_start
+    END
+  RETURNING rl.count, rl.window_start INTO v_count, v_window_start;
+
+  IF v_count > p_limit THEN
+    v_retry := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_window_start + v_window_interval) - v_now)))::INTEGER);
+    RETURN QUERY SELECT FALSE, 0, v_retry;
+  ELSE
+    RETURN QUERY SELECT TRUE, GREATEST(0, p_limit - v_count), 0;
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
