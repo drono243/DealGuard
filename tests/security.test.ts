@@ -780,6 +780,35 @@ test(
   )
 );
 
+test(
+  'signup proceeds with VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY even if SUPABASE_SERVICE_ROLE_KEY is unset, while admin config stays fail-closed',
+  withEnv(
+    {
+      NODE_ENV: 'production',
+      SUPABASE_URL: undefined,
+      VITE_SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: undefined,
+      SUPABASE_ANON_KEY: undefined,
+      VITE_SUPABASE_ANON_KEY: 'test-anon-key',
+    },
+    async () => {
+      // Admin config must still report false when service role key is missing
+      assert.equal(getServerSupabaseConfig().configured, false);
+
+      const shortPwRes = createMockRes();
+      await signupHandler(
+        createMockReq({
+          method: 'POST',
+          body: { fullName: 'Jane', email: 'jane@example.com', password: 'shortpw9' },
+        }),
+        shortPwRes
+      );
+      assert.equal(shortPwRes.statusCode, 400);
+      assert.match(shortPwRes.body.error, /10/);
+    }
+  )
+);
+
 // ============================================================================
 // 5. Vercel Hobby Plan Serverless Function Budget & Consolidated Dispatchers
 // ============================================================================

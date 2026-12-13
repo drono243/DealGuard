@@ -58,6 +58,14 @@ export function isServerSupabaseConfigured(): boolean {
   return getServerSupabaseConfig().configured;
 }
 
+export function isServerAuthClientConfigured(): boolean {
+  const cfg = getServerSupabaseConfig();
+  const hasValidUrl = Boolean(cfg.url && cfg.url !== 'https://your-project-id.supabase.co');
+  const hasValidAnon = Boolean(cfg.anonKey && cfg.anonKey !== 'your-anon-public-key');
+  const hasValidService = Boolean(cfg.serviceRoleKey && cfg.serviceRoleKey !== 'your-service-role-key');
+  return hasValidUrl && (hasValidAnon || hasValidService);
+}
+
 export function assertServerSupabaseConfigured(): void {
   const { configured } = getServerSupabaseConfig();
   if (!configured) {
@@ -108,7 +116,10 @@ export function getSupabaseAdmin(): SupabaseClient {
  */
 export function getServerAuthClient(): SupabaseClient {
   const cfg = getServerSupabaseConfig();
-  const keyToUse = cfg.anonKey || cfg.serviceRoleKey;
+  const validAnon = cfg.anonKey && cfg.anonKey !== 'your-anon-public-key' ? cfg.anonKey : '';
+  const validService =
+    cfg.serviceRoleKey && cfg.serviceRoleKey !== 'your-service-role-key' ? cfg.serviceRoleKey : '';
+  const keyToUse = validAnon || validService;
   if (!cfg.url || cfg.url === 'https://your-project-id.supabase.co' || !keyToUse) {
     throw new Error('Authentication server credentials are not configured.');
   }

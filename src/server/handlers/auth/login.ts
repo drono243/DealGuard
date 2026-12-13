@@ -1,6 +1,6 @@
 import {
   getServerAuthClient,
-  isServerSupabaseConfigured,
+  isServerAuthClientConfigured,
 } from '../../supabaseAdmin.js';
 import {
   sendJson,
@@ -36,9 +36,10 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    if (!isServerSupabaseConfigured()) {
+    if (!isServerAuthClientConfigured()) {
       return sendJson(res, 503, {
-        error: 'Authentication server is not configured right now.',
+        error:
+          'Authentication server is not configured right now. Ensure SUPABASE_URL (or VITE_SUPABASE_URL) and VITE_SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are set in deployment settings.',
         code: 'AUTH_NOT_CONFIGURED',
       });
     }

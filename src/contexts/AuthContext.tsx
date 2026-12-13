@@ -56,7 +56,7 @@ function formatServerHealthFailure(code: string, httpStatus?: number): string {
     case 'TIMEOUT':
       return `Authentication server (${displayHost}) timed out while responding. Please try again in a moment.`;
     case 'NOT_CONFIGURED':
-      return 'Authentication service configuration is incomplete on the server. Please check deployment settings.';
+      return 'Server authentication configuration is incomplete (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server environment variables). Add them in Vercel Project Settings → Environment Variables and redeploy.';
     default:
       return `Unable to reach authentication server (${displayHost})${httpStatus ? ` (HTTP ${httpStatus})` : ''}. Please verify your Supabase project status and try again.`;
   }
@@ -342,7 +342,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 503) {
+        if (res.status === 503 && data?.code !== 'AUTH_NOT_CONFIGURED') {
           const diag = await diagnoseAuthReachability();
           if (!diag.ok && diag.errorMessage) {
             return { error: diag.errorMessage };
@@ -414,7 +414,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 503) {
+        if (res.status === 503 && data?.code !== 'AUTH_NOT_CONFIGURED') {
           const diag = await diagnoseAuthReachability();
           if (!diag.ok && diag.errorMessage) {
             return { error: diag.errorMessage };
