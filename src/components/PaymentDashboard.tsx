@@ -30,11 +30,11 @@ export const PaymentDashboard: React.FC<PaymentDashboardProps> = ({ onActionClic
             <div className="mt-6 flex flex-col space-y-2.5 text-xs text-zinc-400">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                <span>Instant automated overdue calculations based on delivery timestamps</span>
+                <span>Clear overdue visibility calculated from your agreed due dates</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                <span>One-click polite invoice nudge templates ready to send</span>
+                <span>Polite invoice nudge drafts ready to copy—brands pay you directly</span>
               </div>
             </div>
 
@@ -104,7 +104,7 @@ export const PaymentDashboard: React.FC<PaymentDashboardProps> = ({ onActionClic
                   <div className="text-lg font-semibold font-mono text-zinc-100 mt-1">
                     ₹42,000
                   </div>
-                  <div className="text-[10px] text-zinc-400 mt-0.5">Settled to bank</div>
+                  <div className="text-[10px] text-zinc-400 mt-0.5">Marked paid by creator</div>
                 </div>
               </div>
 
@@ -122,7 +122,7 @@ export const PaymentDashboard: React.FC<PaymentDashboardProps> = ({ onActionClic
                   </div>
                   <div className="text-right">
                     <div className="font-mono font-semibold text-zinc-100">₹12,000</div>
-                    <span className="text-[10px] text-amber-400">Send reminder #2</span>
+                    <span className="text-[10px] text-amber-400">Prepare reminder draft</span>
                   </div>
                 </div>
 
@@ -138,7 +138,7 @@ export const PaymentDashboard: React.FC<PaymentDashboardProps> = ({ onActionClic
                   </div>
                   <div className="text-right">
                     <div className="font-mono font-semibold text-zinc-100">₹8,500</div>
-                    <span className="text-xs text-zinc-400">Scheduled auto-alert</span>
+                    <span className="text-xs text-zinc-400">Scheduled alert</span>
                   </div>
                 </div>
               </div>

@@ -110,6 +110,8 @@ async function startServer() {
   app.post('/api/deals/validate', lazy(() => import('./api/deals/validate.js')));
   app.post('/api/deals/analyze-terms', lazy(() => import('./api/deals/analyze-terms.js')));
   app.post('/api/deals/extract-pdf', lazy(() => import('./api/deals/extract-pdf.js')));
+  app.post('/api/deals/extract-deal', lazy(() => import('./api/deals/extract-deal.js')));
+  app.post('/api/account/delete', lazy(() => import('./api/account/delete.js')));
   app.post('/api/content', lazy(() => import('./api/content.js')));
 
   // Health & auth diagnostic endpoint

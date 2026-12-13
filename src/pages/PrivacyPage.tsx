@@ -124,24 +124,24 @@ export const PrivacyPage: React.FC = () => {
           5. Third-Party Infrastructure & Subprocessors
         </h2>
         <p>
-          We partner with industry-standard, SOC-2 and ISO-compliant infrastructure providers:
+          DealGuard relies on established cloud, database, payment, and AI service providers:
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
             <p className="font-semibold text-white mb-1">Supabase</p>
-            <p className="text-zinc-400">Database hosting, user authentication, and Postgres Row Level Security (RLS) enforcement.</p>
+            <p className="text-zinc-400">PostgreSQL database hosting, user authentication, and Row Level Security (RLS) enforcement.</p>
           </div>
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
             <p className="font-semibold text-white mb-1">Razorpay</p>
-            <p className="text-zinc-400">PCI-DSS compliant payment processing, e-mandates, UPI, and recurring subscription billing.</p>
+            <p className="text-zinc-400">Hosted payment checkout, UPI/card mandates, and recurring subscription billing.</p>
           </div>
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
             <p className="font-semibold text-white mb-1">Google Gemini API (Google LLC)</p>
-            <p className="text-zinc-400">Natural language processing for automated contract clause analysis and creator content intelligence, subject to Google&rsquo;s Paid or Unpaid Gemini API Data Terms depending on project billing configuration.</p>
+            <p className="text-zinc-400">Language model processing for contract term checks, deal field extraction, and creator content analysis, subject to Google&rsquo;s Gemini API Data Terms.</p>
           </div>
           <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-            <p className="font-semibold text-white mb-1">Vercel & Cloudflare</p>
-            <p className="text-zinc-400">Secure application hosting, edge SSL/TLS encryption, and automated distributed DDoS mitigation.</p>
+            <p className="font-semibold text-white mb-1">Vercel</p>
+            <p className="text-zinc-400">Application hosting, HTTPS/TLS edge transport encryption, and serverless API execution.</p>
           </div>
         </div>
       </section>
@@ -150,20 +150,20 @@ export const PrivacyPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-purple-400" />
-          6. Security & Row-Level Data Isolation
+          6. Security &amp; Row-Level Data Isolation
         </h2>
         <p>
-          We employ defense-in-depth security measures to protect your creator data:
+          We implement clear technical safeguards for your creator workspace:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
           <li>
-            <strong className="text-white">Strict Row Level Security (RLS):</strong> Every deal, invoice, deliverable, and contract record in our PostgreSQL database is cryptographically segregated by user ID. No other user can query or view your workspace records.
+            <strong className="text-white">Strict Row Level Security (RLS):</strong> Every deal, invoice, and deliverable record in PostgreSQL is isolated by authenticated user ID so other users cannot query or view your records.
           </li>
           <li>
-            <strong className="text-white">Encryption in Transit & at Rest:</strong> All traffic between your browser and our servers uses TLS 1.3 encryption. Storage volumes and database snapshots are encrypted at rest with AES-256.
+            <strong className="text-white">HTTPS Encryption &amp; Provider-Managed Storage Encryption:</strong> Browser-to-server traffic uses HTTPS/TLS transport encryption, and database storage is protected with cloud provider-managed encryption at rest.
           </li>
           <li>
-            <strong className="text-white">In-Memory PDF Extraction:</strong> Uploaded PDF files are buffered into ephemeral memory for character extraction and are discarded promptly upon processing completion.
+            <strong className="text-white">Ephemeral In-Memory PDF Extraction:</strong> Uploaded PDF contract files are parsed in temporary server memory to extract plain text and are discarded immediately after extraction rather than stored as raw files in DealGuard.
           </li>
         </ul>
       </section>
@@ -172,14 +172,15 @@ export const PrivacyPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <Trash2 className="w-4 h-4 text-rose-400" />
-          7. Data Retention & Deletion Rights
+          7. Data Retention, Export &amp; Self-Service Deletion
         </h2>
         <p>
-          We retain your account and deal information for as long as your account remains open. You retain complete control over your data:
+          We retain your account and deal information while your account remains open. You have direct self-service control over your data:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
-          <li>You may edit or delete individual deals, deliverables, and contract analyses directly from your workspace at any time.</li>
-          <li>You may request complete account deletion and data scrubbing by contacting <a href="mailto:privacy@dealguard.app" className="text-amber-400 underline">privacy@dealguard.app</a>. Upon account closure, all associated deal records and database entries are permanently purged within 30 days.</li>
+          <li>You can export your deal records (CSV or JSON) and edit or delete individual deals directly inside the workspace at any time.</li>
+          <li>You can permanently delete your entire account directly inside <strong className="text-white">Settings → Danger Zone → Delete Account</strong>. Self-service deletion immediately cancels any active recurring Razorpay subscription, removes your deals, profile, and subscription records from our database, and deletes your login identity.</li>
+          <li>You may also reach <a href="mailto:privacy@dealguard.app" className="text-amber-400 underline">privacy@dealguard.app</a> for privacy assistance; encrypted infrastructure snapshots age out within 30 days.</li>
         </ul>
       </section>
 

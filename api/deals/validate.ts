@@ -14,6 +14,9 @@ interface DealValidationBody {
   deliverables?: unknown;
   payment_status?: unknown;
   deal_status?: unknown;
+  workflow_stage?: unknown;
+  closure_outcome?: unknown;
+  reminder_config?: unknown;
   notes?: unknown;
   usage_start_date?: unknown;
   usage_end_date?: unknown;
@@ -25,6 +28,24 @@ interface DealValidationBody {
 const ALLOWED_USAGE_TYPES = new Set(['none', 'organic', 'paid_ads', 'paid_and_organic']);
 const ALLOWED_PAYMENT_STATUSES = new Set(['pending', 'paid', 'overdue']);
 const ALLOWED_DEAL_STATUSES = new Set(['active', 'completed', 'cancelled']);
+const ALLOWED_WORKFLOW_STAGES = new Set([
+  'draft',
+  'active',
+  'delivered',
+  'invoice_sent',
+  'overdue',
+  'paid',
+  'rights_expiring',
+  'renewed',
+  'closed',
+  'cancelled',
+]);
+const ALLOWED_CLOSURE_OUTCOMES = new Set([
+  'paid_closed',
+  'renewed',
+  'cancelled_no_pay',
+  'archived',
+]);
 const ALLOWED_CURRENCIES = new Set(['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'SGD', 'AED']);
 
 export function validateDealData(data: DealValidationBody): { valid: boolean; error: string | null } {
@@ -59,6 +80,24 @@ export function validateDealData(data: DealValidationBody): { valid: boolean; er
   if (data.deal_status !== undefined && data.deal_status !== null) {
     if (typeof data.deal_status !== 'string' || !ALLOWED_DEAL_STATUSES.has(data.deal_status)) {
       return { valid: false, error: 'Invalid deal status specified.' };
+    }
+  }
+
+  if (data.workflow_stage !== undefined && data.workflow_stage !== null) {
+    if (typeof data.workflow_stage !== 'string' || !ALLOWED_WORKFLOW_STAGES.has(data.workflow_stage)) {
+      return { valid: false, error: 'Invalid workflow stage specified.' };
+    }
+  }
+
+  if (data.closure_outcome !== undefined && data.closure_outcome !== null) {
+    if (typeof data.closure_outcome !== 'string' || !ALLOWED_CLOSURE_OUTCOMES.has(data.closure_outcome)) {
+      return { valid: false, error: 'Invalid closure outcome specified.' };
+    }
+  }
+
+  if (data.reminder_config !== undefined && data.reminder_config !== null) {
+    if (typeof data.reminder_config !== 'object' || Array.isArray(data.reminder_config)) {
+      return { valid: false, error: 'Invalid reminder configuration object.' };
     }
   }
 

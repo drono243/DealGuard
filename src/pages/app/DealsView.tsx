@@ -1,35 +1,71 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Briefcase,
   Plus,
   Search,
   Trash2,
   Edit2,
-  ExternalLink,
-  ChevronRight,
-  Filter,
-  Calendar,
   Clock,
   Shield,
   CreditCard,
-  AlertCircle
+  Download,
+  Bell,
 } from 'lucide-react';
 import { useDeals } from '../../contexts/DealsContext';
 import { useRouter } from '../../contexts/RouterContext';
-import { DbDeal, DealStatus } from '../../types';
+import { DbDeal, ExtractedDealPrefill, WorkflowStage } from '../../types';
 import { AddDealModal } from '../../components/AddDealModal';
+import {
+  computeEffectiveDealStage,
+  exportDealsAsCsv,
+  REMINDER_DELIVERY_LABELS,
+  triggerFileDownload,
+} from '../../lib/dealLifecycle';
+
+type StageFilter = 'all' | WorkflowStage;
+
+const FILTER_OPTIONS: { id: StageFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'draft', label: 'Draft' },
+  { id: 'active', label: 'Active' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'invoice_sent', label: 'Invoice Sent' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'paid', label: 'Paid' },
+  { id: 'rights_expiring', label: 'Rights Expiring' },
+  { id: 'renewed', label: 'Renewed' },
+  { id: 'closed', label: 'Closed' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
 
 export const DealsView: React.FC = () => {
   const { deals, loading, deleteDeal } = useDeals();
   const { navigate } = useRouter();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | DealStatus>('all');
+  const [stageFilter, setStageFilter] = useState<StageFilter>('all');
   const [selectedDealForEdit, setSelectedDealForEdit] = useState<DbDeal | null>(null);
+  const [prefillForModal, setPrefillForModal] = useState<ExtractedDealPrefill | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const todayStr = new Date().toISOString().split('T')[0];
+
+  // Auto-open AddDealModal prefilled when navigating from Contract & Terms Checker
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('dealguard_deal_prefill');
+      if (raw) {
+        const parsed = JSON.parse(raw) as ExtractedDealPrefill;
+        sessionStorage.removeItem('dealguard_deal_prefill');
+        setSelectedDealForEdit(null);
+        setPrefillForModal(parsed);
+        setIsModalOpen(true);
+      }
+    } catch {
+      sessionStorage.removeItem('dealguard_deal_prefill');
+    }
+  }, []);
 
   const formatCurrency = (amount: number, currency: string = 'INR') => {
     return new Intl.NumberFormat('en-IN', {
@@ -71,14 +107,30 @@ export const DealsView: React.FC = () => {
     return { text: deal.follow_up_date, variant: 'neutral' as const };
   };
 
+  const getStageBadgeClass = (tone: 'danger' | 'warning' | 'success' | 'info' | 'neutral') => {
+    switch (tone) {
+      case 'danger':
+        return 'bg-rose-500/10 text-rose-300 border border-rose-500/20';
+      case 'warning':
+        return 'bg-amber-500/10 text-amber-300 border border-amber-500/20';
+      case 'success':
+        return 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
+      case 'info':
+        return 'bg-blue-500/10 text-blue-300 border border-blue-500/20';
+      default:
+        return 'bg-zinc-800 text-zinc-400 border border-white/[0.06]';
+    }
+  };
+
   const filteredDeals = deals.filter((deal) => {
     const matchesSearch =
       deal.brand_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (deal.deliverables && deal.deliverables.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    const matchesStatus = statusFilter === 'all' || deal.deal_status === statusFilter;
+    const effective = computeEffectiveDealStage(deal, todayStr);
+    const matchesStage = stageFilter === 'all' || effective.stage === stageFilter;
 
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStage;
   });
 
   const handleDelete = async (id: string, brand: string) => {
@@ -87,6 +139,12 @@ export const DealsView: React.FC = () => {
       await deleteDeal(id);
       setDeletingId(null);
     }
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportDealsAsCsv(deals);
+    const dateStamp = new Date().toISOString().split('T')[0];
+    triggerFileDownload(`dealguard-deals-${dateStamp}.csv`, csv, 'text/csv;charset=utf-8;');
   };
 
   return (
@@ -98,47 +156,61 @@ export const DealsView: React.FC = () => {
             Brand Deals
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Manage your sponsorships, rates, usage terms, and milestone dates.
+            Manage deliverables, invoice stages, usage windows, reminders, and renewals across every campaign.
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setSelectedDealForEdit(null);
-            setIsModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs sm:text-sm transition-all shadow-sm active:scale-[0.98] self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Deal</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {deals.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-white/[0.08] font-medium text-xs transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => {
+              setSelectedDealForEdit(null);
+              setPrefillForModal(null);
+              setIsModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs sm:text-sm transition-all shadow-sm active:scale-[0.98]"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Deal</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search deals by brand..."
+            placeholder="Search deals by brand or deliverable..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-xs sm:text-sm text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-medium">
-          {(['all', 'active', 'completed', 'cancelled'] as const).map((status) => (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-medium">
+          {FILTER_OPTIONS.map((opt) => (
             <button
-              key={status}
-              onClick={() => setStatusFilter(status)}
-              className={`px-3 py-1.5 rounded-lg capitalize transition-colors ${
-                statusFilter === status
+              key={opt.id}
+              onClick={() => setStageFilter(opt.id)}
+              className={`px-2.5 py-1.5 rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+                stageFilter === opt.id
                   ? 'bg-zinc-800 text-white font-semibold border border-white/[0.1]'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
               }`}
             >
-              {status}
+              {opt.label}
             </button>
           ))}
         </div>
@@ -157,19 +229,20 @@ export const DealsView: React.FC = () => {
           </div>
           <div className="space-y-1">
             <h3 className="text-base sm:text-lg font-semibold text-white">
-              {searchQuery ? 'No matching deals found' : 'Your deal tracker is empty.'}
+              {searchQuery || stageFilter !== 'all' ? 'No matching deals found' : 'Your deal tracker is empty.'}
             </h3>
             <p className="text-xs sm:text-sm text-zinc-400 max-w-sm mx-auto">
-              {searchQuery
-                ? 'Try a different search keyword or clear filters.'
-                : 'Add your first brand deal and we will start tracking the dates for you.'}
+              {searchQuery || stageFilter !== 'all'
+                ? 'Try a different search keyword or clear stage filters.'
+                : 'Add your first brand deal or import details from a PDF brief to get started.'}
             </p>
           </div>
-          {!searchQuery && (
+          {!searchQuery && stageFilter === 'all' && (
             <div>
               <button
                 onClick={() => {
                   setSelectedDealForEdit(null);
+                  setPrefillForModal(null);
                   setIsModalOpen(true);
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs transition-all"
@@ -186,6 +259,7 @@ export const DealsView: React.FC = () => {
             {filteredDeals.map((deal) => {
               const usage = getUsageStatus(deal);
               const followUp = getFollowUpStatus(deal);
+              const effective = computeEffectiveDealStage(deal, todayStr);
 
               return (
                 <div
@@ -194,7 +268,7 @@ export const DealsView: React.FC = () => {
                 >
                   {/* Brand and deliverables */}
                   <div className="space-y-1.5 flex-1">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5 flex-wrap">
                       <span
                         onClick={() => navigate(`/app/deals/${deal.id}`)}
                         className="text-base font-semibold text-zinc-100 hover:text-white cursor-pointer"
@@ -205,16 +279,17 @@ export const DealsView: React.FC = () => {
                         {formatCurrency(deal.deal_amount, deal.currency)}
                       </span>
                       <span
-                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded capitalize ${
-                          deal.deal_status === 'active'
-                            ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-                            : deal.deal_status === 'completed'
-                            ? 'bg-zinc-800 text-zinc-400'
-                            : 'bg-rose-500/10 text-rose-300'
-                        }`}
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded ${getStageBadgeClass(
+                          effective.tone
+                        )}`}
                       >
-                        {deal.deal_status}
+                        {effective.label}
                       </span>
+                      {deal.renewed_from_deal_id && (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-white/[0.08]">
+                          Renewal
+                        </span>
+                      )}
                     </div>
 
                     {deal.deliverables && (
@@ -273,6 +348,13 @@ export const DealsView: React.FC = () => {
                           </strong>
                         </span>
                       )}
+
+                      {deal.reminder_config?.enabled && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
+                          <Bell className="w-3 h-3" />
+                          <span>{REMINDER_DELIVERY_LABELS[deal.reminder_config.deliveryMethod]}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -288,6 +370,7 @@ export const DealsView: React.FC = () => {
                     <button
                       onClick={() => {
                         setSelectedDealForEdit(deal);
+                        setPrefillForModal(null);
                         setIsModalOpen(true);
                       }}
                       className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
@@ -318,8 +401,10 @@ export const DealsView: React.FC = () => {
         onClose={() => {
           setIsModalOpen(false);
           setSelectedDealForEdit(null);
+          setPrefillForModal(null);
         }}
         dealToEdit={selectedDealForEdit}
+        initialPrefill={prefillForModal}
       />
     </div>
   );

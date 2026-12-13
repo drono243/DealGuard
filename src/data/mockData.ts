@@ -90,33 +90,34 @@ export const PREVIEW_TABLE_DEALS = [
 
 export const FAQ_LIST: FAQItem[] = [
   {
-    question: 'Who is DealGuard for?',
+    question: 'How does the 7-day free trial and billing work?',
     answer:
-      'DealGuard is built for small and mid-sized creators (typically 5K–100K followers on YouTube, Instagram, TikTok, or UGC) who actively receive paid brand deals and currently track them across DMs, emails, Notes, and messy spreadsheets.',
+      'You get 7 full days free with no credit card required, ₹0 charged, and zero automatic billing when the trial ends. If you decide to continue after your trial, you can choose Monthly (₹399/month) or Yearly (₹3,599/year). When activating a paid Razorpay subscription mandate, Razorpay places a temporary ₹5 authorization hold that is refunded per Razorpay and bank timelines.',
   },
   {
-    question: 'Do I need a manager or agency?',
+    question: 'Does DealGuard guarantee or collect brand payments for me?',
     answer:
-      'No. DealGuard is specifically designed for self-managed creators. If you handle your own brand negotiations, agreements, and invoices, DealGuard gives you the clarity of an agency manager without the 20% commission cut.',
+      'No. Brands pay you directly through your bank account or payment provider. DealGuard focuses on payment visibility and follow-up preparation—tracking invoice due dates, surfacing overdue balances early, and preparing polite email or DM reminder drafts that you review and send.',
   },
   {
-    question: 'Does DealGuard receive my brand payments?',
+    question: 'How reliable is the AI Contract & Terms Checker?',
     answer:
-      'No. Your money goes directly from the brand to your bank account or payment provider as usual. DealGuard tracks invoice dates, payment terms, follow-ups, and usage rights so you always know who owes you what and when to follow up.',
+      'DealGuard extracts clauses, summarizes payment/usage obligations, displays confidence indicators (High, Medium, Low), and shows the original contract excerpt side-by-side so you can verify everything directly. AI extraction is informational only, not legal advice, and absence of a flag does not guarantee legal safety.',
   },
   {
-    question: 'Can I track Instagram and YouTube deals?',
+    question: 'Can I cancel anytime and keep or export my data?',
     answer:
-      'Yes. You can track deals across Instagram (Reels, Stories, Posts), YouTube (Dedicated, Integrations, Shorts), TikTok, and custom UGC contracts with specific deliverable schedules and usage terms.',
+      'Yes. You can cancel anytime with one click directly inside Settings (takes effect immediately; email cancellation requests at support@dealguard.app can take up to 24 business hours). You keep full access until the end of your paid period and can export all deals as CSV or JSON anytime.',
+  },
+  {
+    question: 'How do I permanently delete my DealGuard account?',
+    answer:
+      'You can permanently delete your entire account and all stored deals directly inside Settings → Delete Account (or by emailing privacy@dealguard.app if you no longer have access). Confirming self-service deletion cancels any active subscription and deletes your deals, subscription record, and authentication account immediately.',
   },
   {
     question: 'What happens when usage rights expire?',
     answer:
-      'DealGuard sends proactive alerts 14 and 3 days before any brand\'s usage period or ad-whitelisting window ends. This lets you reach out before they illegally continue running ads with your face, or pitch an extension fee for continued usage.',
-  },
-  {
-    question: 'Can I cancel anytime?',
-    answer:
-      'Yes, absolutely. There are no annual lock-ins or contracts. You can cancel your subscription at any time with one click directly from your account settings, and easily export all your historical deal records.',
+      'DealGuard flags upcoming licensing end dates on your dashboard and Usage Rights view so you can follow up before paid ads or whitelisting continue past the agreed term, or convert an expiring deal directly into a linked renewal deal.',
   },
 ];
+

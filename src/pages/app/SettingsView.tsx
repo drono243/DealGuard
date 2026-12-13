@@ -11,14 +11,23 @@ import {
   Clock,
   ArrowRight,
   AlertTriangle,
+  Download,
+  FileJson,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSubscription } from '../../contexts/SubscriptionContext';
+import { useDeals } from '../../contexts/DealsContext';
 import { useRouter } from '../../contexts/RouterContext';
 import { UpgradeModal } from '../../components/UpgradeModal';
+import {
+  exportDealsAsCsv,
+  exportDealsAsJson,
+  triggerFileDownload,
+} from '../../lib/dealLifecycle';
 
 export const SettingsView: React.FC = () => {
-  const { user, profile, updateFullName, signOut } = useAuth();
+  const { user, session, profile, updateFullName, signOut } = useAuth();
   const {
     subscription,
     loading: subLoading,
@@ -26,6 +35,7 @@ export const SettingsView: React.FC = () => {
     startCardlessTrial,
     cancelUserSubscription,
   } = useSubscription();
+  const { deals } = useDeals();
   const { navigate } = useRouter();
 
   const [fullName, setFullName] = useState(profile?.full_name || user?.user_metadata?.full_name || '');
@@ -40,16 +50,22 @@ export const SettingsView: React.FC = () => {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
-  // Close modal on Escape key
+  // Account Deletion state
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showCancelModal) {
-        setShowCancelModal(false);
+      if (e.key === 'Escape') {
+        if (showCancelModal) setShowCancelModal(false);
+        if (showDeleteModal && !deletingAccount) setShowDeleteModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showCancelModal]);
+  }, [showCancelModal, showDeleteModal, deletingAccount]);
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,7 +105,7 @@ export const SettingsView: React.FC = () => {
     if (!result.success) {
       setSubActionError(result.error || 'Failed to start trial.');
     } else {
-      setSubSuccessMsg('Your 7-day free trial is active! Premium features are unlocked.');
+      setSubSuccessMsg('Your cardless 7-day free trial is active with zero automatic billing.');
       setTimeout(() => setSubSuccessMsg(null), 6000);
     }
   };
@@ -106,12 +122,74 @@ export const SettingsView: React.FC = () => {
     if (!result.success) {
       setSubActionError(result.error || 'Failed to cancel subscription.');
     } else {
-      setSubSuccessMsg('Subscription cancelled. Your access remains active until the end of the period.');
-      setTimeout(() => setSubSuccessMsg(null), 6000);
+      setSubSuccessMsg(
+        'Cancellation confirmed immediately. Your access remains active until the end of your current period, and you can export your deals anytime.'
+      );
+      setTimeout(() => setSubSuccessMsg(null), 7000);
     }
   };
 
-  // Helper date formatter
+  const handleExportCsv = () => {
+    const csv = exportDealsAsCsv(deals);
+    const dateStamp = new Date().toISOString().split('T')[0];
+    triggerFileDownload(`dealguard-deals-${dateStamp}.csv`, csv, 'text/csv;charset=utf-8;');
+    setSuccessMessage(`Exported ${deals.length} deal record${deals.length === 1 ? '' : 's'} to CSV.`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleExportJson = () => {
+    const json = exportDealsAsJson(deals);
+    const dateStamp = new Date().toISOString().split('T')[0];
+    triggerFileDownload(`dealguard-deals-${dateStamp}.json`, json, 'application/json');
+    setSuccessMessage(`Exported ${deals.length} deal record${deals.length === 1 ? '' : 's'} to JSON.`);
+    setTimeout(() => setSuccessMessage(null), 3000);
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteError(null);
+
+    if (deleteConfirmInput.trim() !== 'DELETE') {
+      setDeleteError('Please type DELETE in all caps to confirm permanent account deletion.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+      }
+
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ confirmation: 'DELETE' }),
+      });
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError(payload.error || 'Could not delete your account right now. Please try again.');
+        setDeletingAccount(false);
+        return;
+      }
+
+      if (user) {
+        try {
+          localStorage.removeItem(`dealguard_deals_${user.id}`);
+          localStorage.removeItem(`dealguard_sub_${user.id}`);
+          localStorage.removeItem(`dealguard_onboarding_${user.id}`);
+        } catch {}
+      }
+
+      await signOut();
+      navigate('/');
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Network error while deleting account. Please try again.');
+      setDeletingAccount(false);
+    }
+  };
+
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return '—';
     try {
@@ -129,6 +207,7 @@ export const SettingsView: React.FC = () => {
   const isPaidActive = subscription?.status === 'ACTIVE';
   const isPastDue = subscription?.status === 'PAST_DUE';
   const isCancelled = subscription?.status === 'CANCELLED';
+  const isYearlyPlan = (subscription?.amount || 399) >= 3000;
 
   return (
     <div className="space-y-6 max-w-2xl animate-in fade-in duration-200">
@@ -137,7 +216,7 @@ export const SettingsView: React.FC = () => {
           Account Settings
         </h1>
         <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-          Manage your creator profile and DealGuard credentials.
+          Manage your creator profile, billing preferences, data exports, and account lifecycle.
         </p>
       </div>
 
@@ -156,19 +235,18 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* Subscription & Plan Card */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-6">
+      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-5">
         <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-zinc-800 border border-white/[0.08] flex items-center justify-center text-zinc-200">
               <CreditCard className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">Subscription & Plan</h2>
-              <p className="text-xs text-zinc-400">DealGuard Pro billing and recurring mandate</p>
+              <h2 className="text-sm font-semibold text-white">Subscription &amp; Plan</h2>
+              <p className="text-xs text-zinc-400">DealGuard Pro billing, trial terms, and instant cancellation</p>
             </div>
           </div>
 
-          {/* Status Badge */}
           <div>
             {subscription?.cancelAtPeriodEnd && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800 text-amber-300 border border-amber-500/25">
@@ -205,7 +283,7 @@ export const SettingsView: React.FC = () => {
             )}
             {!isTrialActive && !isPaidActive && !isPastDue && !isCancelled && !subscription?.cancelAtPeriodEnd && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800/80 text-zinc-400 border border-white/[0.06]">
-                <span>No Subscription</span>
+                <span>No Active Plan</span>
               </span>
             )}
           </div>
@@ -228,39 +306,51 @@ export const SettingsView: React.FC = () => {
         {/* Plan Overview */}
         <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-semibold text-white">DealGuard Pro</span>
-              <span className="text-xs font-mono text-zinc-400">₹399 / month</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-base font-semibold text-white">
+                {subscription?.planName || 'DealGuard Pro'}
+              </span>
+              <span className="text-xs font-mono text-zinc-400">
+                {isTrialActive && !subscription?.subscriptionId
+                  ? '₹0 trial • Pro ₹399/mo or ₹3,599/yr'
+                  : isYearlyPlan
+                  ? '₹3,599 / year'
+                  : '₹399 / month'}
+              </span>
             </div>
             <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-              7 days free trial. Then ₹399/month automatically billed after trial ends. Cancel anytime.
+              Cardless 7-day trial with ₹0 charged and zero automatic renewal. Choose Monthly (₹399/mo) or Annual (₹3,599/yr) only when ready to upgrade.
             </p>
 
             {isTrialActive && subscription?.trialEnd && !subscription?.cancelAtPeriodEnd && (
               <p className="text-xs text-amber-300/90 font-mono mt-2 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                <span>First paid billing cycle starts: {formatDate(subscription.trialEnd)}</span>
+                <span>
+                  {subscription?.subscriptionId
+                    ? `Trial period ends: ${formatDate(subscription.trialEnd)}`
+                    : `Free trial ends on ${formatDate(subscription.trialEnd)} (zero auto-charge)`}
+                </span>
               </p>
             )}
 
             {isPaidActive && subscription?.currentPeriodEnd && !subscription?.cancelAtPeriodEnd && (
               <p className="text-xs text-zinc-400 font-mono mt-2">
-                Next billing date: {formatDate(subscription.currentPeriodEnd)}
+                Next renewal date: {formatDate(subscription.currentPeriodEnd)}
               </p>
             )}
 
             {subscription?.cancelAtPeriodEnd && (
-              <div className="mt-2.5 p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <div className="mt-2.5 p-2.5 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Your DealGuard access remains active until{' '}
-                  {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Your subscription will not renew after that.
+                  Your DealGuard Pro features stay active until{' '}
+                  {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Renewal is disabled; afterward your deal records remain exportable below.
                 </span>
               </div>
             )}
           </div>
 
-          <div className="shrink-0 flex items-center gap-3">
+          <div className="shrink-0 flex items-center gap-3 flex-wrap">
             {!isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd && (
               <>
                 {!subscription?.hasUsedTrial ? (
@@ -316,23 +406,65 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
+        {/* Post-cancellation & timing clarity */}
+        <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/[0.06] text-[11px] text-zinc-400 space-y-1.5 leading-relaxed">
+          <p>
+            <strong className="text-zinc-200">Instant vs. Email Cancellation:</strong> Using the cancel button above stops future Razorpay renewals immediately. Email cancellation requests sent to support can take up to 24 business hours to process, so send email requests at least 24–48 hours before renewal.
+          </p>
+          <p>
+            <strong className="text-zinc-200">Post-Cancellation Data Access:</strong> You retain full workspace access until your paid or trial end date. After access ends, no deals are deleted—you can continue exporting your records as CSV or JSON anytime from this page or the renewal screen.
+          </p>
+        </div>
+
         {/* Feature inclusions */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-400 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-400 pt-1">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Overdue payment alerts & tracking</span>
+            <span>Payment visibility &amp; follow-up drafts</span>
           </div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Content usage rights expiry monitoring</span>
+            <span>Content usage rights expiry tracking</span>
           </div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Brand deal follow-up reminders</span>
+            <span>Contract clause comparison &amp; deal import</span>
           </div>
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Full cloud database sync</span>
+            <span>CSV &amp; JSON data portability anytime</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Data Export Card */}
+      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Export Your Deal Records</h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              Download all {deals.length} tracked brand deal{deals.length === 1 ? '' : 's'}, payment dates, usage licenses, and activity logs.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              id="export-csv-btn"
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              id="export-json-btn"
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
+            >
+              <FileJson className="w-3.5 h-3.5" />
+              <span>Export JSON</span>
+            </button>
           </div>
         </div>
       </div>
@@ -370,7 +502,7 @@ export const SettingsView: React.FC = () => {
               <Mail className="w-4 h-4 text-zinc-600 absolute right-3 top-3 pointer-events-none" />
             </div>
             <p className="text-[11px] text-zinc-500 mt-1">
-              Your email is linked to your Supabase authentication account.
+              Your email is linked to your authentication account.
             </p>
           </div>
 
@@ -399,10 +531,35 @@ export const SettingsView: React.FC = () => {
 
           <button
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign out</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Danger Zone: Self-Service Account Deletion */}
+      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-rose-500/20 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-rose-300">Danger Zone • Delete Account Permanently</h2>
+            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+              Immediately cancel any active recurring subscription, permanently delete all deals, profile data, and your login account. Export your data first—this cannot be undone.
+            </p>
+          </div>
+          <button
+            id="open-delete-account-btn"
+            type="button"
+            onClick={() => {
+              setDeleteConfirmInput('');
+              setDeleteError(null);
+              setShowDeleteModal(true);
+            }}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Account</span>
           </button>
         </div>
       </div>
@@ -422,7 +579,7 @@ export const SettingsView: React.FC = () => {
             </div>
 
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Your DealGuard access will remain active until the end of your current {isTrialActive ? 'trial' : 'billing'} period ({formatDate(subscription?.currentPeriodEnd || subscription?.trialEnd)}). After that, your subscription will not renew and you will not be charged.
+              Your DealGuard access will remain active until the end of your current {isTrialActive ? 'trial' : 'billing'} period ({formatDate(subscription?.currentPeriodEnd || subscription?.trialEnd)}). Renewal stops immediately and your deal records remain exportable afterward.
             </p>
 
             <div className="pt-3 flex items-center justify-end gap-3">
@@ -439,10 +596,75 @@ export const SettingsView: React.FC = () => {
                 disabled={subProcessing}
                 className="px-3.5 py-2 rounded-lg text-xs font-medium text-rose-200 bg-rose-600 hover:bg-rose-500 transition-colors disabled:opacity-50"
               >
-                {subProcessing ? 'Cancelling...' : 'Cancel Subscription'}
+                {subProcessing ? 'Cancelling...' : 'Confirm Cancellation'}
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Permanent Account Deletion Modal */}
+      {showDeleteModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleConfirmDeleteAccount}
+            className="w-full max-w-md p-6 rounded-2xl bg-[#0e1017] border border-rose-500/25 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-2 text-rose-400">
+              <Trash2 className="w-5 h-5 shrink-0" />
+              <h3 id="delete-account-modal-title" className="text-base font-semibold text-white">
+                Permanently Delete Account?
+              </h3>
+            </div>
+
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              This will permanently remove your DealGuard profile, all {deals.length} deal record{deals.length === 1 ? '' : 's'}, and cancel any active Razorpay subscription immediately. Export a CSV or JSON backup first if you want to keep your records.
+            </p>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Type <span className="font-mono text-rose-300">DELETE</span> to confirm
+              </label>
+              <input
+                id="confirm-delete-account-input"
+                type="text"
+                value={deleteConfirmInput}
+                onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                placeholder="DELETE"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900 border border-white/[0.1] text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-rose-400"
+              />
+            </div>
+
+            {deleteError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deletingAccount}
+                className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/80 hover:bg-zinc-800 border border-white/[0.06] transition-colors"
+              >
+                Keep Account
+              </button>
+              <button
+                id="confirm-delete-account-btn"
+                type="submit"
+                disabled={deletingAccount || deleteConfirmInput.trim() !== 'DELETE'}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors disabled:opacity-50"
+              >
+                {deletingAccount ? 'Deleting Account...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -454,4 +676,3 @@ export const SettingsView: React.FC = () => {
     </div>
   );
 };
-

@@ -303,6 +303,18 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       break;
   }
 
+  const rzpCfg = activeDeps.getRazorpayConfig();
+  const isYearlyPlan = Boolean(
+    rzpCfg.yearlyPlanId && subscription.razorpay_plan_id === rzpCfg.yearlyPlanId
+  );
+  const resolvedPlanName =
+    computedState === 'TRIALING' && !subscription.razorpay_subscription_id
+      ? 'DealGuard Pro (7-Day Trial)'
+      : isYearlyPlan
+      ? 'DealGuard Pro (Yearly)'
+      : 'DealGuard Pro (Monthly)';
+  const resolvedAmount = isYearlyPlan ? 3599 : 399;
+
   return {
     status: computedState,
     rawStatus: subscription.status,
@@ -311,8 +323,8 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
     currentPeriodEnd: subscription.current_period_end,
     cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
     subscriptionId: subscription.razorpay_subscription_id,
-    planName: 'DealGuard Pro',
-    amount: 399,
+    planName: resolvedPlanName,
+    amount: resolvedAmount,
     hasUsedTrial:
       hasUsedTrial ||
       Boolean(subscription.trial_start) ||

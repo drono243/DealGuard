@@ -141,7 +141,7 @@ export const ProductPreview: React.FC<ProductPreviewProps> = ({ onAddDealClick }
                       Good morning, creator.
                     </h3>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      You have 2 pending invoice reminders to send today.
+                      You have 2 follow-up drafts ready to review today.
                     </p>
                   </div>
 
@@ -342,8 +342,8 @@ export const ProductPreview: React.FC<ProductPreviewProps> = ({ onAddDealClick }
 
               {/* Bottom live indicator */}
               <div className="mt-6 pt-4 border-t border-white/[0.05] flex items-center justify-between text-[11px] text-zinc-400">
-                <span>Auto-refreshed from connected creator accounts</span>
-                <span className="font-mono">Encryption: AES-256</span>
+                <span>Synced to your private creator workspace</span>
+                <span className="font-mono">Row-level isolation · HTTPS encrypted</span>
               </div>
             </main>
           </div>

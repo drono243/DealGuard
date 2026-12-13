@@ -50,7 +50,7 @@ export const HeroDashboard: React.FC = () => {
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Money to Collect
+              Tracked Invoices
             </button>
             <button
               onClick={() => setActiveTab('usage')}
@@ -76,9 +76,9 @@ export const HeroDashboard: React.FC = () => {
             <div className="p-3.5 rounded-lg bg-zinc-900/50 border border-white/[0.05] mb-3">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-mono text-zinc-400">
-                  Money to collect
+                  Open invoices tracked
                 </span>
-                <span className="text-xs text-zinc-400 font-mono">3 active invoices</span>
+                <span className="text-xs text-zinc-400 font-mono">3 unpaid invoices</span>
               </div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-2xl sm:text-3xl font-semibold tracking-tight text-white font-mono">
@@ -263,9 +263,9 @@ export const HeroDashboard: React.FC = () => {
         <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500">
           <div className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70" />
-            <span>Automatic follow-up templates ready</span>
+            <span>Follow-up draft templates ready</span>
           </div>
-          <span className="font-mono text-zinc-400">Zero spreadsheeting</span>
+          <span className="font-mono text-zinc-400">PDF import &amp; CSV export</span>
         </div>
       </div>
     </div>

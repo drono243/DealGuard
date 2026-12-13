@@ -14,11 +14,14 @@ import {
   Mail,
   CheckCircle2,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription, TrialActivationPhase } from '../contexts/SubscriptionContext';
+import { useDeals } from '../contexts/DealsContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { exportDealsAsCsv, exportDealsAsJson, triggerFileDownload } from '../lib/dealLifecycle';
 
 export const ActivatePage: React.FC = () => {
   const {
@@ -36,9 +39,16 @@ export const ActivatePage: React.FC = () => {
     startCardlessTrial,
     upgradeSubscription,
   } = useSubscription();
+  const { deals } = useDeals();
   const { navigate } = useRouter();
 
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>(() => {
+    try {
+      return localStorage.getItem('dealguard_preferred_cycle') === 'yearly' ? 'yearly' : 'monthly';
+    } catch {
+      return 'monthly';
+    }
+  });
   const [processing, setProcessing] = useState(false);
   const [phase, setPhase] = useState<TrialActivationPhase>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -313,12 +323,18 @@ export const ActivatePage: React.FC = () => {
                   </h1>
                   <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
                     {isTrialActive
-                      ? `You currently have full premium access to DealGuard. Your first recurring charge will occur on ${
-                          subscription?.trialEnd
-                            ? new Date(subscription.trialEnd).toLocaleDateString()
-                            : 'the end of your trial'
-                        }.`
-                      : 'You have full unlimited access to DealGuard Pro with automated tracking and notifications.'}
+                      ? subscription?.subscriptionId
+                        ? `You currently have full access to DealGuard. Your trial ends on ${
+                            subscription?.trialEnd
+                              ? new Date(subscription.trialEnd).toLocaleDateString()
+                              : 'the end of your trial'
+                          }.`
+                        : `You have full access to DealGuard during your cardless 7-day free trial (ends ${
+                            subscription?.trialEnd
+                              ? new Date(subscription.trialEnd).toLocaleDateString()
+                              : 'in 7 days'
+                          }) with ₹0 charged and zero automatic billing. Upgrade only if you choose to continue.`
+                      : 'You have full unlimited access to DealGuard Pro with deal tracking, follow-up drafts, and AI contract review.'}
                   </p>
                 </div>
 
@@ -337,7 +353,7 @@ export const ActivatePage: React.FC = () => {
                   </div>
                   {subscription?.trialEnd && isTrialActive && (
                     <div className="flex justify-between text-zinc-400">
-                      <span>Trial Ends:</span>
+                      <span>Trial Ends (No Auto-Charge):</span>
                       <span className="font-mono text-zinc-200">
                         {new Date(subscription.trialEnd).toLocaleString()}
                       </span>
@@ -492,7 +508,7 @@ export const ActivatePage: React.FC = () => {
                         <span className="text-xs text-emerald-400 font-mono">for 7 days</span>
                       </div>
                       <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
-                        Then ₹399/mo if you choose to continue
+                        Then ₹399/mo or ₹3,599/yr only if you upgrade
                       </span>
                     </div>
                   </div>
@@ -590,10 +606,46 @@ export const ActivatePage: React.FC = () => {
                   Your 7-day free trial has expired. Subscribe to keep full access to your deals, overdue follow-ups, and AI analyzers.
                 </p>
 
-                {/* Safe Data Banner */}
-                <div className="mt-4 p-3 rounded-xl bg-zinc-900/80 border border-white/[0.08] text-xs text-zinc-300 flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Your deals, contracts, and tracking history are safely saved in your account.</span>
+                {/* Safe Data & Export Banner */}
+                <div className="mt-4 p-3.5 rounded-xl bg-zinc-900/80 border border-white/[0.08] text-xs text-zinc-300 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      Your deals, notes, and history remain safely saved. You can export your records anytime—even without upgrading.
+                    </span>
+                  </div>
+                  {user && deals.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pl-6">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerFileDownload(
+                            `dealguard-deals-${new Date().toISOString().split('T')[0]}.csv`,
+                            exportDealsAsCsv(deals),
+                            'text/csv;charset=utf-8;'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Export CSV ({deals.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerFileDownload(
+                            `dealguard-deals-${new Date().toISOString().split('T')[0]}.json`,
+                            exportDealsAsJson(deals),
+                            'application/json'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Export JSON</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Plan Toggle (Monthly / Yearly) */}
@@ -676,8 +728,13 @@ export const ActivatePage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Pre-checkout ₹5 Verification Disclosure */}
+                <div className="mt-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200/90 leading-relaxed">
+                  <strong className="text-amber-300">Important Mandate Verification Disclosure:</strong> When setting up a recurring subscription mandate via Razorpay (Card or UPI), your bank may place a temporary <strong>₹5 verification authorization hold</strong>, which is automatically reversed/refunded per bank and Razorpay processing rules.
+                </div>
+
                 {/* Paid Upgrade CTA */}
-                <div className="mt-6">
+                <div className="mt-5">
                   <button
                     id="activate-start-trial-btn"
                     type="button"
@@ -703,7 +760,7 @@ export const ActivatePage: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <span>Upgrade to DealGuard Pro</span>
+                        <span>Authorize &amp; Subscribe ({billingCycle === 'monthly' ? '₹399/mo' : '₹3,599/yr'})</span>
                         <ArrowRight className="w-4 h-4 text-zinc-950" />
                       </>
                     )}
@@ -712,9 +769,9 @@ export const ActivatePage: React.FC = () => {
                   <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
                     <span>Secure payment via Razorpay</span>
                     <span>•</span>
-                    <span>GST invoices included</span>
+                    <span>1-click cancel in Settings</span>
                     <span>•</span>
-                    <span>Cancel anytime</span>
+                    <span>Export anytime</span>
                   </div>
                 </div>
               </div>

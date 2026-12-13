@@ -33,11 +33,11 @@ export const TermsPage: React.FC = () => {
           DealGuard provides cloud-based software tools for digital creators, influencers, talent agents, and creative freelancers to:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
-          <li>Record, organize, and monitor brand collaboration agreements and pipeline stages.</li>
-          <li>Track agreed deliverables, scheduled publication dates, and invoice payment statuses.</li>
+          <li>Record, organize, and monitor brand collaboration agreements, lifecycle stages, and closure history.</li>
+          <li>Track agreed deliverables, scheduled publication dates, and invoice payment visibility (DealGuard assists with visibility and follow-up preparation—it does not process brand payouts or collect funds on your behalf).</li>
           <li>Monitor content licensing and usage rights expiration windows (e.g., 30-day, 90-day, perpetual whitelisting).</li>
-          <li>Generate follow-up reminder messages for pending deliverables and overdue brand invoices.</li>
-          <li>Upload PDF contracts and leverage artificial intelligence to parse and summarize contractual clauses.</li>
+          <li>Prepare customizable follow-up reminder drafts for pending deliverables and overdue brand invoices.</li>
+          <li>Upload PDF contracts or text and use artificial intelligence to extract and compare clauses alongside original wording.</li>
         </ul>
       </section>
 
@@ -82,20 +82,20 @@ export const TermsPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <CreditCard className="w-4 h-4 text-emerald-400" />
-          5. Subscriptions, 7-Day Free Trial & Mandates
+          5. Cardless 7-Day Free Trial &amp; Paid Subscriptions
         </h2>
         <p>
-          DealGuard Pro is offered as a recurring subscription service on monthly (₹399/month) or annual (₹3,599/year) billing cycles.
+          DealGuard offers a two-stage flow so creators never face surprise charges:
         </p>
-        <div className="p-4 rounded-xl bg-zinc-900/80 border border-white/[0.08] space-y-2 text-xs text-zinc-300">
+        <div className="p-4 rounded-xl bg-zinc-900/80 border border-white/[0.08] space-y-2.5 text-xs text-zinc-300">
           <p>
-            <strong className="text-white">7-Day Free Trial:</strong> First-time subscribers are entitled to a 7-day complimentary free trial upon setting up recurring payment mandate details through our payment partner, Razorpay.
+            <strong className="text-white">1. Cardless 7-Day Free Trial:</strong> First-time users receive 7 days of full workspace access with <strong>no credit card or payment mandate required</strong>. The trial charges ₹0 and <strong>does not automatically convert or auto-bill</strong> when the 7 days end.
           </p>
           <p>
-            <strong className="text-white">₹5 Refundable Authorization Hold:</strong> A temporary ₹5 authorization charge is placed by your bank or payment provider to authenticate your payment method. This ₹5 amount is automatically released or refunded to your account within 24 to 48 hours according to banking rules.
+            <strong className="text-white">2. Voluntary Paid Plans (Monthly or Annual):</strong> If you choose to subscribe to DealGuard Pro, you may select either the <strong className="text-white">Monthly Plan (₹399/month)</strong> or the <strong className="text-white">Annual Plan (₹3,599/year)</strong> through Razorpay. Paid plans renew automatically at your chosen billing interval until cancelled.
           </p>
           <p>
-            <strong className="text-white">Automatic Renewal:</strong> Unless you cancel before the end of the 7-day trial period, your subscription will automatically convert into a paid recurring plan at the selected frequency.
+            <strong className="text-white">3. ₹5 Refundable Mandate Verification Hold (Paid Checkout Only):</strong> Only when setting up a voluntary paid recurring mandate through Razorpay, your bank or UPI provider may place a temporary ₹5 authorization check to verify your payment method. This ₹5 hold is automatically reversed or refunded according to banking clearing timelines (typically 24–48 hours).
           </p>
         </div>
       </section>
@@ -104,13 +104,13 @@ export const TermsPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <RefreshCw className="w-4 h-4 text-amber-400" />
-          6. Cancellation & Refunds
+          6. Cancellation, Post-Cancellation Export &amp; Refunds
         </h2>
         <p>
-          You may cancel your subscription at any time directly through your account Settings or by emailing <a href="mailto:billing@dealguard.app" className="text-amber-400 underline">billing@dealguard.app</a>.
+          You may cancel immediately with 1 click inside <strong className="text-white">Settings → Subscription &amp; Plan</strong> (which stops future Razorpay renewals right away). Alternatively, you may email <a href="mailto:billing@dealguard.app" className="text-amber-400 underline">billing@dealguard.app</a>; emailed cancellation requests take up to 24 business hours to process, so please send email requests at least 24–48 hours before your renewal date.
         </p>
         <p>
-          Upon cancellation, your subscription will not renew at the next billing cycle. You will retain full access to DealGuard Pro until the conclusion of your current paid billing period. Full details are outlined in our dedicated <Link to="/refund-policy" className="text-white underline">Refund & Cancellation Policy</Link>.
+          Upon cancellation, you retain full DealGuard Pro access until the end of your current paid period. Afterward, your account will not renew and your saved deal records remain downloadable as CSV or JSON anytime. You may also delete your account permanently in Settings. Full details are outlined in our <Link to="/refund-policy" className="text-white underline">Refund &amp; Cancellation Policy</Link>.
         </p>
       </section>
 

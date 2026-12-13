@@ -250,7 +250,7 @@ export const FollowUpDashboard: React.FC<FollowUpDashboardProps> = ({ onActionCl
                 </div>
               </div>
               <div className="mt-3 text-[11px] text-zinc-400">
-                Collect every outstanding rupee on time
+                Keep unpaid invoices visible and ready to nudge
               </div>
             </div>
 

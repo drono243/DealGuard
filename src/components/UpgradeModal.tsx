@@ -17,7 +17,13 @@ interface UpgradeModalProps {
 
 export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) => {
   const { upgradeSubscription } = useSubscription();
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>(() => {
+    try {
+      return localStorage.getItem('dealguard_preferred_cycle') === 'yearly' ? 'yearly' : 'monthly';
+    } catch {
+      return 'monthly';
+    }
+  });
   const [processing, setProcessing] = useState(false);
   const [phase, setPhase] = useState<TrialActivationPhase>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -67,18 +73,17 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
   };
 
   const features = [
-    'Automated overdue payment reminders & tracking',
-    'Deliverable milestones & pipeline management',
+    'Invoice & overdue follow-up visibility + polite drafts',
+    'Deliverable milestones & deal closure history',
     'Content usage rights expiry monitoring',
-    'AI Contract Terms & Revisions Analyzer',
-    'AI Content & Opportunity Analyzer',
-    'Cancel anytime with one click',
+    'AI Contract Terms Checker & deal extraction',
+    'Instant 1-click cancellation & data export anytime',
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
       <div
-        className="w-full max-w-lg bg-[#0f1118] border border-white/[0.1] rounded-2xl p-6 sm:p-7 shadow-2xl relative animate-in zoom-in-95 duration-150"
+        className="w-full max-w-lg bg-[#0f1118] border border-white/[0.1] rounded-2xl p-6 sm:p-7 shadow-2xl relative animate-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto"
         role="dialog"
         aria-modal="true"
       >
@@ -98,14 +103,14 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
             <Sparkles className="w-3.5 h-3.5" />
             <span>DealGuard Pro</span>
           </div>
-          <span className="text-xs font-mono text-zinc-400">Upgrade</span>
+          <span className="text-xs font-mono text-zinc-400">Voluntary Paid Upgrade</span>
         </div>
 
         <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Upgrade to DealGuard Pro
         </h2>
         <p className="text-xs sm:text-sm text-zinc-400 mt-1 leading-relaxed">
-          Keep full, uninterrupted access to deal tracking, contract review, and overdue follow-ups.
+          Keep full access to deal tracking, contract review, and follow-up drafts. Cancel with 1 click anytime.
         </p>
 
         {/* Plan Selector */}
@@ -145,7 +150,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
                 {billingCycle === 'monthly' ? 'Monthly Plan' : 'Annual Plan'}
               </span>
               <span className="text-xs text-zinc-400 block mt-0.5">
-                Billed securely via Razorpay
+                Billed securely via Razorpay ({billingCycle === 'monthly' ? 'renews monthly' : 'renews annually'})
               </span>
             </div>
             <div className="text-right">
@@ -166,6 +171,11 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Pre-checkout ₹5 Mandate Verification Disclosure */}
+        <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200/90 leading-relaxed">
+          <strong className="text-amber-300">Razorpay Mandate Verification Note:</strong> When authorizing a recurring Card or UPI subscription via Razorpay, your bank may place a temporary <strong>₹5 verification hold</strong> that is automatically reversed/refunded by your bank/Razorpay.
         </div>
 
         {/* Error message */}
@@ -205,7 +215,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
               </>
             ) : (
               <>
-                <span>Upgrade Now • {billingCycle === 'monthly' ? '₹399' : '₹3,599'}</span>
+                <span>Authorize &amp; Subscribe • {billingCycle === 'monthly' ? '₹399/mo' : '₹3,599/yr'}</span>
                 <ArrowRight className="w-4 h-4 text-zinc-950" />
               </>
             )}

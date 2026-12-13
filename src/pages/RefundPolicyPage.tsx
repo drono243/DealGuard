@@ -10,7 +10,7 @@ export const RefundPolicyPage: React.FC = () => {
       badgeText="Billing & Subscription Rules"
       title="Refund & Cancellation Policy"
       lastUpdated="September 25, 2026"
-      summaryText="Clear, transparent terms regarding our 7-day free trial, ₹5 refundable verification hold, recurring subscription renewals, cancellation procedures, and refund eligibility."
+      summaryText="Clear, transparent terms covering our cardless 7-day free trial (zero auto-charge), voluntary paid Razorpay mandates (₹399/mo or ₹3,599/yr), temporary ₹5 verification holds, cancellation timing, and data exports."
     >
       {/* 1. Subscription Overview */}
       <section className="space-y-3">
@@ -19,48 +19,48 @@ export const RefundPolicyPage: React.FC = () => {
           1. Subscription Billing Overview
         </h2>
         <p>
-          DealGuard Pro is offered as a recurring software-as-a-service (SaaS) subscription designed to give creators uninterrupted access to deal tracking, pipeline organization, payment follow-up automation, and contract analysis.
+          DealGuard Pro offers a <strong className="text-white">cardless 7-day free trial</strong> first (₹0 charged, zero auto-renewal), followed by your voluntary choice of Monthly or Annual recurring billing via Razorpay when you choose to upgrade:
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.08] space-y-1">
             <span className="text-amber-400 font-mono text-[11px] uppercase tracking-wider font-semibold">Monthly Plan</span>
             <p className="text-white font-semibold text-base">₹399 / month</p>
-            <p className="text-zinc-400">Billed monthly after trial. Cancel anytime before renewal date.</p>
+            <p className="text-zinc-400">Selected voluntarily when upgrading. Cancel anytime before next renewal.</p>
           </div>
           <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.08] space-y-1">
             <span className="text-emerald-400 font-mono text-[11px] uppercase tracking-wider font-semibold">Annual Plan</span>
             <p className="text-white font-semibold text-base">₹3,599 / year</p>
-            <p className="text-zinc-400">Save 25%. Billed yearly after trial. Cancel anytime before renewal date.</p>
+            <p className="text-zinc-400">Save 25% compared to monthly billing. Cancel anytime before next renewal.</p>
           </div>
         </div>
       </section>
 
-      {/* 2. 7-Day Free Trial & ₹5 Authorization */}
+      {/* 2. Cardless Trial vs Paid Mandate ₹5 Verification */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <Clock className="w-4 h-4 text-indigo-400" />
-          2. The 7-Day Free Trial & ₹5 Refundable Hold
+          2. Cardless 7-Day Free Trial &amp; Paid ₹5 Mandate Hold
         </h2>
         <p>
-          We want every creator to test DealGuard thoroughly with their actual brand workflow before paying a subscription fee:
+          We separate trying DealGuard from setting up recurring billing so there are no unexpected renewals:
         </p>
         <div className="p-4 rounded-xl bg-zinc-900/70 border border-white/[0.08] space-y-3 text-xs text-zinc-300">
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white">Full Feature Access:</strong> You get unrestricted access to all Pro features—deal management, invoice tracking, usage rights monitoring, and AI contract analysis—during the entire 7-day period.
+              <strong className="text-white">Cardless 7-Day Trial (Zero Auto-Charge):</strong> Starting the 7-day trial requires no credit card or UPI mandate. Your trial grants full access for 7 days and expires automatically with ₹0 billed unless you voluntarily select Monthly or Annual Pro later.
             </div>
           </div>
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white">₹5 Refundable Authorization Check:</strong> When setting up your recurring mandate via Razorpay, your bank or UPI provider will authorize a temporary ₹5 verification transaction. <span className="underline decoration-emerald-500/50">This is not a fee</span>. The ₹5 is automatically released or refunded back to your account within 24 to 48 hours according to standard banking clearing cycles.
+              <strong className="text-white">₹5 Refundable Authorization Check (Paid Upgrade Only):</strong> When you voluntarily start a paid Monthly or Annual subscription via Razorpay, your bank or UPI provider may place a temporary ₹5 verification hold to authenticate the recurring mandate. <span className="underline decoration-emerald-500/50">This is not an extra fee</span> and is automatically reversed or refunded by your bank/Razorpay within 24–48 hours.
             </div>
           </div>
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-white">Zero Charge If Cancelled:</strong> If you cancel your subscription at any moment during the 7 days prior to trial expiration, your card or UPI will not be charged the recurring subscription fee.
+              <strong className="text-white">Clear Disclosure Before Checkout:</strong> DealGuard displays this ₹5 mandate disclosure directly above the Razorpay checkout button before you confirm any paid plan.
             </div>
           </div>
         </div>
@@ -70,21 +70,21 @@ export const RefundPolicyPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <RotateCcw className="w-4 h-4 text-amber-400" />
-          3. How to Cancel Your Subscription
+          3. How Cancellation Works &amp; Post-Cancellation Access
         </h2>
         <p>
-          We believe in hassle-free cancellation with no phone calls, hidden hurdles, or forced surveys:
+          You can stop renewal with zero friction:
         </p>
         <ol className="list-decimal pl-5 space-y-2 text-zinc-300">
           <li>
-            <strong className="text-white">Self-Service in Settings:</strong> Log in to DealGuard, click on <span className="font-mono text-xs bg-zinc-800 px-1.5 py-0.5 rounded text-white">Settings</span> in the left sidebar, navigate to the <span className="font-mono text-xs bg-zinc-800 px-1.5 py-0.5 rounded text-white">Subscription & Billing</span> tab, and click <strong className="text-white">Cancel Subscription</strong>.
+            <strong className="text-white">Instant Self-Service in Settings (Recommended):</strong> Log in to DealGuard, open <span className="font-mono text-xs bg-zinc-800 px-1.5 py-0.5 rounded text-white">Settings</span>, and click <strong className="text-white">Cancel Subscription</strong>. Cancellation takes effect immediately and disables future Razorpay renewals right away.
           </li>
           <li>
-            <strong className="text-white">Direct Email Request:</strong> Alternatively, email <a href="mailto:billing@dealguard.app" className="text-amber-400 underline">billing@dealguard.app</a> from the email address registered with your DealGuard account requesting cancellation. Our billing team will process your cancellation within 24 business hours.
+            <strong className="text-white">Direct Email Request (Allow 24 Business Hours):</strong> Alternatively, email <a href="mailto:billing@dealguard.app" className="text-amber-400 underline">billing@dealguard.app</a> from your registered DealGuard email. Because manual email requests take up to <strong>24 business hours</strong> to process, please email at least 24–48 hours prior to your renewal timestamp, or use instant self-service inside Settings.
           </li>
         </ol>
-        <p className="text-xs text-zinc-400">
-          Upon cancellation, your subscription will be marked as canceled. You will continue to have access to your workspace and deal records until the current paid billing period ends. At that point, no further recurring charges will be initiated.
+        <p className="text-xs text-zinc-400 leading-relaxed">
+          <strong className="text-zinc-200">Post-Cancellation Access &amp; Export:</strong> After cancelling, you keep full Pro access until the current paid period or trial ends. Once ended, no further charges occur, your existing deal records remain preserved (unless you delete your account), and you can still download your deals anytime as CSV or JSON from Settings or the renewal page.
         </p>
       </section>
 
@@ -96,9 +96,9 @@ export const RefundPolicyPage: React.FC = () => {
         </h2>
         <div className="space-y-3 text-xs">
           <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1">
-            <h3 className="text-sm font-semibold text-white">A. Free Trial Periods</h3>
+            <h3 className="text-sm font-semibold text-white">A. Cardless 7-Day Free Trial</h3>
             <p className="text-zinc-300">
-              Cancellations made within the 7-day trial period prevent any subscription charge. If an unexpected charge occurs due to a technical glitch, a full 100% refund is issued immediately upon contacting our billing team.
+              Because our 7-day trial requires no card or mandate, no fee is ever billed automatically at trial expiration. If an unexpected duplicate or technical charge ever happens after upgrading, a 100% refund is issued upon contacting our billing team.
             </p>
           </div>
 

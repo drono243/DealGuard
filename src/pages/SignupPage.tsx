@@ -11,7 +11,15 @@ export const SignupPage: React.FC = () => {
   const { navigate } = useRouter();
 
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try {
+      const saved = localStorage.getItem('dealguard_prefill_email') || '';
+      if (saved) localStorage.removeItem('dealguard_prefill_email');
+      return saved;
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -180,15 +188,15 @@ export const SignupPage: React.FC = () => {
             <div className="space-y-4">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] font-mono text-zinc-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Zero Spreadsheets • 100% On-Time Payments</span>
+                <span>7-Day Cardless Trial • Zero Auto-Charge</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-tight">
-                Stop losing money on forgotten brand deals.
+                Stop losing track of brand deals and unpaid invoices.
               </h1>
 
               <p className="text-base text-zinc-400 leading-relaxed max-w-md">
-                Create your DealGuard account and automatically track unpaid invoices, expiring usage rights, and timely brand follow-ups.
+                Create your DealGuard account to organize deliverables, watch payment deadlines, prepare polite follow-up drafts, and track usage rights windows.
               </p>
             </div>
 
@@ -198,20 +206,27 @@ export const SignupPage: React.FC = () => {
                 <div className="w-4 h-4 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-[10px]">
                   ✓
                 </div>
-                <span>Automatic payment due date calculations</span>
+                <span>Clear payment visibility &amp; overdue tracking</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <div className="w-4 h-4 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-[10px]">
                   ✓
                 </div>
-                <span>Paid ads & organic usage rights countdowns</span>
+                <span>Paid ads &amp; organic usage rights countdowns</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <div className="w-4 h-4 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-[10px]">
                   ✓
                 </div>
-                <span>Scheduled follow-up reminders before deals slip away</span>
+                <span>Customizable follow-up drafts &amp; contract term checks</span>
               </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-zinc-900/60 border border-white/[0.06] max-w-md text-xs text-zinc-400 space-y-1.5">
+              <div className="font-semibold text-zinc-200">How pricing works after signup</div>
+              <p className="leading-relaxed">
+                Start with 7 days free (no card required, ₹0 charged). Afterward, choose <strong className="text-zinc-200">Monthly (₹399/mo)</strong> or <strong className="text-zinc-200">Annual (₹3,599/yr — Save 25%)</strong> only if you want to continue.
+              </p>
             </div>
           </div>
 

@@ -67,15 +67,15 @@ export const DisclaimerPage: React.FC = () => {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-rose-400" />
-          4. Brand Deal Outcomes & Payment Recovery Disclaimer
+          4. Brand Deal Outcomes, Payment Visibility &amp; Recovery Disclaimer
         </h2>
         <p>
-          DealGuard provides reminder engines, follow-up draft templates, and milestone dashboards:
+          DealGuard provides invoice tracking visibility, customizable reminder settings, follow-up draft templates, and milestone dashboards:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-zinc-300">
-          <li>DealGuard is <strong className="text-white">not a collection agency</strong> and does not guarantee that brands, sponsors, or talent management agencies will pay invoices on time or at all.</li>
+          <li>DealGuard is <strong className="text-white">not a collection agency or escrow service</strong> and cannot compel brands, sponsors, or talent management agencies to pay invoices on time or at all.</li>
           <li>DealGuard does not verify the solvency, creditworthiness, or legal identity of brands that creators choose to do business with.</li>
-          <li>Follow-up email templates are provided as courtesy communication outlines. You remain responsible for all correspondence sent to your commercial partners.</li>
+          <li>Follow-up email and DM templates are prepared as courtesy drafts for you to review and send. You remain solely responsible for all correspondence sent to your commercial partners.</li>
         </ul>
       </section>
 

@@ -23,10 +23,14 @@ import {
   FileWarning,
   FileUp,
   Trash2,
+  PlusCircle,
+  Info,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useRouter } from '../../contexts/RouterContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import type { ContractAnalysisResult } from '../../server/contractAnalyzer';
+import type { ConfidenceLevel, ContractAnalysisResult } from '../../server/contractAnalyzer';
+import type { ExtractedDealPrefill } from '../../types';
 
 interface UploadedFileInfo {
   name: string;
@@ -77,6 +81,7 @@ This Agreement is entered into between GlowBotanics India Pvt Ltd ("Brand") and 
 
 export const TermsCheckerView: React.FC = () => {
   const { session } = useAuth();
+  const { navigate } = useRouter();
   const [agreementText, setAgreementText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,8 +108,57 @@ export const TermsCheckerView: React.FC = () => {
   const toggleClause = (key: string) => {
     setExpandedClauses((prev) => ({
       ...prev,
-      [key]: !prev[key],
+      [key]: !(prev[key] ?? true),
     }));
+  };
+
+  const handleCreateDealFromAnalysis = () => {
+    if (!analysis) return;
+    const rawAmount = analysis.snapshot.paymentAmount || analysis.payment.totalAmount || '';
+    const numericMatch = rawAmount.replace(/,/g, '').match(/\d+(\.\d+)?/);
+    const amountNum = numericMatch ? parseFloat(numericMatch[0]) : undefined;
+    const currencyGuess =
+      /USD|\$/i.test(rawAmount + ' ' + analysis.snapshot.paymentCurrency)
+        ? 'USD'
+        : /EUR|€/i.test(rawAmount + ' ' + analysis.snapshot.paymentCurrency)
+        ? 'EUR'
+        : /GBP|£/i.test(rawAmount + ' ' + analysis.snapshot.paymentCurrency)
+        ? 'GBP'
+        : 'INR';
+
+    const usageType =
+      analysis.usageRights.paidAdvertising === 'allowed' &&
+      analysis.usageRights.brandAccountUsage !== 'Not specified'
+        ? 'paid_and_organic'
+        : analysis.usageRights.paidAdvertising === 'allowed' ||
+          analysis.advertising.detected
+        ? 'paid_ads'
+        : analysis.usageRights.duration && analysis.usageRights.duration !== 'Not specified'
+        ? 'organic'
+        : 'none';
+
+    const prefill: ExtractedDealPrefill = {
+      brand_name:
+        analysis.snapshot.brandName !== 'Not specified' ? analysis.snapshot.brandName : '',
+      deal_amount: amountNum,
+      currency: currencyGuess,
+      deliverables:
+        analysis.snapshot.deliverablesSummary !== 'Not specified'
+          ? analysis.snapshot.deliverablesSummary
+          : '',
+      payment_status: 'pending',
+      usage_type: usageType,
+      notes: `Payment timing: ${analysis.payment.timing}. Usage duration: ${analysis.usageRights.duration}.${analysis.exclusivity.detected ? ` Exclusivity: ${analysis.exclusivity.category} (${analysis.exclusivity.duration}).` : ''}`,
+      confidence: analysis.overallConfidence || 'medium',
+      extractionNotes: 'Pre-filled from your Terms Checker analysis. Confirm exact due dates before saving.',
+    };
+
+    try {
+      sessionStorage.setItem('dealguard_deal_prefill', JSON.stringify(prefill));
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/app/deals');
   };
 
   const handleCopyQuestion = (text: string, index: number) => {
@@ -420,9 +474,26 @@ export const TermsCheckerView: React.FC = () => {
     );
   };
 
+  const renderConfidencePill = (confidence?: ConfidenceLevel, reason?: string) => {
+    const level: ConfidenceLevel = confidence || 'medium';
+    const styles: Record<ConfidenceLevel, string> = {
+      high: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20',
+      medium: 'bg-amber-500/10 text-amber-300 border-amber-500/20',
+      low: 'bg-zinc-800 text-zinc-300 border-white/[0.1]',
+    };
+    return (
+      <span
+        title={reason || `AI extraction confidence: ${level}`}
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${styles[level]}`}
+      >
+        <span>{level} confidence</span>
+      </span>
+    );
+  };
+
   const renderExcerpt = (key: string, excerpt?: string) => {
     if (!excerpt || excerpt.trim() === '' || excerpt === 'Not specified') return null;
-    const isExpanded = Boolean(expandedClauses[key]);
+    const isExpanded = expandedClauses[key] ?? true;
 
     return (
       <div className="mt-3 pt-2.5 border-t border-white/[0.06]">
@@ -431,11 +502,14 @@ export const TermsCheckerView: React.FC = () => {
           onClick={() => toggleClause(key)}
           className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
         >
-          <span>{isExpanded ? 'Hide agreement clause' : 'See agreement clause'}</span>
+          <span>{isExpanded ? 'Hide original contract clause' : 'Show original contract clause'}</span>
           {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
         </button>
         {isExpanded && (
-          <div className="mt-2 p-2.5 rounded bg-zinc-950/70 border border-white/[0.06] text-xs font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
+          <div className="mt-2 p-2.5 rounded bg-zinc-950/80 border border-white/[0.08] text-xs font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
+            <span className="block text-[10px] uppercase tracking-wider text-zinc-500 mb-1">
+              Original Clause Excerpt
+            </span>
             "{excerpt.trim()}"
           </div>
         )}
@@ -462,19 +536,29 @@ export const TermsCheckerView: React.FC = () => {
         </div>
 
         {analysis && (
-          <button
-            type="button"
-            onClick={() => {
-              setAnalysis(null);
-              setError(null);
-              setUploadedFile(null);
-              setAgreementText('');
-            }}
-            className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 bg-zinc-900 border border-white/[0.1] hover:bg-zinc-800 hover:text-white transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Check another agreement</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={handleCreateDealFromAnalysis}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-colors cursor-pointer"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Create Deal from Checked Terms</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAnalysis(null);
+                setError(null);
+                setUploadedFile(null);
+                setAgreementText('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 bg-zinc-900 border border-white/[0.1] hover:bg-zinc-800 hover:text-white transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Check another agreement</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -698,26 +782,37 @@ export const TermsCheckerView: React.FC = () => {
       {/* Analysis Results View */}
       {analysis && (
         <div className="space-y-6">
-          {/* Top Status & Legend Bar */}
-          <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-zinc-300">
-              <FileCheck className="w-4 h-4 text-emerald-400" />
-              <span className="font-medium">Analysis Completed</span>
-              <span className="text-zinc-500">•</span>
-              <span className="text-zinc-500 font-mono">
-                {new Date(analysis.analyzedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
+          {/* Top Status, Overall Confidence & Legend Bar */}
+          <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center flex-wrap gap-2 text-zinc-300">
+                <FileCheck className="w-4 h-4 text-emerald-400" />
+                <span className="font-medium">Clause Summary Ready</span>
+                <span className="text-zinc-500">•</span>
+                {renderConfidencePill(analysis.overallConfidence)}
+                <span className="text-zinc-500 font-mono">
+                  {new Date(analysis.analyzedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" /> Clear
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" /> Review
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-rose-400" /> Important to clarify
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" /> Clear
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-400" /> Review
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-400" /> Important to clarify
+            <div className="p-3 rounded-lg bg-zinc-950/70 border border-white/[0.06] flex items-start gap-2 text-[11px] text-zinc-400 leading-relaxed">
+              <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+              <span>
+                {analysis.limitationsNotice ||
+                  'AI term extraction is informational only and is not legal advice. Compare each summary against the original clause excerpt and consult a legal professional for material contracts.'}
               </span>
             </div>
           </div>
@@ -875,12 +970,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 6. Payment Terms */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-zinc-400" />
                   <span>Payment Terms</span>
                 </h3>
-                {renderIndicatorBadge(analysis.payment.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.payment.confidence, analysis.payment.confidenceReason)}
+                  {renderIndicatorBadge(analysis.payment.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2.5 text-xs">
@@ -973,12 +1071,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 8. Usage Rights */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <Shield className="w-4 h-4 text-zinc-400" />
                   <span>Usage Rights</span>
                 </h3>
-                {renderIndicatorBadge(analysis.usageRights.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.usageRights.confidence, analysis.usageRights.confidenceReason)}
+                  {renderIndicatorBadge(analysis.usageRights.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2.5 text-xs">
@@ -1028,12 +1129,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 9. Exclusivity */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <Ban className="w-4 h-4 text-zinc-400" />
                   <span>Exclusivity</span>
                 </h3>
-                {renderIndicatorBadge(analysis.exclusivity.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.exclusivity.confidence, analysis.exclusivity.confidenceReason)}
+                  {renderIndicatorBadge(analysis.exclusivity.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
@@ -1080,12 +1184,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 10. Revisions */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <RotateCcw className="w-4 h-4 text-zinc-400" />
                   <span>Revisions</span>
                 </h3>
-                {renderIndicatorBadge(analysis.revisions.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.revisions.confidence, analysis.revisions.confidenceReason)}
+                  {renderIndicatorBadge(analysis.revisions.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
@@ -1122,12 +1229,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 11. Cancellation / Termination */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <FileWarning className="w-4 h-4 text-zinc-400" />
                   <span>Cancellation & Termination</span>
                 </h3>
-                {renderIndicatorBadge(analysis.cancellation.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.cancellation.confidence, analysis.cancellation.confidenceReason)}
+                  {renderIndicatorBadge(analysis.cancellation.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
@@ -1164,12 +1274,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 12. Content Ownership */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <Shield className="w-4 h-4 text-zinc-400" />
                   <span>Content Ownership</span>
                 </h3>
-                {renderIndicatorBadge(analysis.ownership.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.ownership.confidence, analysis.ownership.confidenceReason)}
+                  {renderIndicatorBadge(analysis.ownership.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
@@ -1206,12 +1319,15 @@ export const TermsCheckerView: React.FC = () => {
 
             {/* 13. Advertising / Whitelisting */}
             <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <Megaphone className="w-4 h-4 text-zinc-400" />
                   <span>Advertising / Whitelisting</span>
                 </h3>
-                {renderIndicatorBadge(analysis.advertising.indicator)}
+                <div className="flex items-center gap-1.5">
+                  {renderConfidencePill(analysis.advertising.confidence, analysis.advertising.confidenceReason)}
+                  {renderIndicatorBadge(analysis.advertising.indicator)}
+                </div>
               </div>
 
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">

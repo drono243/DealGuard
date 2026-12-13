@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-server server.js",
     "lint": "tsc --noEmit",
-    "test": "npx tsx --test tests/security.test.ts"
+    "test": "npx tsx --test tests/security.test.ts tests/workflow.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

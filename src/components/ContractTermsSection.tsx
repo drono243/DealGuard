@@ -87,9 +87,11 @@ export const ContractTermsSection: React.FC<ContractTermsSectionProps> = ({ onAc
             </div>
 
             {/* Mandatory Non-Legal Disclaimer */}
-            <p className="mt-4 text-[11px] text-zinc-500 flex items-center gap-1.5">
-              <Shield className="w-3 h-3 text-zinc-500 shrink-0" />
-              <span>AI-assisted analysis for informational purposes. Not legal advice.</span>
+            <p className="mt-4 text-[11px] text-zinc-500 flex items-start gap-1.5 leading-relaxed">
+              <Shield className="w-3.5 h-3.5 text-zinc-500 shrink-0 mt-0.5" />
+              <span>
+                Informational extraction only — not legal advice. Absence of a flag does not mean a contract is safe; review original clauses side-by-side or consult legal counsel.
+              </span>
             </p>
           </div>
 
@@ -119,10 +121,13 @@ export const ContractTermsSection: React.FC<ContractTermsSectionProps> = ({ onAc
                       <FileCheck className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-white">Contract Health: Moderate</span>
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="text-sm font-semibold text-white">Clause Review Summary</span>
+                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                          High Confidence
+                        </span>
                         <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                          2 Flagged Clauses
+                          2 Items to Clarify
                         </span>
                       </div>
                       <p className="text-xs text-zinc-400 mt-0.5">
@@ -188,8 +193,9 @@ export const ContractTermsSection: React.FC<ContractTermsSectionProps> = ({ onAc
                             <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">
                               Clause grants brand access to run Meta Partnership Ads worldwide for 60 days with no additional amplification budget or creator compensation.
                             </p>
-                            <div className="mt-2.5 text-[11px] font-mono text-rose-300/80 bg-rose-950/40 p-2 rounded border border-rose-500/20">
-                              Suggested action: Cap paid ads to 30 days and charge an amplification fee (+25%).
+                            <div className="mt-2.5 text-[11px] font-mono text-zinc-300 bg-zinc-950/80 p-2.5 rounded border border-white/[0.08]">
+                              <span className="block text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">Original Clause</span>
+                              "Brand may whitelist Influencer's profile for Meta Partnership Ads and Spark Ads for a period of 60 days worldwide."
                             </div>
                           </div>
                         </div>
@@ -213,6 +219,10 @@ export const ContractTermsSection: React.FC<ContractTermsSectionProps> = ({ onAc
                             <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">
                               Section 1 states live posting on Oct 25, 2026, while Section 4 references Oct 22, 2026. Clarify with brand prior to signature.
                             </p>
+                            <div className="mt-2.5 text-[11px] font-mono text-zinc-300 bg-zinc-950/80 p-2.5 rounded border border-white/[0.08]">
+                              <span className="block text-[10px] uppercase tracking-wider text-zinc-500 mb-0.5">Original Excerpts</span>
+                              "Approved content must be published on Oct 25..." vs "Final content posting is scheduled for Oct 22..."
+                            </div>
                           </div>
                         </div>
                       </div>

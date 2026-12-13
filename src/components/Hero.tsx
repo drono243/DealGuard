@@ -58,23 +58,23 @@ export const Hero: React.FC<HeroProps> = ({ onOpenStartFree }) => {
 
               <div className="flex items-center gap-1.5 text-xs text-zinc-400 sm:pl-2">
                 <Check className="w-3.5 h-3.5 text-zinc-400" />
-                <span>No credit card required</span>
+                <span>7-day trial · No card or auto-charge</span>
               </div>
             </div>
 
             {/* Trust highlights without fake metrics */}
             <div className="mt-10 pt-6 border-t border-white/[0.06] w-full grid grid-cols-3 gap-4 text-left">
               <div>
-                <div className="text-xs font-mono text-zinc-300 font-medium">Auto-Calculated</div>
-                <div className="text-xs text-zinc-400 mt-0.5">Net 15/30/60 due dates</div>
+                <div className="text-xs font-mono text-zinc-300 font-medium">Smart Deal Import</div>
+                <div className="text-xs text-zinc-400 mt-0.5">Pre-fill from PDFs or briefs</div>
               </div>
               <div>
                 <div className="text-xs font-mono text-zinc-300 font-medium">License Watch</div>
                 <div className="text-xs text-zinc-400 mt-0.5">Expiries &amp; ad usage</div>
               </div>
               <div>
-                <div className="text-xs font-mono text-zinc-300 font-medium">Export Ready</div>
-                <div className="text-xs text-zinc-400 mt-0.5">Tax &amp; accountant logs</div>
+                <div className="text-xs font-mono text-zinc-300 font-medium">Full Data Control</div>
+                <div className="text-xs text-zinc-400 mt-0.5">CSV / JSON export anytime</div>
               </div>
             </div>
           </div>

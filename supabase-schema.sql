@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS public.deals (
   usage_type TEXT NOT NULL CHECK (usage_type IN ('none', 'organic', 'paid_ads', 'paid_and_organic')) DEFAULT 'none',
   follow_up_date DATE,
   deal_status TEXT NOT NULL CHECK (deal_status IN ('active', 'completed', 'cancelled')) DEFAULT 'active',
+  workflow_stage TEXT DEFAULT 'active',
+  reminder_config JSONB DEFAULT '{}'::jsonb,
+  history_log JSONB DEFAULT '[]'::jsonb,
+  closed_at TIMESTAMPTZ,
+  closure_outcome TEXT,
+  renewed_from_deal_id UUID REFERENCES public.deals(id) ON DELETE SET NULL,
   notes TEXT,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()

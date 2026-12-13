@@ -15,6 +15,13 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
   const [email, setEmail] = useState('');
   const [handle, setHandle] = useState('');
   const [primaryPlatform, setPrimaryPlatform] = useState('Instagram');
+  const [preferredCycle, setPreferredCycle] = useState<'monthly' | 'yearly'>(() => {
+    try {
+      return localStorage.getItem('dealguard_preferred_cycle') === 'yearly' ? 'yearly' : 'monthly';
+    } catch {
+      return 'monthly';
+    }
+  });
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -30,6 +37,13 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      localStorage.setItem('dealguard_preferred_cycle', preferredCycle);
+      if (email.trim()) {
+        localStorage.setItem('dealguard_prefill_email', email.trim());
+      }
+    } catch {}
+
     onClose();
     if (!user) {
       navigate('/signup');
@@ -68,10 +82,10 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
           </div>
 
           <h3 className="text-xl font-semibold text-white tracking-tight">
-            Start your 7-day free trial.
+            Start your cardless 7-day trial.
           </h3>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1 mb-5">
-            Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard.
+            Track brand deals, invoice deadlines, follow-up drafts, and license expirations. ₹0 today and zero auto-charge.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -124,6 +138,41 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5 font-mono">
+                Plan Preference (Only if you upgrade after trial)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreferredCycle('monthly')}
+                  className={`py-2 px-2.5 text-xs rounded-lg border text-left transition-colors ${
+                    preferredCycle === 'monthly'
+                      ? 'bg-zinc-800 text-white border-white/[0.2] font-medium'
+                      : 'bg-zinc-900/60 text-zinc-400 border-white/[0.06] hover:text-zinc-200'
+                  }`}
+                >
+                  <span className="block">Monthly</span>
+                  <span className="text-[11px] font-mono text-zinc-400">₹399 / month</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferredCycle('yearly')}
+                  className={`py-2 px-2.5 text-xs rounded-lg border text-left transition-colors ${
+                    preferredCycle === 'yearly'
+                      ? 'bg-zinc-800 text-white border-white/[0.2] font-medium'
+                      : 'bg-zinc-900/60 text-zinc-400 border-white/[0.06] hover:text-zinc-200'
+                  }`}
+                >
+                  <span className="flex items-center justify-between">
+                    <span>Annual</span>
+                    <span className="text-[10px] font-mono text-emerald-400">-25%</span>
+                  </span>
+                  <span className="text-[11px] font-mono text-zinc-400">₹3,599 / year</span>
+                </button>
+              </div>
+            </div>
+
             <div className="pt-2">
               <button
                 type="submit"
@@ -135,11 +184,11 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </div>
 
             <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-400 font-mono pt-1">
-              <span>No credit card required</span>
+              <span>No credit card</span>
               <span>•</span>
-              <span>7 days free</span>
+              <span>Zero auto-charge</span>
               <span>•</span>
-              <span>Cancel anytime</span>
+              <span>Export anytime</span>
             </div>
           </form>
         </div>

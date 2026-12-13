@@ -1,9 +1,27 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from './AuthContext';
-import { DbDeal, PaymentStatus, DealStatus, UsageType } from '../types';
+import {
+  DbDeal,
+  DealClosureOutcome,
+  DealHistoryEvent,
+  DealStatus,
+  PaymentStatus,
+  ReminderConfig,
+  UsageType,
+  WorkflowStage,
+} from '../types';
+import {
+  createHistoryEvent,
+  hydrateDeal,
+  mapWorkflowToDbStatus,
+  normalizeReminderConfig,
+  parseDealNotesAndMeta,
+  serializeDealNotesAndMeta,
+  WORKFLOW_STAGE_LABELS,
+} from '../lib/dealLifecycle';
 
-interface DealInput {
+export interface DealInput {
   brand_name: string;
   deal_amount: number;
   currency?: string;
@@ -16,6 +34,13 @@ interface DealInput {
   follow_up_date?: string | null;
   deal_status?: DealStatus;
   notes?: string;
+  workflow_stage?: WorkflowStage;
+  reminder_config?: Partial<ReminderConfig>;
+  history_log?: DealHistoryEvent[];
+  closed_at?: string | null;
+  closure_outcome?: DealClosureOutcome | null;
+  closure_note?: string | null;
+  renewed_from_deal_id?: string | null;
 }
 
 interface DealsContextType {
@@ -35,6 +60,23 @@ interface DealsContextType {
   updateDeal: (id: string, deal: Partial<DealInput>) => Promise<{ error: string | null }>;
   deleteDeal: (id: string) => Promise<{ error: string | null }>;
   markFollowUpDone: (id: string) => Promise<{ error: string | null }>;
+  logReminderPrepared: (id: string, channelLabel?: string) => Promise<{ error: string | null }>;
+  closeDeal: (
+    id: string,
+    outcome: DealClosureOutcome,
+    closureNote?: string
+  ) => Promise<{ error: string | null }>;
+  renewDeal: (
+    sourceDeal: DbDeal,
+    options: {
+      deal_amount: number;
+      deliverables?: string;
+      usage_start_date?: string | null;
+      usage_end_date?: string | null;
+      payment_due_date?: string | null;
+      usage_type?: UsageType;
+    }
+  ) => Promise<{ data: DbDeal | null; error: string | null }>;
   refreshDeals: () => Promise<void>;
 }
 
@@ -59,18 +101,18 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setLoading(true);
     setError(null);
 
+    const todayStr = new Date().toISOString().split('T')[0];
+
     if (!isSupabaseConfigured) {
-      // Local demo storage fallback
       const stored = localStorage.getItem(getStorageKey(user.id));
       if (stored) {
         try {
-          const parsed = JSON.parse(stored);
-          setDeals(parsed);
+          const parsed = JSON.parse(stored) as DbDeal[];
+          setDeals(Array.isArray(parsed) ? parsed.map((d) => hydrateDeal(d, todayStr)) : []);
         } catch {
           setDeals([]);
         }
       } else {
-        // Initial clean state for new user
         setDeals([]);
       }
       setLoading(false);
@@ -87,19 +129,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (fetchErr) {
         setError(fetchErr.message);
       } else if (data) {
-        // Automatically check if pending payment has passed due date
-        const todayStr = new Date().toISOString().split('T')[0];
-        const normalized = data.map((d: DbDeal) => {
-          if (
-            d.payment_status === 'pending' &&
-            d.payment_due_date &&
-            d.payment_due_date < todayStr
-          ) {
-            return { ...d, payment_status: 'overdue' as PaymentStatus };
-          }
-          return d;
-        });
-        setDeals(normalized);
+        setDeals((data as DbDeal[]).map((d) => hydrateDeal(d, todayStr)));
       }
     } catch (err: unknown) {
       setError((err as Error).message || 'Failed to load deals.');
@@ -116,14 +146,17 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const todayStr = new Date().toISOString().split('T')[0];
 
   const outstandingDeals = deals.filter(
-    (d) => d.payment_status === 'pending' || d.payment_status === 'overdue'
+    (d) =>
+      d.deal_status !== 'cancelled' &&
+      (d.payment_status === 'pending' || d.payment_status === 'overdue')
   );
   const outstandingAmount = outstandingDeals.reduce((sum, d) => sum + Number(d.deal_amount || 0), 0);
 
   const overdueDeals = deals.filter(
     (d) =>
-      d.payment_status === 'overdue' ||
-      (d.payment_status === 'pending' && d.payment_due_date && d.payment_due_date < todayStr)
+      d.deal_status !== 'cancelled' &&
+      (d.payment_status === 'overdue' ||
+        (d.payment_status === 'pending' && d.payment_due_date && d.payment_due_date < todayStr))
   );
   const overdueCount = overdueDeals.length;
   const overdueAmount = overdueDeals.reduce((sum, d) => sum + Number(d.deal_amount || 0), 0);
@@ -131,15 +164,13 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const paidDeals = deals.filter((d) => d.payment_status === 'paid');
   const paidAmount = paidDeals.reduce((sum, d) => sum + Number(d.deal_amount || 0), 0);
 
-  // Usage expiring: within next 30 days and end date >= today
   const usageExpiringCount = deals.filter((d) => {
-    if (!d.usage_end_date || d.usage_type === 'none') return false;
+    if (!d.usage_end_date || d.usage_type === 'none' || d.deal_status === 'cancelled') return false;
     const diffTime = new Date(d.usage_end_date).getTime() - new Date(todayStr).getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     return diffDays >= 0 && diffDays <= 30;
   }).length;
 
-  // Follow-ups: deals with follow_up_date <= today and active
   const followUpsCount = deals.filter((d) => {
     if (!d.follow_up_date || d.deal_status === 'completed' || d.deal_status === 'cancelled') return false;
     return d.follow_up_date <= todayStr;
@@ -147,16 +178,13 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeDealsCount = deals.filter((d) => d.deal_status === 'active').length;
 
-  // Helper to validate deal data
   const validateDealInput = async (input: Partial<DealInput>): Promise<string | null> => {
-    // Client-side date check
     if (input.usage_start_date && input.usage_end_date) {
       if (input.usage_end_date < input.usage_start_date) {
         return 'Usage end date cannot be earlier than usage start date.';
       }
     }
 
-    // Call server validation API
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (session?.access_token) {
@@ -173,6 +201,9 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           deliverables: input.deliverables,
           payment_status: input.payment_status,
           deal_status: input.deal_status,
+          workflow_stage: input.workflow_stage,
+          closure_outcome: input.closure_outcome,
+          reminder_config: input.reminder_config,
           notes: input.notes,
           usage_start_date: input.usage_start_date,
           usage_end_date: input.usage_end_date,
@@ -187,7 +218,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return data.error || 'Deal validation failed on server.';
       }
     } catch {
-      // If offline or dev network glitch, rely on client validation
+      // Offline / network glitch fallback
     }
 
     return null;
@@ -197,12 +228,47 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addDeal = async (input: DealInput) => {
     if (!user) return { data: null, error: 'User is not logged in.' };
 
-    const validationError = await validateDealInput(input);
+    const stage: WorkflowStage =
+      input.workflow_stage ||
+      (input.payment_status === 'paid'
+        ? 'paid'
+        : input.payment_status === 'overdue'
+        ? 'overdue'
+        : 'active');
+    const resolvedDealStatus = input.deal_status || mapWorkflowToDbStatus(stage, 'active');
+    const normalizedReminder = normalizeReminderConfig(input.reminder_config);
+    const initialHistory: DealHistoryEvent[] =
+      input.history_log && input.history_log.length > 0
+        ? input.history_log
+        : [
+            createHistoryEvent(
+              'created',
+              input.renewed_from_deal_id
+                ? `Renewal deal created for ${input.brand_name.trim()} (${WORKFLOW_STAGE_LABELS[stage]})`
+                : `Deal created for ${input.brand_name.trim()} (${WORKFLOW_STAGE_LABELS[stage]})`
+            ),
+          ];
+
+    const serializedNotes = serializeDealNotesAndMeta(input.notes || '', {
+      workflow_stage: stage,
+      reminder_config: normalizedReminder,
+      history_log: initialHistory,
+      closed_at: input.closed_at || null,
+      closure_outcome: input.closure_outcome || null,
+      closure_note: input.closure_note || null,
+      renewed_from_deal_id: input.renewed_from_deal_id || null,
+    });
+
+    const validationError = await validateDealInput({
+      ...input,
+      deal_status: resolvedDealStatus,
+      notes: serializedNotes,
+    });
     if (validationError) {
       return { data: null, error: validationError };
     }
 
-    const newDealData = {
+    const dbPayload = {
       user_id: user.id,
       brand_name: input.brand_name.trim(),
       deal_amount: Number(input.deal_amount) || 0,
@@ -214,27 +280,28 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       usage_end_date: input.usage_end_date || null,
       usage_type: input.usage_type || 'none',
       follow_up_date: input.follow_up_date || null,
-      deal_status: input.deal_status || 'active',
-      notes: input.notes || '',
+      deal_status: resolvedDealStatus,
+      notes: serializedNotes,
     };
 
     if (!isSupabaseConfigured) {
-      const createdDeal: DbDeal = {
+      const createdRaw: DbDeal = {
         id: 'deal_' + Math.random().toString(36).substring(2, 11),
-        ...newDealData,
+        ...dbPayload,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      const updated = [createdDeal, ...deals];
+      const hydrated = hydrateDeal(createdRaw);
+      const updated = [hydrated, ...deals];
       setDeals(updated);
       localStorage.setItem(getStorageKey(user.id), JSON.stringify(updated));
-      return { data: createdDeal, error: null };
+      return { data: hydrated, error: null };
     }
 
     try {
       const { data, error: insertErr } = await supabase
         .from('deals')
-        .insert(newDealData)
+        .insert(dbPayload)
         .select()
         .single();
 
@@ -242,24 +309,112 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { data: null, error: insertErr.message };
       }
 
-      setDeals((prev) => [data as DbDeal, ...prev]);
-      return { data: data as DbDeal, error: null };
+      const hydrated = hydrateDeal(data as DbDeal);
+      setDeals((prev) => [hydrated, ...prev]);
+      return { data: hydrated, error: null };
     } catch (err: unknown) {
       return { data: null, error: (err as Error).message || 'Failed to save deal.' };
     }
   };
 
-  // Update Deal with explicit field allowlist (prevents mass assignment of id / user_id / created_at)
+  // Update Deal with explicit field allowlist + lifecycle metadata sync
   const updateDeal = async (id: string, input: Partial<DealInput>) => {
     if (!user) return { error: 'User is not logged in.' };
 
-    const validationError = await validateDealInput(input);
+    const current = deals.find((d) => d.id === id);
+    const existingDisplayNotes = current ? parseDealNotesAndMeta(current.notes).displayNotes : '';
+    const nextDisplayNotes =
+      input.notes !== undefined ? parseDealNotesAndMeta(input.notes).displayNotes : existingDisplayNotes;
+
+    const prevHistory: DealHistoryEvent[] = current?.history_log ? [...current.history_log] : [];
+    const appendedEvents: DealHistoryEvent[] = [];
+
+    if (input.workflow_stage && input.workflow_stage !== current?.workflow_stage) {
+      appendedEvents.push(
+        createHistoryEvent(
+          'stage_changed',
+          `Stage moved to ${WORKFLOW_STAGE_LABELS[input.workflow_stage] || input.workflow_stage}`
+        )
+      );
+    }
+
+    if (input.payment_status && input.payment_status !== current?.payment_status) {
+      appendedEvents.push(
+        createHistoryEvent(
+          'payment_updated',
+          input.payment_status === 'paid'
+            ? 'Payment recorded as received'
+            : `Payment status updated to ${input.payment_status}`
+        )
+      );
+    }
+
+    if (input.usage_end_date !== undefined && input.usage_end_date !== current?.usage_end_date) {
+      appendedEvents.push(
+        createHistoryEvent(
+          'usage_updated',
+          input.usage_end_date
+            ? `Usage rights end date set to ${input.usage_end_date}`
+            : 'Usage rights end date cleared'
+        )
+      );
+    }
+
+    const mergedHistory = input.history_log
+      ? input.history_log
+      : [...appendedEvents, ...prevHistory];
+
+    const nextStage: WorkflowStage | undefined =
+      input.workflow_stage ||
+      (input.payment_status === 'paid' && current?.workflow_stage !== 'closed' && current?.workflow_stage !== 'renewed'
+        ? 'paid'
+        : current?.workflow_stage);
+
+    const nextReminderConfig = normalizeReminderConfig({
+      ...(current?.reminder_config || {}),
+      ...(input.reminder_config || {}),
+    });
+
+    const nextClosedAt = input.closed_at !== undefined ? input.closed_at : current?.closed_at || null;
+    const nextClosureOutcome =
+      input.closure_outcome !== undefined ? input.closure_outcome : current?.closure_outcome || null;
+    const nextClosureNote =
+      input.closure_note !== undefined ? input.closure_note : current?.closure_note || null;
+    const nextRenewedFrom =
+      input.renewed_from_deal_id !== undefined
+        ? input.renewed_from_deal_id
+        : current?.renewed_from_deal_id || null;
+
+    const serializedNotes = serializeDealNotesAndMeta(nextDisplayNotes, {
+      workflow_stage: nextStage,
+      reminder_config: nextReminderConfig,
+      history_log: mergedHistory,
+      closed_at: nextClosedAt,
+      closure_outcome: nextClosureOutcome,
+      closure_note: nextClosureNote,
+      renewed_from_deal_id: nextRenewedFrom,
+    });
+
+    const resolvedDealStatus: DealStatus | undefined =
+      input.deal_status !== undefined
+        ? input.deal_status
+        : input.workflow_stage
+        ? mapWorkflowToDbStatus(input.workflow_stage, current?.deal_status || 'active')
+        : undefined;
+
+    const validationError = await validateDealInput({
+      brand_name: input.brand_name ?? current?.brand_name ?? 'Brand',
+      ...input,
+      deal_status: resolvedDealStatus,
+      notes: serializedNotes,
+    });
     if (validationError) {
       return { error: validationError };
     }
 
-    const allowedPatch: Partial<DealInput> & { updated_at: string } = {
+    const allowedPatch: Partial<DbDeal> & { updated_at: string } = {
       updated_at: new Date().toISOString(),
+      notes: serializedNotes,
     };
     if (input.brand_name !== undefined) allowedPatch.brand_name = String(input.brand_name).trim();
     if (input.deal_amount !== undefined) allowedPatch.deal_amount = Number(input.deal_amount);
@@ -271,17 +426,11 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (input.usage_end_date !== undefined) allowedPatch.usage_end_date = input.usage_end_date;
     if (input.usage_type !== undefined) allowedPatch.usage_type = input.usage_type;
     if (input.follow_up_date !== undefined) allowedPatch.follow_up_date = input.follow_up_date;
-    if (input.deal_status !== undefined) allowedPatch.deal_status = input.deal_status;
-    if (input.notes !== undefined) allowedPatch.notes = input.notes;
+    if (resolvedDealStatus !== undefined) allowedPatch.deal_status = resolvedDealStatus;
 
     if (!isSupabaseConfigured) {
       const updated = deals.map((d) =>
-        d.id === id
-          ? {
-              ...d,
-              ...allowedPatch,
-            }
-          : d
+        d.id === id ? hydrateDeal({ ...d, ...allowedPatch } as DbDeal) : d
       );
       setDeals(updated);
       localStorage.setItem(getStorageKey(user.id), JSON.stringify(updated));
@@ -300,7 +449,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       setDeals((prev) =>
-        prev.map((d) => (d.id === id ? ({ ...d, ...allowedPatch } as DbDeal) : d))
+        prev.map((d) => (d.id === id ? hydrateDeal({ ...d, ...allowedPatch } as DbDeal) : d))
       );
       return { error: null };
     } catch (err: unknown) {
@@ -339,7 +488,102 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Mark Follow-Up Done
   const markFollowUpDone = async (id: string) => {
-    return updateDeal(id, { follow_up_date: null });
+    const current = deals.find((d) => d.id === id);
+    const nextHistory = [
+      createHistoryEvent('follow_up_done', 'Follow-up marked as completed'),
+      ...(current?.history_log || []),
+    ];
+    return updateDeal(id, { follow_up_date: null, history_log: nextHistory });
+  };
+
+  // Log that user prepared or copied a reminder draft
+  const logReminderPrepared = async (id: string, channelLabel: string = 'Email Draft') => {
+    const current = deals.find((d) => d.id === id);
+    const nowIso = new Date().toISOString();
+    const nextHistory = [
+      createHistoryEvent('reminder_prepared', `Prepared ${channelLabel} reminder`),
+      ...(current?.history_log || []),
+    ];
+    return updateDeal(id, {
+      reminder_config: {
+        ...(current?.reminder_config || {}),
+        lastPreparedAt: nowIso,
+      },
+      history_log: nextHistory,
+    });
+  };
+
+  // Structured Closure / Archive
+  const closeDeal = async (id: string, outcome: DealClosureOutcome, closureNote?: string) => {
+    const current = deals.find((d) => d.id === id);
+    const nowIso = new Date().toISOString();
+    const nextStage: WorkflowStage =
+      outcome === 'renewed'
+        ? 'renewed'
+        : outcome === 'cancelled_no_pay'
+        ? 'cancelled'
+        : 'closed';
+    const nextDbStatus: DealStatus = outcome === 'cancelled_no_pay' ? 'cancelled' : 'completed';
+
+    const outcomeLabels: Record<DealClosureOutcome, string> = {
+      paid_closed: 'Closed cleanly after payment',
+      renewed: 'Closed and renewed into follow-on deal',
+      cancelled_no_pay: 'Marked cancelled / stopped',
+      archived: 'Archived record',
+    };
+
+    const nextHistory = [
+      createHistoryEvent(
+        'closed',
+        `${outcomeLabels[outcome]}${closureNote ? ` — ${closureNote.slice(0, 80)}` : ''}`
+      ),
+      ...(current?.history_log || []),
+    ];
+
+    return updateDeal(id, {
+      workflow_stage: nextStage,
+      deal_status: nextDbStatus,
+      closed_at: nowIso,
+      closure_outcome: outcome,
+      closure_note: closureNote || null,
+      follow_up_date: null,
+      history_log: nextHistory,
+    });
+  };
+
+  // Create a linked renewal deal and mark parent deal renewed
+  const renewDeal = async (
+    sourceDeal: DbDeal,
+    options: {
+      deal_amount: number;
+      deliverables?: string;
+      usage_start_date?: string | null;
+      usage_end_date?: string | null;
+      payment_due_date?: string | null;
+      usage_type?: UsageType;
+    }
+  ) => {
+    const res = await addDeal({
+      brand_name: sourceDeal.brand_name,
+      deal_amount: options.deal_amount,
+      currency: sourceDeal.currency,
+      deliverables: options.deliverables ?? sourceDeal.deliverables ?? 'Usage license extension',
+      payment_due_date: options.payment_due_date || null,
+      payment_status: 'pending',
+      usage_type: options.usage_type || (sourceDeal.usage_type === 'none' ? 'paid_ads' : sourceDeal.usage_type),
+      usage_start_date: options.usage_start_date || null,
+      usage_end_date: options.usage_end_date || null,
+      workflow_stage: 'active',
+      reminder_config: sourceDeal.reminder_config,
+      renewed_from_deal_id: sourceDeal.id,
+      notes: `Renewed from earlier ${sourceDeal.brand_name} collaboration.`,
+    });
+
+    if (!res.error) {
+      await closeDeal(sourceDeal.id, 'renewed', 'Follow-on renewal deal created');
+    }
+
+    return res;
   };
 
   return (
@@ -361,6 +605,9 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateDeal,
         deleteDeal,
         markFollowUpDone,
+        logReminderPrepared,
+        closeDeal,
+        renewDeal,
         refreshDeals: fetchDeals,
       }}
     >

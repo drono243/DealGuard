@@ -2,6 +2,64 @@ export type PaymentStatus = 'pending' | 'paid' | 'overdue';
 export type DealStatus = 'active' | 'completed' | 'cancelled';
 export type UsageType = 'none' | 'organic' | 'paid_ads' | 'paid_and_organic';
 
+export type WorkflowStage =
+  | 'draft'
+  | 'active'
+  | 'delivered'
+  | 'invoice_sent'
+  | 'overdue'
+  | 'paid'
+  | 'rights_expiring'
+  | 'renewed'
+  | 'closed'
+  | 'cancelled';
+
+export type ReminderTimingPreset =
+  | 'on_due_date'
+  | '3_days_before'
+  | '7_days_before'
+  | '14_days_before';
+
+export type ReminderDeliveryMethod =
+  | 'in_app_email_draft'
+  | 'email_draft'
+  | 'whatsapp_dm_draft';
+
+export type ReminderFrequency = 'once' | 'every_3_days' | 'weekly' | 'biweekly';
+
+export type ReminderMode = 'draft_only' | 'scheduled_alert';
+
+export interface ReminderConfig {
+  enabled: boolean;
+  timingPreset: ReminderTimingPreset;
+  deliveryMethod: ReminderDeliveryMethod;
+  frequency: ReminderFrequency;
+  mode: ReminderMode;
+  lastPreparedAt?: string | null;
+}
+
+export type DealClosureOutcome =
+  | 'paid_closed'
+  | 'renewed'
+  | 'cancelled_no_pay'
+  | 'archived';
+
+export interface DealHistoryEvent {
+  id: string;
+  at: string;
+  type:
+    | 'created'
+    | 'stage_changed'
+    | 'payment_updated'
+    | 'reminder_prepared'
+    | 'follow_up_done'
+    | 'usage_updated'
+    | 'renewed'
+    | 'closed'
+    | 'updated';
+  summary: string;
+}
+
 export interface DbProfile {
   id: string;
   user_id: string;
@@ -27,6 +85,30 @@ export interface DbDeal {
   notes?: string | null;
   created_at: string;
   updated_at: string;
+  // Extended workflow lifecycle fields (hydrated from notes metadata / DB)
+  workflow_stage?: WorkflowStage;
+  reminder_config?: ReminderConfig;
+  history_log?: DealHistoryEvent[];
+  closed_at?: string | null;
+  closure_outcome?: DealClosureOutcome | null;
+  closure_note?: string | null;
+  renewed_from_deal_id?: string | null;
+}
+
+export interface ExtractedDealPrefill {
+  brand_name?: string;
+  deal_amount?: number;
+  currency?: string;
+  deliverables?: string;
+  payment_due_date?: string | null;
+  payment_status?: PaymentStatus;
+  usage_type?: UsageType;
+  usage_start_date?: string | null;
+  usage_end_date?: string | null;
+  follow_up_date?: string | null;
+  notes?: string;
+  confidence?: 'high' | 'medium' | 'low';
+  extractionNotes?: string;
 }
 
 export interface DealItem {
