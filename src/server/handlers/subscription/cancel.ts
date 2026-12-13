@@ -1,7 +1,7 @@
-import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
-import { cancelSubscription, SubscriptionServiceError } from '../../src/server/subscriptionService.js';
-import { sendJson } from '../../src/server/apiUtils.js';
-import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
+import { authenticateRequest } from '../../supabaseAdmin.js';
+import { cancelSubscription, SubscriptionServiceError } from '../../subscriptionService.js';
+import { sendJson } from '../../apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../rateLimiter.js';
 
 export default async function handler(req: any, res: any) {
   try {

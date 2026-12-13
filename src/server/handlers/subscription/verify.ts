@@ -1,15 +1,15 @@
-import { authenticateRequest } from '../../src/server/supabaseAdmin.js';
+import { authenticateRequest } from '../../supabaseAdmin.js';
 import {
   verifySubscriptionAuthorization,
   SubscriptionServiceError,
-} from '../../src/server/subscriptionService.js';
+} from '../../subscriptionService.js';
 import {
   sendJson,
   parseJsonBody,
   PayloadTooLargeError,
   InvalidJsonError,
-} from '../../src/server/apiUtils.js';
-import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
+} from '../../apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../rateLimiter.js';
 
 export default async function handler(req: any, res: any) {
   try {

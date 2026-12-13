@@ -96,21 +96,21 @@ async function startServer() {
     };
   };
 
-  app.post('/api/auth/signup', lazy(() => import('./api/auth/signup.js')));
-  app.post('/api/auth/login', lazy(() => import('./api/auth/login.js')));
-  app.post('/api/auth/resend', lazy(() => import('./api/auth/resend.js')));
+  app.post('/api/auth/signup', lazy(() => import('./src/server/handlers/auth/signup.js')));
+  app.post('/api/auth/login', lazy(() => import('./src/server/handlers/auth/login.js')));
+  app.post('/api/auth/resend', lazy(() => import('./src/server/handlers/auth/resend.js')));
 
-  app.post('/api/subscription/trial', lazy(() => import('./api/subscription/trial.js')));
-  app.post('/api/subscription/create', lazy(() => import('./api/subscription/create.js')));
-  app.post('/api/subscription/verify', lazy(() => import('./api/subscription/verify.js')));
-  app.post('/api/subscription/cancel', lazy(() => import('./api/subscription/cancel.js')));
-  app.get('/api/subscription/status', lazy(() => import('./api/subscription/status.js')));
+  app.post('/api/subscription/trial', lazy(() => import('./src/server/handlers/subscription/trial.js')));
+  app.post('/api/subscription/create', lazy(() => import('./src/server/handlers/subscription/create.js')));
+  app.post('/api/subscription/verify', lazy(() => import('./src/server/handlers/subscription/verify.js')));
+  app.post('/api/subscription/cancel', lazy(() => import('./src/server/handlers/subscription/cancel.js')));
+  app.get('/api/subscription/status', lazy(() => import('./src/server/handlers/subscription/status.js')));
   app.post('/api/webhooks/razorpay', lazy(() => import('./api/webhooks/razorpay.js')));
   app.post('/api/plans/setup', lazy(() => import('./api/plans/setup.js')));
-  app.post('/api/deals/validate', lazy(() => import('./api/deals/validate.js')));
-  app.post('/api/deals/analyze-terms', lazy(() => import('./api/deals/analyze-terms.js')));
+  app.post('/api/deals/validate', lazy(() => import('./src/server/handlers/deals/validate.js')));
+  app.post('/api/deals/analyze-terms', lazy(() => import('./src/server/handlers/deals/analyze-terms.js')));
   app.post('/api/deals/extract-pdf', lazy(() => import('./api/deals/extract-pdf.js')));
-  app.post('/api/deals/extract-deal', lazy(() => import('./api/deals/extract-deal.js')));
+  app.post('/api/deals/extract-deal', lazy(() => import('./src/server/handlers/deals/extract-deal.js')));
   app.post('/api/account/delete', lazy(() => import('./api/account/delete.js')));
   app.post('/api/content', lazy(() => import('./api/content.js')));
 

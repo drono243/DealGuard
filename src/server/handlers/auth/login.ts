@@ -1,14 +1,14 @@
 import {
   getServerAuthClient,
   isServerSupabaseConfigured,
-} from '../../src/server/supabaseAdmin.js';
+} from '../../supabaseAdmin.js';
 import {
   sendJson,
   parseJsonBody,
   PayloadTooLargeError,
   InvalidJsonError,
-} from '../../src/server/apiUtils.js';
-import { enforceRateLimit, getClientIp } from '../../src/server/rateLimiter.js';
+} from '../../apiUtils.js';
+import { enforceRateLimit, getClientIp } from '../../rateLimiter.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

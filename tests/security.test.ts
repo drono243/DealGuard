@@ -3,14 +3,20 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 
-import statusHandler from '../api/subscription/status.js';
-import validateHandler from '../api/deals/validate.js';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import statusHandler from '../src/server/handlers/subscription/status.js';
+import validateHandler from '../src/server/handlers/deals/validate.js';
 import contentHandler from '../api/content.js';
-import analyzeTermsHandler from '../api/deals/analyze-terms.js';
+import analyzeTermsHandler from '../src/server/handlers/deals/analyze-terms.js';
 import extractPdfHandler from '../api/deals/extract-pdf.js';
 import healthHandler from '../api/health.js';
-import signupHandler from '../api/auth/signup.js';
+import signupHandler from '../src/server/handlers/auth/signup.js';
 import webhookHandler from '../api/webhooks/razorpay.js';
+import authDispatcher from '../api/auth/[action].js';
+import subscriptionDispatcher from '../api/subscription/[action].js';
+import dealsDispatcher from '../api/deals/[action].js';
 
 import {
   assertServerSupabaseConfigured,
@@ -773,3 +779,59 @@ test(
     }
   )
 );
+
+// ============================================================================
+// 5. Vercel Hobby Plan Serverless Function Budget & Consolidated Dispatchers
+// ============================================================================
+
+test('api directory stays within Vercel Hobby 12 Serverless Functions limit and dispatchers route safely', async () => {
+  const apiRoot = path.resolve(process.cwd(), 'api');
+  const functionFiles: string[] = [];
+
+  function walk(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('_')) continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (/\.(ts|js|mjs|cjs)$/i.test(entry.name)) {
+        functionFiles.push(path.relative(apiRoot, fullPath));
+      }
+    }
+  }
+
+  walk(apiRoot);
+  assert.ok(
+    functionFiles.length <= 12,
+    `Expected <= 12 Vercel Serverless Functions for Hobby plan, found ${functionFiles.length}: ${functionFiles.join(', ')}`
+  );
+
+  // Unknown actions fail with 404
+  const unknownAuthRes = createMockRes();
+  await authDispatcher(
+    createMockReq({ method: 'POST', url: '/api/auth/unknown-route' }),
+    unknownAuthRes
+  );
+  assert.equal(unknownAuthRes.statusCode, 404);
+
+  // Valid dispatcher routing via query.action or url path
+  const subMethodRes = createMockRes();
+  await subscriptionDispatcher(
+    createMockReq({ method: 'POST', url: '/api/subscription/status' }),
+    subMethodRes
+  );
+  assert.equal(subMethodRes.statusCode, 405);
+
+  const dealUnauthRes = createMockRes();
+  await dealsDispatcher(
+    createMockReq({
+      method: 'POST',
+      url: '/api/deals/validate',
+      headers: { authorization: 'Bearer invalid-token' },
+      body: { brand_name: 'GlowBotanics' },
+    }),
+    dealUnauthRes
+  );
+  assert.equal(dealUnauthRes.statusCode, 401);
+});
+

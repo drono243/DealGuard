@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import deleteAccountHandler, { setAccountDeleteDepsForTesting } from '../api/account/delete.js';
-import { validateDealData } from '../api/deals/validate.js';
-import extractDealHandler from '../api/deals/extract-deal.js';
+import { validateDealData } from '../src/server/handlers/deals/validate.js';
+import extractDealHandler from '../src/server/handlers/deals/extract-deal.js';
 import {
   activateCardlessTrial,
   cancelSubscription,
