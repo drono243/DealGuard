@@ -16,16 +16,43 @@ const GENERIC_RESEND_MESSAGE =
 
 function resolveSafeOrigin(req: any): string {
   const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (configured && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(configured)) {
-    return configured;
-  }
-  const rawHost = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '').split(',')[0].trim();
-  const rawProto = String(req?.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim().toLowerCase();
+  const validConfigured =
+    configured && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(configured) ? configured : '';
+
+  const rawHost = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const rawProto = String(req?.headers?.['x-forwarded-proto'] || 'https')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
   const proto = rawProto === 'http' ? 'http' : 'https';
-  if (rawHost && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost)) {
-    return `${proto}://${rawHost}`;
+
+  if (rawHost && /^[a-z0-9.-]+(:\d+)?$/.test(rawHost)) {
+    const hostname = rawHost.split(':')[0];
+    const configuredHost = validConfigured ? new URL(validConfigured).host.toLowerCase() : '';
+    const vercelHosts = [
+      process.env.VERCEL_URL,
+      process.env.VERCEL_BRANCH_URL,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    ]
+      .filter(Boolean)
+      .map((h) => String(h).trim().toLowerCase());
+
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    const isAllowlistedHost =
+      isLocalHost ||
+      rawHost === configuredHost ||
+      vercelHosts.includes(rawHost) ||
+      hostname.endsWith('.vercel.app');
+
+    if (isAllowlistedHost) {
+      return `${isLocalHost ? 'http' : proto}://${rawHost}`;
+    }
   }
-  return 'https://dealguard-livid.vercel.app';
+
+  return validConfigured || 'https://dealguard-livid.vercel.app';
 }
 
 function isNetworkFailure(msg: string): boolean {

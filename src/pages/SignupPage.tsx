@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, ArrowRight, Lock, Mail, User, AlertCircle } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, getAndClearPostAuthRedirect } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 export const SignupPage: React.FC = () => {
   const { user, loading: authLoading, signUpWithEmail, signInWithGoogle, resendVerificationEmail, isConfigured } = useAuth();
-  const { subscription, loading: subLoading, isPremium } = useSubscription();
+  const { loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   const [fullName, setFullName] = useState('');
@@ -46,14 +46,16 @@ export const SignupPage: React.FC = () => {
     }
   }, []);
 
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (!authLoading && user) {
       // If subscription check is still underway, wait
       if (subLoading) return;
 
-      // Existing subscribed users go to /app; new/unsubscribed users must activate
+      // Existing subscribed users go to their intended protected page (or /app); new/unsubscribed users must activate
       if (isPremium) {
-        navigate('/app');
+        navigate(getAndClearPostAuthRedirect());
       } else {
         navigate('/activate');
       }
@@ -116,6 +118,7 @@ export const SignupPage: React.FC = () => {
           setErrorMessage(result.error);
         }
       } else if (result.needsVerification) {
+        setVerificationNotice(result.message || null);
         setVerificationSent(true);
       } else {
         // New user accounts proceed directly to trial activation
@@ -269,7 +272,11 @@ export const SignupPage: React.FC = () => {
                   <div className="space-y-2">
                     <h3 className="text-lg font-semibold text-white">Check your email</h3>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      If <span className="font-medium text-white">{email}</span> can be registered, we sent a confirmation link to your inbox. If you already have an account, please sign in instead.
+                      {verificationNotice || (
+                        <>
+                          If <span className="font-medium text-white">{email}</span> can be registered, we sent a confirmation link to your inbox. If you already have an account, please sign in instead.
+                        </>
+                      )}
                     </p>
                   </div>
 

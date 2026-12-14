@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRouter } from '../../contexts/RouterContext';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { supabase, isSupabaseReady } from '../../lib/supabase';
 import type { ConfidenceLevel, ContractAnalysisResult } from '../../server/contractAnalyzer';
 import type { ExtractedDealPrefill } from '../../types';
 
@@ -224,7 +224,7 @@ export const TermsCheckerView: React.FC = () => {
       });
 
       let token = session?.access_token;
-      if (isSupabaseConfigured) {
+      if (isSupabaseReady()) {
         try {
           const { data } = await supabase.auth.getSession();
           if (data?.session?.access_token) {
@@ -386,7 +386,7 @@ export const TermsCheckerView: React.FC = () => {
       // Resolve fresh, authenticated access token from Supabase
       let accessToken = session?.access_token || null;
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseReady()) {
         try {
           const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
           if (!sessionErr && sessionData?.session?.access_token) {

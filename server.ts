@@ -96,6 +96,7 @@ async function startServer() {
     };
   };
 
+  app.get('/api/auth/config', lazy(() => import('./src/server/handlers/auth/config.js')));
   app.post('/api/auth/signup', lazy(() => import('./src/server/handlers/auth/signup.js')));
   app.post('/api/auth/login', lazy(() => import('./src/server/handlers/auth/login.js')));
   app.post('/api/auth/resend', lazy(() => import('./src/server/handlers/auth/resend.js')));

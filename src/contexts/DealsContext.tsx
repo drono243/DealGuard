@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseReady } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import {
   DbDeal,
@@ -103,7 +103,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const todayStr = new Date().toISOString().split('T')[0];
 
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseReady()) {
       const stored = localStorage.getItem(getStorageKey(user.id));
       if (stored) {
         try {
@@ -284,7 +284,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       notes: serializedNotes,
     };
 
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseReady()) {
       const createdRaw: DbDeal = {
         id: 'deal_' + Math.random().toString(36).substring(2, 11),
         ...dbPayload,
@@ -428,7 +428,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (input.follow_up_date !== undefined) allowedPatch.follow_up_date = input.follow_up_date;
     if (resolvedDealStatus !== undefined) allowedPatch.deal_status = resolvedDealStatus;
 
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseReady()) {
       const updated = deals.map((d) =>
         d.id === id ? hydrateDeal({ ...d, ...allowedPatch } as DbDeal) : d
       );
@@ -461,7 +461,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteDeal = async (id: string) => {
     if (!user) return { error: 'User is not logged in.' };
 
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseReady()) {
       const updated = deals.filter((d) => d.id !== id);
       setDeals(updated);
       localStorage.setItem(getStorageKey(user.id), JSON.stringify(updated));

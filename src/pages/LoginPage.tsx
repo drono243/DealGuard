@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, ArrowRight, Lock, Mail, AlertCircle, Clock, CreditCard, Sparkles } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, getAndClearPostAuthRedirect } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 export const LoginPage: React.FC = () => {
-  const { user, loading: authLoading, signInWithEmail, signInWithGoogle, isConfigured } = useAuth();
-  const { subscription, loading: subLoading, isPremium } = useSubscription();
+  const { user, loading: authLoading, signInWithEmail, signInWithGoogle, resendVerificationEmail, isConfigured } = useAuth();
+  const { loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   const [email, setEmail] = useState('');
@@ -15,6 +15,9 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [needsVerificationHelp, setNeedsVerificationHelp] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   useEffect(() => {
     // Capture any OAuth errors returned via URL hash or search params
@@ -37,9 +40,9 @@ export const LoginPage: React.FC = () => {
     if (!authLoading && user) {
       if (subLoading) return;
 
-      // Existing subscribed users go to /app; accounts without active trial/sub go to /activate
+      // Existing subscribed users go to their intended protected page (or /app); accounts without active trial/sub go to /activate
       if (isPremium) {
-        navigate('/app');
+        navigate(getAndClearPostAuthRedirect());
       } else {
         navigate('/activate');
       }
@@ -49,21 +52,32 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setNeedsVerificationHelp(false);
+    setResendNotice(null);
 
-    if (!email || !password) {
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
       setErrorMessage('Please enter both your email address and password.');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid email address.');
       return;
     }
 
     setLoading(true);
     try {
-      const { error } = await signInWithEmail(email, password);
+      const { error, code } = await signInWithEmail(trimmedEmail, password);
 
       if (error) {
-        if (error.toLowerCase().includes('invalid login credentials') || error.toLowerCase().includes('invalid credentials')) {
+        const lower = error.toLowerCase();
+        if (lower.includes('invalid login credentials') || lower.includes('invalid credentials')) {
           setErrorMessage('Invalid email or password. Please double check and try again.');
-        } else if (error.toLowerCase().includes('email not confirmed')) {
-          setErrorMessage('Please verify your email address or check your inbox.');
+        } else if (code === 'EMAIL_NOT_CONFIRMED' || lower.includes('email not confirmed') || lower.includes('verify your email')) {
+          setErrorMessage('Please verify your email address before signing in. Check your inbox or spam folder.');
+          setNeedsVerificationHelp(true);
         } else {
           setErrorMessage(error);
         }
@@ -72,6 +86,16 @@ export const LoginPage: React.FC = () => {
       setLoading(false);
     }
     // Navigation is automatically governed by the useEffect subscription check above
+  };
+
+  const handleResendFromLogin = async () => {
+    setResendLoading(true);
+    setResendNotice(null);
+    const { error } = await resendVerificationEmail(email.trim().toLowerCase());
+    setResendLoading(false);
+    setResendNotice(
+      error || 'If an unconfirmed account exists for this email, a fresh verification link has been sent.'
+    );
   };
 
   const handleGoogleSignIn = async () => {
@@ -203,9 +227,26 @@ export const LoginPage: React.FC = () => {
 
               {/* Error Message */}
               {errorMessage && (
-                <div className="mb-5 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-                  <span>{errorMessage}</span>
+                <div className="mb-5 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  {needsVerificationHelp && (
+                    <div className="pl-6 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={handleResendFromLogin}
+                        disabled={resendLoading}
+                        className="text-xs font-medium text-white underline underline-offset-4 hover:text-zinc-200 disabled:opacity-50"
+                      >
+                        {resendLoading ? 'Sending verification link...' : 'Resend verification email'}
+                      </button>
+                      {resendNotice && (
+                        <p className="text-[11px] text-zinc-300">{resendNotice}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

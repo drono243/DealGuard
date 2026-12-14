@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Download,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, getAndClearPostAuthRedirect } from '../contexts/AuthContext';
 import { useSubscription, TrialActivationPhase } from '../contexts/SubscriptionContext';
 import { useDeals } from '../contexts/DealsContext';
 import { useRouter, Link } from '../contexts/RouterContext';
@@ -79,7 +79,7 @@ export const ActivatePage: React.FC = () => {
   // If user already has an active subscription/trial, automatically route to dashboard
   useEffect(() => {
     if (isPremium && !subLoading) {
-      navigate('/app');
+      navigate(getAndClearPostAuthRedirect());
     }
   }, [isPremium, subLoading, navigate]);
 
@@ -177,7 +177,7 @@ export const ActivatePage: React.FC = () => {
       if (result.success) {
         setPhase('confirmed');
         setTimeout(() => {
-          navigate('/app');
+          navigate(getAndClearPostAuthRedirect());
         }, 400);
       } else {
         const rawErr = result.error || '';
@@ -371,7 +371,7 @@ export const ActivatePage: React.FC = () => {
 
                 <div className="pt-2">
                   <button
-                    onClick={() => navigate('/app')}
+                    onClick={() => navigate(getAndClearPostAuthRedirect())}
                     className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-lg active:scale-[0.99]"
                   >
                     <span>Open DealGuard Dashboard</span>

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useDeals } from '../contexts/DealsContext';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseReady } from '../lib/supabase';
 import {
   DbDeal,
   ExtractedDealPrefill,
@@ -204,7 +204,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
   const resolveAccessToken = async (): Promise<string | null> => {
     let token = session?.access_token || null;
-    if (isSupabaseConfigured) {
+    if (isSupabaseReady()) {
       try {
         const { data } = await supabase.auth.getSession();
         if (data?.session?.access_token) {

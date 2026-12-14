@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, Session, AuthError } from '@supabase/supabase-js';
-import { supabase, supabaseUrl, supabaseAnonKey, isSupabaseConfigured } from '../lib/supabase';
+import { User, Session } from '@supabase/supabase-js';
+import {
+  supabase,
+  getSupabaseUrl,
+  getSupabaseAnonKey,
+  isSupabaseReady,
+  configureRuntimeSupabase,
+} from '../lib/supabase';
 import { DbProfile } from '../types';
 
 interface AuthContextType {
@@ -10,8 +16,12 @@ interface AuthContextType {
   loading: boolean;
   isConfigured: boolean;
   isEmailVerified: boolean;
-  signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUpWithEmail: (fullName: string, email: string, password: string) => Promise<{ error: string | null; needsVerification?: boolean }>;
+  signInWithEmail: (email: string, password: string) => Promise<{ error: string | null; code?: string }>;
+  signUpWithEmail: (
+    fullName: string,
+    email: string,
+    password: string
+  ) => Promise<{ error: string | null; needsVerification?: boolean; message?: string }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   updateFullName: (fullName: string) => Promise<{ error: string | null }>;
@@ -22,7 +32,77 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const DEMO_USER_KEY = 'dealguard_demo_user';
-const ALLOW_LOCAL_DEMO = !import.meta.env.PROD && !isSupabaseConfigured;
+const POST_AUTH_REDIRECT_KEY = 'dealguard_post_auth_redirect';
+const CONFIG_MISSING_PROD_MESSAGE =
+  'Authentication is not configured for this environment yet. Set VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY in your Vercel Project Settings → Environment Variables and redeploy.';
+
+export function sanitizeProtectedRedirect(target: string | null | undefined): string | null {
+  if (typeof target !== 'string') return null;
+  const trimmed = target.trim();
+  if (!trimmed.startsWith('/app') || trimmed.startsWith('//')) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function savePostAuthRedirect(target: string): void {
+  const safe = sanitizeProtectedRedirect(target);
+  if (!safe) return;
+  try {
+    sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, safe);
+  } catch {}
+}
+
+export function peekPostAuthRedirect(): string | null {
+  try {
+    return sanitizeProtectedRedirect(sessionStorage.getItem(POST_AUTH_REDIRECT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function getAndClearPostAuthRedirect(): string {
+  const safe = peekPostAuthRedirect();
+  try {
+    sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+  } catch {}
+  return safe || '/app';
+}
+
+let runtimeConfigPromise: Promise<boolean> | null = null;
+
+async function fetchRuntimeSupabaseConfig(): Promise<boolean> {
+  if (isSupabaseReady()) return true;
+  if (runtimeConfigPromise) return runtimeConfigPromise;
+
+  runtimeConfigPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch('/api/auth/config', {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return false;
+        const data = await res.json().catch(() => null);
+        if (data?.configured && typeof data?.url === 'string' && typeof data?.anonKey === 'string') {
+          return configureRuntimeSupabase(data.url, data.anonKey);
+        }
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return false;
+    } finally {
+      runtimeConfigPromise = null;
+    }
+  })();
+
+  return runtimeConfigPromise;
+}
 
 function isNetworkFetchError(rawMessage: string | undefined): boolean {
   const lower = (rawMessage || '').trim().toLowerCase();
@@ -39,8 +119,9 @@ function isNetworkFetchError(rawMessage: string | undefined): boolean {
 
 function getSupabaseHostname(): string {
   try {
-    if (supabaseUrl) {
-      return new URL(supabaseUrl).hostname;
+    const url = getSupabaseUrl();
+    if (url) {
+      return new URL(url).hostname;
     }
   } catch {}
   return 'Supabase';
@@ -63,7 +144,10 @@ function formatServerHealthFailure(code: string, httpStatus?: number): string {
 }
 
 async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?: string }> {
-  if (!isSupabaseConfigured || !supabaseUrl) {
+  const activeUrl = getSupabaseUrl();
+  const activeAnonKey = getSupabaseAnonKey();
+
+  if (!isSupabaseReady() || !activeUrl) {
     return { ok: true };
   }
 
@@ -105,9 +189,9 @@ async function diagnoseAuthReachability(): Promise<{ ok: boolean; errorMessage?:
   const clientController = new AbortController();
   const clientTimer = setTimeout(() => clientController.abort(), 4500);
   try {
-    const res = await fetch(`${supabaseUrl}/auth/v1/health`, {
+    const res = await fetch(`${activeUrl}/auth/v1/health`, {
       method: 'GET',
-      headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
+      headers: activeAnonKey ? { apikey: activeAnonKey } : undefined,
       signal: clientController.signal,
     });
 
@@ -165,22 +249,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<DbProfile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isConfigured, setIsConfigured] = useState<boolean>(() => isSupabaseReady());
+
+  const allowLocalDemo = !import.meta.env.PROD && !isConfigured;
+
+  const ensureClientAuthConfigured = async (): Promise<boolean> => {
+    if (isSupabaseReady()) {
+      if (!isConfigured) setIsConfigured(true);
+      return true;
+    }
+    const hydrated = await fetchRuntimeSupabaseConfig();
+    if (hydrated) {
+      setIsConfigured(true);
+      return true;
+    }
+    return false;
+  };
 
   // Helper to fetch/create profile
   const fetchOrCreateProfile = async (currentUser: User) => {
-    if (ALLOW_LOCAL_DEMO) {
-      setProfile({
-        id: currentUser.id,
-        user_id: currentUser.id,
-        full_name: currentUser.user_metadata?.full_name || 'Creator',
-        email: currentUser.email || '',
-        created_at: new Date().toISOString(),
-      });
-      return;
-    }
-
-    if (!isSupabaseConfigured) {
-      setProfile(null);
+    if (!isSupabaseReady()) {
+      if (!import.meta.env.PROD) {
+        setProfile({
+          id: currentUser.id,
+          user_id: currentUser.id,
+          full_name: currentUser.user_metadata?.full_name || 'Creator',
+          email: currentUser.email || '',
+          created_at: new Date().toISOString(),
+        });
+      } else {
+        setProfile(null);
+      }
       return;
     }
 
@@ -201,7 +300,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Create initial profile record
         const newProfile = {
           user_id: currentUser.id,
-          full_name: currentUser.user_metadata?.full_name || '',
+          full_name: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || '',
           email: currentUser.email || '',
         };
         const { data: created, error: insertError } = await supabase
@@ -216,7 +315,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfile({
             id: currentUser.id,
             user_id: currentUser.id,
-            full_name: currentUser.user_metadata?.full_name || '',
+            full_name: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name || '',
             email: currentUser.email || '',
             created_at: new Date().toISOString(),
           });
@@ -236,83 +335,98 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   } as unknown as Session);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      if (ALLOW_LOCAL_DEMO) {
-        // Local development sandbox only
-        const stored = localStorage.getItem(DEMO_USER_KEY);
-        if (stored) {
-          try {
-            const parsed = JSON.parse(stored);
-            setUser(parsed);
-            setSession(createDemoSession(parsed));
-            setProfile({
-              id: parsed.id,
-              user_id: parsed.id,
-              full_name: parsed.user_metadata?.full_name || 'Creator',
-              email: parsed.email,
-              created_at: new Date().toISOString(),
-            });
-          } catch {
-            // ignore
-          }
-        }
-      } else {
-        // Ensure stale demo credentials never persist in production
-        localStorage.removeItem(DEMO_USER_KEY);
-      }
-      setLoading(false);
-      return;
-    }
-
-    // Clear any leftover local demo key when real Supabase is configured
-    localStorage.removeItem(DEMO_USER_KEY);
-
-    // Real Supabase session initialization
+    let active = true;
+    let subscription: { unsubscribe: () => void } | null = null;
     let trackedUserId: string | null = null;
 
-    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      setSession(currentSession);
-      if (currentSession?.user) {
-        trackedUserId = currentSession.user.id;
-        setUser(currentSession.user);
-        fetchOrCreateProfile(currentSession.user);
-      }
-      setLoading(false);
-    });
+    const initAuth = async () => {
+      const ready = await ensureClientAuthConfigured();
+      if (!active) return;
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, newSession) => {
-        setSession(newSession);
-        const currentUser = newSession?.user || null;
-        const currentUserId = currentUser?.id || null;
-
-        // Only update user state and profile if the user identity has actually changed
-        if (currentUserId !== trackedUserId) {
-          trackedUserId = currentUserId;
-          setUser(currentUser);
-          if (currentUser) {
-            await fetchOrCreateProfile(currentUser);
-          } else {
-            setProfile(null);
+      if (!ready) {
+        if (!import.meta.env.PROD) {
+          // Local development sandbox only
+          const stored = localStorage.getItem(DEMO_USER_KEY);
+          if (stored) {
+            try {
+              const parsed = JSON.parse(stored);
+              setUser(parsed);
+              setSession(createDemoSession(parsed));
+              setProfile({
+                id: parsed.id,
+                user_id: parsed.id,
+                full_name: parsed.user_metadata?.full_name || 'Creator',
+                email: parsed.email,
+                created_at: new Date().toISOString(),
+              });
+            } catch {
+              // ignore
+            }
           }
-        } else if (currentUser && !user) {
-          setUser(currentUser);
+        } else {
+          // Ensure stale demo credentials never persist in production
+          localStorage.removeItem(DEMO_USER_KEY);
         }
         setLoading(false);
+        return;
       }
-    );
+
+      // Clear any leftover local demo key when real Supabase is configured
+      localStorage.removeItem(DEMO_USER_KEY);
+
+      try {
+        const { data: { session: currentSession } } = await supabase.auth.getSession();
+        if (!active) return;
+        setSession(currentSession);
+        if (currentSession?.user) {
+          trackedUserId = currentSession.user.id;
+          setUser(currentSession.user);
+          await fetchOrCreateProfile(currentSession.user);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+
+      const authListener = supabase.auth.onAuthStateChange(
+        async (_event, newSession) => {
+          if (!active) return;
+          setSession(newSession);
+          const currentUser = newSession?.user || null;
+          const currentUserId = currentUser?.id || null;
+
+          if (currentUserId !== trackedUserId) {
+            trackedUserId = currentUserId;
+            setUser(currentUser);
+            if (currentUser) {
+              await fetchOrCreateProfile(currentUser);
+            } else {
+              setProfile(null);
+            }
+          } else if (currentUser) {
+            setUser(currentUser);
+          }
+          setLoading(false);
+        }
+      );
+
+      subscription = authListener.data.subscription;
+    };
+
+    initAuth();
 
     return () => {
-      subscription.unsubscribe();
+      active = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
   const signInWithEmail = async (email: string, password: string) => {
     const normalizedEmail = email.trim().toLowerCase();
+    const ready = await ensureClientAuthConfigured();
 
-    if (!isSupabaseConfigured) {
-      if (!ALLOW_LOCAL_DEMO) {
-        return { error: 'Authentication service is not configured for this environment.' };
+    if (!ready) {
+      if (import.meta.env.PROD) {
+        return { error: CONFIG_MISSING_PROD_MESSAGE };
       }
       // Demo authentication (local dev only)
       const demoUser = {
@@ -348,7 +462,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return { error: diag.errorMessage };
           }
         }
-        return { error: data?.error || 'Unable to sign in. Please check your credentials.' };
+        return {
+          error: data?.error || 'Unable to sign in. Please check your credentials.',
+          code: data?.code,
+        };
       }
 
       if (data?.session?.access_token && data?.session?.refresh_token) {
@@ -358,6 +475,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         if (sessionErr) {
           return { error: sessionErr.message || 'Failed to establish login session.' };
+        }
+        if (data.user) {
+          setUser(data.user);
+          await fetchOrCreateProfile(data.user);
         }
       }
 
@@ -377,10 +498,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signUpWithEmail = async (fullName: string, email: string, password: string) => {
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = fullName.trim();
+    const ready = await ensureClientAuthConfigured();
 
-    if (!isSupabaseConfigured) {
-      if (!ALLOW_LOCAL_DEMO) {
-        return { error: 'Authentication service is not configured for this environment.' };
+    if (!ready) {
+      if (import.meta.env.PROD) {
+        return { error: CONFIG_MISSING_PROD_MESSAGE };
       }
       // Demo signup (local dev only)
       const demoUser = {
@@ -438,7 +560,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { error: null, needsVerification: false };
       }
 
-      return { error: null, needsVerification: true };
+      return {
+        error: null,
+        needsVerification: true,
+        message: typeof data?.message === 'string' ? data.message : undefined,
+      };
     } catch (err: unknown) {
       const rawMsg = (err as Error)?.message;
       if (isNetworkFetchError(rawMsg)) {
@@ -452,9 +578,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signInWithGoogle = async () => {
-    if (!isSupabaseConfigured) {
-      if (!ALLOW_LOCAL_DEMO) {
-        return { error: 'Authentication service is not configured for this environment.' };
+    const ready = await ensureClientAuthConfigured();
+
+    if (!ready) {
+      if (import.meta.env.PROD) {
+        return { error: CONFIG_MISSING_PROD_MESSAGE };
       }
       const demoUser = {
         id: 'demo-google-user',
@@ -481,10 +609,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { error: health.errorMessage || 'Authentication server is currently unavailable.' };
       }
 
+      const intendedTarget = peekPostAuthRedirect() || '/app';
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/app`,
+          redirectTo: `${window.location.origin}${intendedTarget}`,
         },
       });
 
@@ -498,10 +627,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    if (isSupabaseConfigured) {
+    if (isSupabaseReady()) {
       await supabase.auth.signOut();
     }
     localStorage.removeItem(DEMO_USER_KEY);
+    try {
+      sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+    } catch {}
     setUser(null);
     setProfile(null);
     setSession(null);
@@ -509,10 +641,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateFullName = async (fullName: string) => {
     if (!user) return { error: 'Not authenticated' };
+    const ready = await ensureClientAuthConfigured();
 
-    if (!isSupabaseConfigured) {
-      if (!ALLOW_LOCAL_DEMO) {
-        return { error: 'Authentication service is not configured for this environment.' };
+    if (!ready) {
+      if (import.meta.env.PROD) {
+        return { error: CONFIG_MISSING_PROD_MESSAGE };
       }
       const updatedUser = {
         ...user,
@@ -527,7 +660,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      // Update in Supabase profiles
       const { error: profileError } = await supabase
         .from('profiles')
         .update({ full_name: fullName })
@@ -550,7 +682,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isEmailVerified: boolean = !user
     ? false
-    : ALLOW_LOCAL_DEMO
+    : allowLocalDemo
     ? true
     : Boolean(
         user.email_confirmed_at ||
@@ -563,10 +695,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!targetEmail) {
       return { error: 'No email address provided.' };
     }
-    if (!isSupabaseConfigured) {
-      return ALLOW_LOCAL_DEMO
+    const ready = await ensureClientAuthConfigured();
+    if (!ready) {
+      return !import.meta.env.PROD
         ? { error: null }
-        : { error: 'Authentication service is not configured for this environment.' };
+        : { error: CONFIG_MISSING_PROD_MESSAGE };
     }
     try {
       const res = await fetch('/api/auth/resend', {
@@ -585,7 +718,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshUser = async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseReady()) return;
     try {
       const { data: { user: freshUser } } = await supabase.auth.getUser();
       if (freshUser) {
@@ -604,7 +737,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profile,
         session,
         loading,
-        isConfigured: isSupabaseConfigured,
+        isConfigured,
         isEmailVerified,
         signInWithEmail,
         signUpWithEmail,

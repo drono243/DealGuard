@@ -65,7 +65,10 @@ export default async function handler(req: any, res: any) {
     if (error) {
       const msgLower = (error.message || '').toLowerCase();
       if (msgLower.includes('email not confirmed')) {
-        return sendJson(res, 403, { error: 'Please verify your email address before signing in.' });
+        return sendJson(res, 403, {
+          error: 'Please verify your email address before signing in.',
+          code: 'EMAIL_NOT_CONFIRMED',
+        });
       }
       if (isNetworkFailure(error.message || '')) {
         return sendJson(res, 503, {

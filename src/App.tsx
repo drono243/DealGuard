@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from './contexts/RouterContext';
-import { useAuth } from './contexts/AuthContext';
+import { useAuth, savePostAuthRedirect } from './contexts/AuthContext';
 import { useSubscription } from './contexts/SubscriptionContext';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
@@ -100,6 +100,43 @@ export default function App() {
     return () => observer.disconnect();
   }, [path]);
 
+  // Preserve OAuth error parameters if Supabase redirects to `/` or `/app`
+  useEffect(() => {
+    if (path === '/login' || path === '/signup' || path === '/activate') return;
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(
+        window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash
+      );
+      const oauthError =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error');
+      if (oauthError && !user && !authLoading) {
+        navigate(`/login?error_description=${encodeURIComponent(oauthError)}`);
+      }
+    } catch {}
+  }, [path, user, authLoading, navigate]);
+
+  // Protected route & subscription gate redirects (in useEffect so render stays pure)
+  useEffect(() => {
+    if (!path.startsWith('/app')) return;
+    if (authLoading) return;
+
+    if (!user) {
+      savePostAuthRedirect(path);
+      navigate('/login');
+      return;
+    }
+
+    const isSettingsPage = path === '/app/settings' || path === '/app/settings/';
+    if (!subLoading && !isPremium && !isSettingsPage) {
+      savePostAuthRedirect(path);
+      navigate('/activate');
+    }
+  }, [path, user, authLoading, subLoading, isPremium, navigate]);
+
   // Dedicated Subscription Activation Page
   if (path === '/activate') {
     return <ActivatePage />;
@@ -149,21 +186,18 @@ export default function App() {
 
   // Authenticated App shell & sub-views
   if (path.startsWith('/app')) {
-    // Only show initial screen when user identity has not yet resolved
-    if (!user && (authLoading || subLoading)) {
+    if (authLoading || (!user && subLoading)) {
       return (
         <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
           <div className="space-y-3 text-center">
             <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard subscription status...</p>
+            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard session...</p>
           </div>
         </div>
       );
     }
 
     if (!user) {
-      // Must explicitly redirect to /login so the URL updates to /login and does not keep /app/*
-      navigate('/login');
       return (
         <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
           <div className="space-y-3 text-center">
@@ -192,7 +226,6 @@ export default function App() {
     // SUBSCRIPTION GATE:
     // If user has no active trial or subscription, redirect immediately to /activate
     if (!isPremium && !isSettingsPage) {
-      navigate('/activate');
       return (
         <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
           <div className="space-y-3 text-center">

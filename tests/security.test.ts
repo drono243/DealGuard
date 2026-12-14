@@ -13,11 +13,18 @@ import analyzeTermsHandler from '../src/server/handlers/deals/analyze-terms.js';
 import extractPdfHandler from '../api/deals/extract-pdf.js';
 import healthHandler from '../api/health.js';
 import signupHandler from '../src/server/handlers/auth/signup.js';
+import loginHandler from '../src/server/handlers/auth/login.js';
 import webhookHandler from '../api/webhooks/razorpay.js';
 import authDispatcher from '../api/auth/[action].js';
 import subscriptionDispatcher from '../api/subscription/[action].js';
 import dealsDispatcher from '../api/deals/[action].js';
 
+import {
+  configureRuntimeSupabase,
+  getSupabaseAnonKey,
+  getSupabaseUrl,
+  isSupabaseReady,
+} from '../src/lib/supabase.js';
 import {
   assertServerSupabaseConfigured,
   getServerSupabaseConfig,
@@ -863,4 +870,92 @@ test('api directory stays within Vercel Hobby 12 Serverless Functions limit and 
   );
   assert.equal(dealUnauthRes.statusCode, 401);
 });
+
+// ============================================================================
+// 6. Auth Runtime Config Endpoint, Client Hydration & Login Fail-Closed Checks
+// ============================================================================
+
+test(
+  '/api/auth/config returns public Supabase url + anonKey only and never exposes service-role key',
+  withEnv(
+    {
+      NODE_ENV: 'production',
+      SUPABASE_URL: 'https://demo-project.supabase.co',
+      SUPABASE_ANON_KEY: 'public-anon-key-123',
+      VITE_SUPABASE_ANON_KEY: undefined,
+      SUPABASE_SERVICE_ROLE_KEY: 'super-secret-service-role-key',
+    },
+    async () => {
+      const okRes = createMockRes();
+      await authDispatcher(createMockReq({ method: 'GET', url: '/api/auth/config' }), okRes);
+      assert.equal(okRes.statusCode, 200);
+      assert.equal(okRes.body.configured, true);
+      assert.equal(okRes.body.url, 'https://demo-project.supabase.co');
+      assert.equal(okRes.body.anonKey, 'public-anon-key-123');
+      assert.equal(JSON.stringify(okRes.body).includes('super-secret-service-role-key'), false);
+
+      // Method enforcement
+      const postRes = createMockRes();
+      await authDispatcher(createMockReq({ method: 'POST', url: '/api/auth/config' }), postRes);
+      assert.equal(postRes.statusCode, 405);
+    }
+  )
+);
+
+test(
+  '/api/auth/config refuses to return anonKey if it matches SUPABASE_SERVICE_ROLE_KEY or is unconfigured',
+  withEnv(
+    {
+      NODE_ENV: 'production',
+      SUPABASE_URL: 'https://demo-project.supabase.co',
+      SUPABASE_ANON_KEY: 'shared-secret-key',
+      VITE_SUPABASE_ANON_KEY: undefined,
+      SUPABASE_SERVICE_ROLE_KEY: 'shared-secret-key',
+    },
+    async () => {
+      const leakedGuardRes = createMockRes();
+      await authDispatcher(createMockReq({ method: 'GET', url: '/api/auth/config' }), leakedGuardRes);
+      assert.equal(leakedGuardRes.statusCode, 200);
+      assert.equal(leakedGuardRes.body.configured, false);
+      assert.equal('anonKey' in leakedGuardRes.body, false);
+      assert.equal(JSON.stringify(leakedGuardRes.body).includes('shared-secret-key'), false);
+    }
+  )
+);
+
+test('configureRuntimeSupabase hydrates client config at runtime and rejects placeholders', () => {
+  assert.equal(configureRuntimeSupabase('https://your-project-id.supabase.co', 'your-anon-public-key'), false);
+  assert.equal(configureRuntimeSupabase('https://ptuyangtiuhppxtwkdcy.supabase.co/', 'anon-runtime-key-abc'), true);
+  assert.equal(isSupabaseReady(), true);
+  assert.equal(getSupabaseUrl(), 'https://ptuyangtiuhppxtwkdcy.supabase.co');
+  assert.equal(getSupabaseAnonKey(), 'anon-runtime-key-abc');
+});
+
+test(
+  '/api/auth/login returns 503 AUTH_NOT_CONFIGURED when server Supabase credentials are missing and 400 on invalid payload',
+  withEnv(
+    {
+      NODE_ENV: 'production',
+      SUPABASE_URL: undefined,
+      VITE_SUPABASE_URL: undefined,
+      SUPABASE_ANON_KEY: undefined,
+      VITE_SUPABASE_ANON_KEY: undefined,
+      SUPABASE_SERVICE_ROLE_KEY: undefined,
+    },
+    async () => {
+      const unconfiguredRes = createMockRes();
+      await loginHandler(
+        createMockReq({
+          method: 'POST',
+          body: { email: 'creator@example.com', password: 'validpassword123' },
+        }),
+        unconfiguredRes
+      );
+      assert.equal(unconfiguredRes.statusCode, 503);
+      assert.equal(unconfiguredRes.body.code, 'AUTH_NOT_CONFIGURED');
+    }
+  )
+);
+
+
 

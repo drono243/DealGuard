@@ -2,22 +2,15 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Normalizes and sanitizes the Supabase project URL.
- * 
+ *
  * Supabase requires the base project origin (e.g. `https://<ref>.supabase.co`).
- * When users inadvertently copy the REST endpoint (e.g. `https://<ref>.supabase.co/rest/v1/`),
- * Supabase's Auth client constructs paths relative to it (such as `/rest/v1/auth/v1/authorize?provider=google`),
- * which hits the PostgREST server instead of the Supabase GoTrue Auth service, returning:
- * `{"message":"No API key found in request","hint":"No apikey request header or url param was found."}`.
- * 
- * This helper strips `/rest/v1`, `/auth/v1`, and any trailing slashes so both Auth and
- * Database operations use the proper base endpoints.
+ * Strips accidental env prefixes, surrounding quotes, `/rest/v1`, `/auth/v1`,
+ * and trailing slashes so Auth and Database calls always target the root project URL.
  */
 export const sanitizeSupabaseUrl = (url: string): string => {
   if (!url) return '';
   let cleaned = url.trim();
-  // Strip accidental "VITE_SUPABASE_URL=" or "SUPABASE_URL=" prefix if pasted from .env
   cleaned = cleaned.replace(/^(?:VITE_)?SUPABASE_URL\s*=\s*/i, '').trim();
-  // Strip surrounding quotes if present
   cleaned = cleaned.replace(/^["']+|["']+$/g, '').trim();
   cleaned = cleaned.replace(/\/+$/, '');
   cleaned = cleaned.replace(/\/rest\/v1\/?$/, '');
@@ -34,7 +27,7 @@ export const sanitizeSupabaseUrl = (url: string): string => {
   }
 };
 
-const sanitizeAnonKey = (key: string): string => {
+export const sanitizeAnonKey = (key: string): string => {
   if (!key) return '';
   let cleaned = key.trim();
   cleaned = cleaned.replace(/^(?:VITE_)?SUPABASE_ANON_KEY\s*=\s*/i, '').trim();
@@ -42,31 +35,92 @@ const sanitizeAnonKey = (key: string): string => {
   return cleaned;
 };
 
-const rawSupabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const rawSupabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+function isValidSupabasePair(url: string, anonKey: string): boolean {
+  return Boolean(
+    url &&
+      anonKey &&
+      url !== 'https://your-project-id.supabase.co' &&
+      anonKey !== 'your-anon-public-key'
+  );
+}
 
-export const supabaseUrl = sanitizeSupabaseUrl(rawSupabaseUrl);
-export const supabaseAnonKey = sanitizeAnonKey(rawSupabaseAnonKey);
-
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-  supabaseAnonKey &&
-  supabaseUrl !== 'https://your-project-id.supabase.co' &&
-  supabaseAnonKey !== 'your-anon-public-key'
-);
-
-export const supabase: SupabaseClient = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
+function buildSupabaseClient(url: string, anonKey: string, configured: boolean): SupabaseClient {
+  if (configured) {
+    return createClient(url, anonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
-    })
-  : createClient('https://placeholder.supabase.co', 'placeholder-anon-key', {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
     });
+  }
+  return createClient('https://placeholder.supabase.co', 'placeholder-anon-key', {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
 
+const initialUrl = sanitizeSupabaseUrl((import.meta as any).env?.VITE_SUPABASE_URL || '');
+const initialAnonKey = sanitizeAnonKey((import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '');
+const initialConfigured = isValidSupabasePair(initialUrl, initialAnonKey);
+
+let activeUrl = initialUrl;
+let activeAnonKey = initialAnonKey;
+let activeConfigured = initialConfigured;
+let activeClient: SupabaseClient = buildSupabaseClient(activeUrl, activeAnonKey, activeConfigured);
+
+export let supabaseUrl = activeUrl;
+export let supabaseAnonKey = activeAnonKey;
+export let isSupabaseConfigured = activeConfigured;
+
+export function getSupabaseUrl(): string {
+  return activeUrl;
+}
+
+export function getSupabaseAnonKey(): string {
+  return activeAnonKey;
+}
+
+export function isSupabaseReady(): boolean {
+  return activeConfigured;
+}
+
+export function getSupabaseClient(): SupabaseClient {
+  return activeClient;
+}
+
+/**
+ * Hydrates Supabase client configuration at runtime (e.g. fetched from `/api/auth/config`
+ * when `VITE_*` build-time variables were omitted in a static bundle).
+ */
+export function configureRuntimeSupabase(rawUrl: string, rawAnonKey: string): boolean {
+  const cleanUrl = sanitizeSupabaseUrl(rawUrl);
+  const cleanKey = sanitizeAnonKey(rawAnonKey);
+  if (!isValidSupabasePair(cleanUrl, cleanKey)) {
+    return false;
+  }
+
+  if (activeConfigured && activeUrl === cleanUrl && activeAnonKey === cleanKey) {
+    return true;
+  }
+
+  activeUrl = cleanUrl;
+  activeAnonKey = cleanKey;
+  activeConfigured = true;
+  activeClient = buildSupabaseClient(activeUrl, activeAnonKey, true);
+
+  supabaseUrl = activeUrl;
+  supabaseAnonKey = activeAnonKey;
+  isSupabaseConfigured = true;
+  return true;
+}
+
+// Dynamic Proxy so all existing `supabase.*` imports always target the latest active client
+export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop) {
+    const val = (activeClient as any)[prop];
+    return typeof val === 'function' ? val.bind(activeClient) : val;
+  },
+});
