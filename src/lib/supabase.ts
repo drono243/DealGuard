@@ -62,7 +62,10 @@ function buildSupabaseClient(url: string, anonKey: string, configured: boolean):
   });
 }
 
-const initialUrl = sanitizeSupabaseUrl((import.meta as any).env?.VITE_SUPABASE_URL || '');
+const DEFAULT_VITE_SUPABASE_URL = 'https://ptuyangtiuhppxtwkdcy.supabase.co/rest/v1/';
+const initialUrl = sanitizeSupabaseUrl(
+  (import.meta as any).env?.VITE_SUPABASE_URL || DEFAULT_VITE_SUPABASE_URL
+);
 const initialAnonKey = sanitizeAnonKey((import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '');
 const initialConfigured = isValidSupabasePair(initialUrl, initialAnonKey);
 

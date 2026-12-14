@@ -925,7 +925,10 @@ test(
 
 test('configureRuntimeSupabase hydrates client config at runtime and rejects placeholders', () => {
   assert.equal(configureRuntimeSupabase('https://your-project-id.supabase.co', 'your-anon-public-key'), false);
-  assert.equal(configureRuntimeSupabase('https://ptuyangtiuhppxtwkdcy.supabase.co/', 'anon-runtime-key-abc'), true);
+  assert.equal(
+    configureRuntimeSupabase('https://ptuyangtiuhppxtwkdcy.supabase.co/rest/v1/', 'anon-runtime-key-abc'),
+    true
+  );
   assert.equal(isSupabaseReady(), true);
   assert.equal(getSupabaseUrl(), 'https://ptuyangtiuhppxtwkdcy.supabase.co');
   assert.equal(getSupabaseAnonKey(), 'anon-runtime-key-abc');
