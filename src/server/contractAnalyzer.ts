@@ -1,4 +1,9 @@
-import { ai, isGeminiConfigured } from './geminiClient.js';
+import {
+  ai,
+  classifyGeminiApiError,
+  isGeminiConfigured,
+  redactGeminiSecrets,
+} from './geminiClient.js';
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
@@ -387,9 +392,10 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
   console.log(`[DealGuard] Analyzing agreement text: length=${text.length} chars`);
 
   let responseText = '';
-  // Resilient multi-model cascade with preferred flash models
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  // Resilient multi-model cascade with active Gemini text models
+  const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
   let lastError: any = null;
+  let lastClassifiedError: ReturnType<typeof classifyGeminiApiError> | null = null;
 
   const safeText = text.replace(/<\/?contract_text[^>]*>/gi, '[contract_delimiter]');
 
@@ -411,7 +417,6 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
         config: {
           systemInstruction: SYSTEM_PROMPT,
           responseMimeType: 'application/json',
-          temperature: 0.1,
         },
       });
 
@@ -425,29 +430,26 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
     } catch (err: any) {
       lastError = err;
       const status = err?.status || err?.code || 'UNKNOWN';
-      const cleanMessage = (err?.message || '').replace(/[a-zA-Z0-9_-]{39,}/g, '[REDACTED_KEY]');
-      
+      const cleanMessage = redactGeminiSecrets(err?.message || '');
+
       console.warn(
-        `[DealGuard Analyzer] Model ${model} call failed (status=${status}): ${cleanMessage.slice(0, 150)} | inputLength=${text.length}`
+        `[DealGuard Analyzer] Model ${model} call failed (status=${status}): ${cleanMessage.slice(0, 180)} | inputLength=${text.length}`
       );
 
-      // Fail fast on authentication/authorization errors instead of uselessly retrying other models
-      if (
-        err?.status === 401 ||
-        err?.status === 403 ||
-        /API key|PERMISSION_DENIED|unregistered caller/i.test(cleanMessage)
-      ) {
-        const authErr: any = new Error(
-          'The server AI provider key is invalid or unauthorized. Please verify GEMINI_API_KEY.'
-        );
-        authErr.code = 'CONFIG_ERROR';
-        authErr.status = 500;
+      const classified = classifyGeminiApiError(err);
+      lastClassifiedError = classified;
+
+      // Fail fast on authentication/authorization errors instead of retrying other models
+      if (classified.isTerminalAuthOrConfigError) {
+        const authErr: any = new Error(classified.userMessage);
+        authErr.code = classified.code;
+        authErr.status = classified.status;
         throw authErr;
       }
 
       // If we still have fallback models, pause briefly before next try
       if (i < modelsToTry.length - 1) {
-        await new Promise((res) => setTimeout(res, 600));
+        await new Promise((res) => setTimeout(res, 450));
       }
     }
   }
@@ -456,6 +458,13 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
     console.error(
       `[DealGuard] All analysis models exhausted. Last error status=${lastError?.status || 'unknown'}`
     );
+    if (lastClassifiedError?.isRateLimited) {
+      const rateErr: any = new Error(lastClassifiedError.userMessage);
+      rateErr.code = lastClassifiedError.code;
+      rateErr.status = 429;
+      rateErr.retryable = true;
+      throw rateErr;
+    }
     const busyErr: any = new Error(
       'Analysis service is temporarily busy due to provider demand. Please retry in a few moments.'
     );

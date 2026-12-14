@@ -1,4 +1,9 @@
-import { ai, isGeminiConfigured } from './geminiClient.js';
+import {
+  ai,
+  classifyGeminiApiError,
+  isGeminiConfigured,
+  redactGeminiSecrets,
+} from './geminiClient.js';
 import type { ExtractedDealPrefill, PaymentStatus, UsageType } from '../types.js';
 
 const SYSTEM_PROMPT = `You are DealGuard's Brand Deal & Invoice Extraction Assistant.
@@ -110,8 +115,9 @@ export async function extractDealDetailsFromText(rawText: string): Promise<Extra
   }
 
   const safeText = text.replace(/<\/?deal_document_text[^>]*>/gi, '[delimiter]');
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
   let responseText = '';
+  let lastClassifiedError: ReturnType<typeof classifyGeminiApiError> | null = null;
 
   for (let i = 0; i < modelsToTry.length; i++) {
     const model = modelsToTry[i];
@@ -131,26 +137,39 @@ export async function extractDealDetailsFromText(rawText: string): Promise<Extra
         config: {
           systemInstruction: SYSTEM_PROMPT,
           responseMimeType: 'application/json',
-          temperature: 0.1,
         },
       });
       responseText = response.text || '';
       if (responseText) break;
     } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (err?.status === 401 || err?.status === 403 || /API key|PERMISSION_DENIED/i.test(msg)) {
-        const authErr: any = new Error('AI extraction credentials are invalid or unauthorized.');
-        authErr.status = 500;
-        authErr.code = 'CONFIG_ERROR';
+      const cleanMessage = redactGeminiSecrets(err?.message || '');
+      console.warn(
+        `[DealGuard Extractor] Model ${model} call failed (status=${err?.status || err?.code || 'UNKNOWN'}): ${cleanMessage.slice(0, 180)}`
+      );
+      const classified = classifyGeminiApiError(err);
+      lastClassifiedError = classified;
+
+      if (classified.isTerminalAuthOrConfigError) {
+        const authErr: any = new Error(classified.userMessage);
+        authErr.status = classified.status;
+        authErr.code = classified.code;
         throw authErr;
       }
+
       if (i < modelsToTry.length - 1) {
-        await new Promise((res) => setTimeout(res, 400));
+        await new Promise((res) => setTimeout(res, 350));
       }
     }
   }
 
   if (!responseText) {
+    if (lastClassifiedError?.isRateLimited) {
+      const rateErr: any = new Error(lastClassifiedError.userMessage);
+      rateErr.status = 429;
+      rateErr.code = lastClassifiedError.code;
+      rateErr.retryable = true;
+      throw rateErr;
+    }
     const busyErr: any = new Error(
       'Deal extraction service is temporarily busy. Please retry or fill the fields manually.'
     );

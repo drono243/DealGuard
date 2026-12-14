@@ -1,4 +1,9 @@
-import { ai, isGeminiConfigured } from './geminiClient.js';
+import {
+  ai,
+  classifyGeminiApiError,
+  isGeminiConfigured,
+  redactGeminiSecrets,
+} from './geminiClient.js';
 
 // --- Type Definitions ---
 
@@ -202,8 +207,9 @@ async function callGeminiJson<T>(systemPrompt: string, userPrompt: string, opNam
     throw configErr;
   }
 
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
   let lastError: any = null;
+  let lastClassifiedError: ReturnType<typeof classifyGeminiApiError> | null = null;
 
   for (const model of modelsToTry) {
     try {
@@ -218,7 +224,6 @@ async function callGeminiJson<T>(systemPrompt: string, userPrompt: string, opNam
         config: {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
-          temperature: 0.2,
         },
       });
 
@@ -230,20 +235,30 @@ async function callGeminiJson<T>(systemPrompt: string, userPrompt: string, opNam
     } catch (err: any) {
       lastError = err;
       const status = err?.status || err?.code || 'UNKNOWN';
-      const cleanMessage = (err?.message || '').replace(/[a-zA-Z0-9_-]{39,}/g, '[REDACTED_KEY]');
-      console.warn(`[DealGuard Content Analyzer] ${model} failed for ${opName} (${status}): ${cleanMessage.slice(0, 120)}`);
+      const cleanMessage = redactGeminiSecrets(err?.message || '');
+      console.warn(`[DealGuard Content Analyzer] ${model} failed for ${opName} (${status}): ${cleanMessage.slice(0, 160)}`);
 
-      if (err?.status === 401 || err?.status === 403 || /API key|PERMISSION_DENIED/i.test(cleanMessage)) {
-        const authErr: any = new Error('The server AI provider key is invalid or unauthorized.');
-        authErr.code = 'AUTH_ERROR';
-        authErr.status = 401;
+      const classified = classifyGeminiApiError(err);
+      lastClassifiedError = classified;
+      if (classified.isTerminalAuthOrConfigError) {
+        const authErr: any = new Error(classified.userMessage);
+        authErr.code = classified.code;
+        authErr.status = classified.status;
         throw authErr;
       }
     }
   }
 
+  if (lastClassifiedError?.isRateLimited) {
+    const rateErr: any = new Error(lastClassifiedError.userMessage);
+    rateErr.code = lastClassifiedError.code;
+    rateErr.status = 429;
+    rateErr.retryable = true;
+    throw rateErr;
+  }
+
   const error: any = new Error(lastError?.message || `Failed to complete ${opName}. Please try again.`);
-  error.status = lastError?.status || 500;
+  error.status = lastError?.status || 503;
   throw error;
 }
 

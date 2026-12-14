@@ -242,8 +242,12 @@ export default async function handler(req: any, res: any) {
     }
     const statusCode = error?.status || (error?.retryable ? 503 : 500);
     console.error(`[DealGuard API Error: /api/content]: ${error?.message || error}`);
+    const isSafeActionableCode =
+      error?.code === 'CONFIG_ERROR' ||
+      error?.code === 'CONFIG_MISSING' ||
+      error?.code === 'RATE_LIMIT_EXCEEDED';
     const safeMessage =
-      statusCode >= 400 && statusCode < 500
+      (statusCode >= 400 && statusCode < 500) || isSafeActionableCode
         ? error?.message || 'Invalid request parameters.'
         : statusCode === 503
         ? 'Content intelligence service is temporarily busy. Please try again shortly.'

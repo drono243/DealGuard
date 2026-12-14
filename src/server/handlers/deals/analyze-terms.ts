@@ -81,8 +81,12 @@ export default async function handler(req: any, res: any) {
     );
 
     // Return safe message without leaking internal paths or raw driver details
+    const isSafeActionableCode =
+      error?.code === 'CONFIG_ERROR' ||
+      error?.code === 'CONFIG_MISSING' ||
+      error?.code === 'RATE_LIMIT_EXCEEDED';
     const safeErrorMessage =
-      statusCode === 400
+      statusCode === 400 || isSafeActionableCode
         ? error?.message || 'Invalid agreement text.'
         : 'Failed to analyze agreement. Please check your connection and try again.';
 

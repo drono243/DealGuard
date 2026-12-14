@@ -15,6 +15,11 @@ import {
 import { normalizeContractAnalysisResponse } from '../src/server/contractAnalyzer.js';
 import { normalizeExtractedDeal } from '../src/server/dealExtractor.js';
 import {
+  classifyGeminiApiError,
+  redactGeminiSecrets,
+  sanitizeGeminiApiKey,
+} from '../src/server/geminiClient.js';
+import {
   computeEffectiveDealStage,
   computeSuggestedFollowUpDate,
   exportDealsAsCsv,
@@ -809,5 +814,40 @@ test('cardless 7-day trial activates, reads status, cancels, and blocks repeat t
     (err: any) => err instanceof SubscriptionServiceError && err.code === 'TRIAL_ALREADY_USED'
   );
 });
+
+test('sanitizeGeminiApiKey strips accidental quotes, prefixes, and newlines and classifyGeminiApiError distinguishes referer/quota/auth errors safely', () => {
+  assert.equal(
+    sanitizeGeminiApiKey('  GEMINI_API_KEY="AIzaSyDummyKeyValue1234567890"\n'),
+    'AIzaSyDummyKeyValue1234567890'
+  );
+  assert.equal(sanitizeGeminiApiKey("'AIzaSySingleQuoted1234567890'"), 'AIzaSySingleQuoted1234567890');
+
+  const redacted = redactGeminiSecrets('Failed using key AIzaSySecretKey1234567890ABCDEF');
+  assert.equal(redacted.includes('AIzaSySecretKey'), false);
+
+  const refererErr = classifyGeminiApiError({
+    status: 403,
+    message: 'Requests from referer <empty> are blocked.',
+  });
+  assert.equal(refererErr.isTerminalAuthOrConfigError, true);
+  assert.equal(refererErr.code, 'CONFIG_ERROR');
+  assert.match(refererErr.userMessage, /referer|referrer/i);
+
+  const quotaErr = classifyGeminiApiError({
+    status: 429,
+    message: 'RESOURCE_EXHAUSTED: Quota exceeded',
+  });
+  assert.equal(quotaErr.isRateLimited, true);
+  assert.equal(quotaErr.isTerminalAuthOrConfigError, false);
+  assert.equal(quotaErr.status, 429);
+
+  const modelNotFoundErr = classifyGeminiApiError({
+    status: 404,
+    message: 'models/old-model is not found for API version v1beta',
+  });
+  assert.equal(modelNotFoundErr.isModelNotFound, true);
+  assert.equal(modelNotFoundErr.isTerminalAuthOrConfigError, false);
+});
+
 
 
