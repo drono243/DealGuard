@@ -112,6 +112,9 @@ async function startServer() {
   app.post('/api/deals/analyze-terms', lazy(() => import('./src/server/handlers/deals/analyze-terms.js')));
   app.post('/api/deals/extract-pdf', lazy(() => import('./api/deals/extract-pdf.js')));
   app.post('/api/deals/extract-deal', lazy(() => import('./src/server/handlers/deals/extract-deal.js')));
+  app.all('/api/deals/unsubscribe', lazy(() => import('./src/server/handlers/deals/unsubscribe.js')));
+  app.all('/api/deals/cron-reminders', lazy(() => import('./src/server/handlers/deals/cron-reminders.js')));
+  app.post('/api/deals/test-reminder', lazy(() => import('./src/server/handlers/deals/test-reminder.js')));
   app.post('/api/account/delete', lazy(() => import('./api/account/delete.js')));
   app.post('/api/content', lazy(() => import('./api/content.js')));
 

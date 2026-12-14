@@ -6,6 +6,7 @@ import {
   InvalidJsonError,
 } from '../../apiUtils.js';
 import { enforceRateLimit, getClientIp } from '../../rateLimiter.js';
+import { isValidSingleEmail } from '../../../lib/dealLifecycle.js';
 
 interface DealValidationBody {
   brand_name?: unknown;
@@ -17,6 +18,7 @@ interface DealValidationBody {
   workflow_stage?: unknown;
   closure_outcome?: unknown;
   reminder_config?: unknown;
+  brand_email_changed?: unknown;
   notes?: unknown;
   usage_start_date?: unknown;
   usage_end_date?: unknown;
@@ -47,6 +49,7 @@ const ALLOWED_CLOSURE_OUTCOMES = new Set([
   'archived',
 ]);
 const ALLOWED_CURRENCIES = new Set(['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'SGD', 'AED']);
+const ALLOWED_REMINDER_MODES = new Set(['draft_only', 'scheduled_alert', 'auto_email']);
 
 export function validateDealData(data: DealValidationBody): { valid: boolean; error: string | null } {
   if (data.brand_name === undefined || typeof data.brand_name !== 'string' || !data.brand_name.trim()) {
@@ -98,6 +101,35 @@ export function validateDealData(data: DealValidationBody): { valid: boolean; er
   if (data.reminder_config !== undefined && data.reminder_config !== null) {
     if (typeof data.reminder_config !== 'object' || Array.isArray(data.reminder_config)) {
       return { valid: false, error: 'Invalid reminder configuration object.' };
+    }
+    const rc = data.reminder_config as Record<string, unknown>;
+    if (rc.mode !== undefined && rc.mode !== null) {
+      if (typeof rc.mode !== 'string' || !ALLOWED_REMINDER_MODES.has(rc.mode)) {
+        return { valid: false, error: 'Invalid reminder automation mode specified.' };
+      }
+    }
+    if (rc.brandContactName !== undefined && rc.brandContactName !== null) {
+      if (typeof rc.brandContactName !== 'string' || rc.brandContactName.trim().length > 80) {
+        return { valid: false, error: 'Brand contact name cannot exceed 80 characters.' };
+      }
+    }
+    if (rc.brandReminderNote !== undefined && rc.brandReminderNote !== null) {
+      if (typeof rc.brandReminderNote !== 'string' || rc.brandReminderNote.trim().length > 300) {
+        return { valid: false, error: 'Message to brand cannot exceed 300 characters.' };
+      }
+    }
+    if (rc.brandContactEmail !== undefined && rc.brandContactEmail !== null && String(rc.brandContactEmail).trim() !== '') {
+      if (!isValidSingleEmail(rc.brandContactEmail)) {
+        return { valid: false, error: 'Please enter a single valid brand contact email address.' };
+      }
+    }
+    if (rc.enabled !== false && rc.mode === 'auto_email' && rc.emailBrandContact === true) {
+      if (!isValidSingleEmail(rc.brandContactEmail)) {
+        return { valid: false, error: 'A valid brand contact email is required when emailing the brand.' };
+      }
+      if (rc.brandConsentConfirmed !== true) {
+        return { valid: false, error: 'Please confirm permission to email this brand contact.' };
+      }
     }
   }
 
@@ -186,6 +218,20 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = await parseJsonBody(req, 64 * 1024);
+
+    // Rate-limit saves that add or modify brandContactEmail to prevent recipient abuse
+    if (body?.brand_email_changed === true) {
+      if (
+        await enforceRateLimit(req, res, user.id, {
+          limit: 10,
+          windowMs: 3600000,
+          prefix: 'deal-brand-email-change',
+        })
+      ) {
+        return;
+      }
+    }
+
     const validation = validateDealData(body || {});
     if (!validation.valid) {
       return sendJson(res, 400, { error: validation.error });

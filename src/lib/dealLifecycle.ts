@@ -32,6 +32,14 @@ export const DEFAULT_REMINDER_CONFIG: ReminderConfig = {
   frequency: 'every_3_days',
   mode: 'draft_only',
   lastPreparedAt: null,
+  lastEmailedAt: null,
+  emailBrandContact: false,
+  brandContactName: '',
+  brandContactEmail: '',
+  brandConsentConfirmed: false,
+  brandSendOverdue: false,
+  brandReminderNote: '',
+  brandLastEmailedAt: null,
 };
 
 export const WORKFLOW_STAGE_LABELS: Record<WorkflowStage, string> = {
@@ -70,7 +78,46 @@ export const REMINDER_FREQUENCY_LABELS: Record<ReminderFrequency, string> = {
 export const REMINDER_MODE_LABELS: Record<ReminderMode, string> = {
   draft_only: 'Prepare draft only',
   scheduled_alert: 'Scheduled dashboard alert',
+  auto_email: 'Send email reminders automatically',
 };
+
+const STRICT_SINGLE_EMAIL_REGEX =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+export function isValidSingleEmail(raw?: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  if (/[\r\n\0\t,;<>]/.test(raw)) return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 254) return false;
+  if (/\s/.test(trimmed)) return false;
+  if ((trimmed.match(/@/g) || []).length !== 1) return false;
+  return STRICT_SINGLE_EMAIL_REGEX.test(trimmed);
+}
+
+export function normalizeBrandContactEmail(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  if (/[\r\n\0\t,;<>]/.test(raw)) return '';
+  const cleaned = raw.trim().toLowerCase().slice(0, 254);
+  return isValidSingleEmail(cleaned) ? cleaned : '';
+}
+
+export function normalizeBrandContactName(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\r\n\t\x00-\x1F\x7F<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+export function normalizeBrandReminderNote(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .slice(0, 300);
+}
 
 export function createHistoryEvent(
   type: DealHistoryEvent['type'],
@@ -98,7 +145,7 @@ export function normalizeReminderConfig(raw?: Partial<ReminderConfig> | null): R
     'whatsapp_dm_draft',
   ];
   const validFreq: ReminderFrequency[] = ['once', 'every_3_days', 'weekly', 'biweekly'];
-  const validMode: ReminderMode[] = ['draft_only', 'scheduled_alert'];
+  const validMode: ReminderMode[] = ['draft_only', 'scheduled_alert', 'auto_email'];
 
   return {
     enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : DEFAULT_REMINDER_CONFIG.enabled,
@@ -117,6 +164,17 @@ export function normalizeReminderConfig(raw?: Partial<ReminderConfig> | null): R
     mode:
       raw?.mode && validMode.includes(raw.mode) ? raw.mode : DEFAULT_REMINDER_CONFIG.mode,
     lastPreparedAt: raw?.lastPreparedAt || null,
+    lastEmailedAt: typeof raw?.lastEmailedAt === 'string' && raw.lastEmailedAt ? raw.lastEmailedAt : null,
+    emailBrandContact: Boolean(raw?.emailBrandContact),
+    brandContactName: normalizeBrandContactName(raw?.brandContactName),
+    brandContactEmail: normalizeBrandContactEmail(raw?.brandContactEmail),
+    brandConsentConfirmed: Boolean(raw?.brandConsentConfirmed),
+    brandSendOverdue: Boolean(raw?.brandSendOverdue),
+    brandReminderNote: normalizeBrandReminderNote(raw?.brandReminderNote),
+    brandLastEmailedAt:
+      typeof raw?.brandLastEmailedAt === 'string' && raw.brandLastEmailedAt
+        ? raw.brandLastEmailedAt
+        : null,
   };
 }
 
@@ -232,12 +290,28 @@ export function hydrateDeal(raw: DbDeal, todayStr: string = new Date().toISOStri
       ? meta.history_log
       : [createHistoryEvent('created', `Deal created for ${raw.brand_name}`, raw.created_at)];
 
+  const mergedRawReminder =
+    raw.reminder_config && typeof raw.reminder_config === 'object'
+      ? {
+          ...raw.reminder_config,
+          ...(meta.reminder_config || {}),
+          brandLastEmailedAt:
+            meta.reminder_config?.brandLastEmailedAt ||
+            raw.reminder_config.brandLastEmailedAt ||
+            null,
+          lastEmailedAt:
+            meta.reminder_config?.lastEmailedAt ||
+            raw.reminder_config.lastEmailedAt ||
+            null,
+        }
+      : meta.reminder_config;
+
   return {
     ...raw,
     payment_status: normalizedPaymentStatus,
     notes: displayNotes,
     workflow_stage: inferredStage,
-    reminder_config: normalizeReminderConfig(meta.reminder_config),
+    reminder_config: normalizeReminderConfig(mergedRawReminder),
     history_log: baseHistory,
     closed_at: meta.closed_at || null,
     closure_outcome: meta.closure_outcome || null,

@@ -51,6 +51,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/deals/cron-reminders",
+      "schedule": "0 9 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/).*)",

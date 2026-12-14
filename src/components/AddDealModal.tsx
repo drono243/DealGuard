@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useDeals } from '../contexts/DealsContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSubscription } from '../contexts/SubscriptionContext';
 import { supabase, isSupabaseReady } from '../lib/supabase';
 import {
   DbDeal,
@@ -26,6 +27,7 @@ import {
 import {
   computeSuggestedFollowUpDate,
   DEFAULT_REMINDER_CONFIG,
+  isValidSingleEmail,
   mapWorkflowToDbStatus,
   normalizeReminderConfig,
   REMINDER_DELIVERY_LABELS,
@@ -63,6 +65,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 }) => {
   const { addDeal, updateDeal } = useDeals();
   const { session } = useAuth();
+  const { isPremium } = useSubscription();
 
   const [brandName, setBrandName] = useState('');
   const [dealAmount, setDealAmount] = useState('');
@@ -111,6 +114,20 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     if (prefill.usage_end_date) setUsageEndDate(prefill.usage_end_date);
     if (prefill.follow_up_date) setFollowUpDate(prefill.follow_up_date);
     if (prefill.notes) setNotes(prefill.notes);
+
+    if (prefill.brand_contact_email || prefill.brand_contact_name) {
+      setReminderConfig((prev) => ({
+        ...prev,
+        brandContactEmail: prefill.brand_contact_email
+          ? prefill.brand_contact_email.trim().toLowerCase().slice(0, 254)
+          : prev.brandContactEmail || '',
+        brandContactName: prefill.brand_contact_name
+          ? prefill.brand_contact_name.trim().slice(0, 80)
+          : prev.brandContactName || '',
+        // Consent must always stay unchecked on pre-fill
+        brandConsentConfirmed: false,
+      }));
+    }
 
     if (prefill.confidence || prefill.extractionNotes) {
       setExtractFeedback({
@@ -365,6 +382,23 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     if (isUsageDateInvalid) {
       setError('Usage end date cannot be earlier than usage start date.');
       return;
+    }
+
+    if (reminderConfig.enabled && reminderConfig.mode === 'auto_email') {
+      if (!isPremium) {
+        setError('An active DealGuard Pro trial or subscription is required for automatic email reminders.');
+        return;
+      }
+      if (reminderConfig.emailBrandContact) {
+        if (!isValidSingleEmail(reminderConfig.brandContactEmail)) {
+          setError('Please enter a valid brand contact email address.');
+          return;
+        }
+        if (!reminderConfig.brandConsentConfirmed) {
+          setError('Please confirm you have permission to email this contact about this payment.');
+          return;
+        }
+      }
     }
 
     setSaving(true);
@@ -994,6 +1028,156 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {reminderConfig.enabled && reminderConfig.mode === 'auto_email' && (
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface-raised)]/60 p-4 space-y-4">
+                  {!isPremium && (
+                    <div className="p-3 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[12px]">
+                      Active DealGuard Pro trial or subscription required to send automatic email reminders.
+                    </div>
+                  )}
+
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <span className="text-[13px] font-medium text-[var(--text-primary)] block">
+                        Also email the brand contact before the due date
+                      </span>
+                      <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                        The brand will get a polite payment reminder from DealGuard on your behalf. Replies go to you.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(reminderConfig.emailBrandContact)}
+                      aria-label="Also email the brand contact before the due date"
+                      onClick={() =>
+                        setReminderConfig((prev) => ({
+                          ...prev,
+                          emailBrandContact: !prev.emailBrandContact,
+                        }))
+                      }
+                      className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-transparent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] cursor-pointer ${
+                        reminderConfig.emailBrandContact
+                          ? 'bg-[var(--accent)]'
+                          : 'bg-[var(--border-strong)]'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                          reminderConfig.emailBrandContact ? 'translate-x-5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {reminderConfig.emailBrandContact && (
+                    <div className="pt-3 border-t border-[var(--border)] space-y-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                          <label htmlFor="deal-brand-contact-name" className="dg-label mb-1.5">
+                            Brand contact name (optional)
+                          </label>
+                          <input
+                            id="deal-brand-contact-name"
+                            type="text"
+                            maxLength={80}
+                            placeholder="e.g. Maya Sharma / Accounts Payable"
+                            value={reminderConfig.brandContactName || ''}
+                            onChange={(e) =>
+                              setReminderConfig((prev) => ({
+                                ...prev,
+                                brandContactName: e.target.value,
+                              }))
+                            }
+                            className="dg-input"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="deal-brand-contact-email" className="dg-label mb-1.5">
+                            Brand contact email
+                            <span className="text-[var(--danger-text)] ml-0.5" aria-hidden="true">*</span>
+                          </label>
+                          <input
+                            id="deal-brand-contact-email"
+                            type="email"
+                            maxLength={254}
+                            placeholder="e.g. finance@brand.com"
+                            value={reminderConfig.brandContactEmail || ''}
+                            onChange={(e) =>
+                              setReminderConfig((prev) => ({
+                                ...prev,
+                                brandContactEmail: e.target.value,
+                              }))
+                            }
+                            className="dg-input"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="deal-brand-reminder-note" className="dg-label mb-1.5">
+                          Message to brand (optional)
+                        </label>
+                        <textarea
+                          id="deal-brand-reminder-note"
+                          rows={2}
+                          maxLength={300}
+                          placeholder="Optional note included in the reminder (e.g. Invoice #104 was sent on 1 Dec)."
+                          value={reminderConfig.brandReminderNote || ''}
+                          onChange={(e) =>
+                            setReminderConfig((prev) => ({
+                              ...prev,
+                              brandReminderNote: e.target.value,
+                            }))
+                          }
+                          className="dg-textarea text-[13px]"
+                        />
+                      </div>
+
+                      <div className="space-y-2.5 pt-1">
+                        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                          <input
+                            id="deal-brand-send-overdue"
+                            type="checkbox"
+                            checked={Boolean(reminderConfig.brandSendOverdue)}
+                            onChange={(e) =>
+                              setReminderConfig((prev) => ({
+                                ...prev,
+                                brandSendOverdue: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                          />
+                          <span className="text-[13px] text-[var(--text-secondary)]">
+                            Also send overdue reminders to the brand
+                          </span>
+                        </label>
+
+                        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                          <input
+                            id="deal-brand-consent-confirmed"
+                            type="checkbox"
+                            checked={Boolean(reminderConfig.brandConsentConfirmed)}
+                            onChange={(e) =>
+                              setReminderConfig((prev) => ({
+                                ...prev,
+                                brandConsentConfirmed: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                          />
+                          <span className="text-[13px] text-[var(--text-primary)] font-medium">
+                            I confirm I have permission to email this contact about this payment.
+                            <span className="text-[var(--danger-text)] ml-0.5" aria-hidden="true">*</span>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Section 5: Internal notes */}

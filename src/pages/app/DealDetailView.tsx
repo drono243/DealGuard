@@ -16,10 +16,18 @@ import {
   X,
   ChevronDown,
   Calendar,
+  Mail,
+  Eye,
+  Send,
+  AlertCircle,
 } from 'lucide-react';
 import { useDeals } from '../../contexts/DealsContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useRouter } from '../../contexts/RouterContext';
 import { AddDealModal } from '../../components/AddDealModal';
+import { supabase, isSupabaseReady } from '../../lib/supabase';
+import { buildBrandEmailContent } from '../../lib/brandEmailPreview';
 import {
   computeEffectiveDealStage,
   generateFollowUpDraft,
@@ -59,6 +67,8 @@ const STAGE_STEPS: WorkflowStage[] = [
 
 export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
   const { deals, deleteDeal, updateDeal, logReminderPrepared, closeDeal, renewDeal } = useDeals();
+  const { user, session } = useAuth();
+  const { isPremium } = useSubscription();
   const { navigate } = useRouter();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -70,6 +80,11 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
   >('payment_nudge');
   const [draftChannel, setDraftChannel] = useState<'email' | 'dm'>('email');
   const [copiedDraft, setCopiedDraft] = useState(false);
+
+  // Brand email preview & test email state
+  const [showBrandPreviewModal, setShowBrandPreviewModal] = useState(false);
+  const [sendingTestVariant, setSendingTestVariant] = useState<'creator' | 'brand_preview' | null>(null);
+  const [testEmailStatus, setTestEmailStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Close & Renewal modals
   const [showCloseModal, setShowCloseModal] = useState(false);
@@ -123,6 +138,14 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
   };
 
   const handleReminderPrefUpdate = async (patch: Partial<NonNullable<typeof deal.reminder_config>>) => {
+    if (patch.mode === 'auto_email' && !isPremium) {
+      setTestEmailStatus({
+        type: 'error',
+        text: 'An active DealGuard Pro trial or subscription is required for automatic email reminders.',
+      });
+      return;
+    }
+    setTestEmailStatus(null);
     await updateDeal(deal.id, {
       reminder_config: {
         ...(deal.reminder_config || {}),
@@ -130,6 +153,76 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
       },
     });
   };
+
+  const handleSendTestReminder = async (variant: 'creator' | 'brand_preview') => {
+    if (!isPremium) {
+      setTestEmailStatus({
+        type: 'error',
+        text: 'An active DealGuard Pro trial or subscription is required to send test reminder emails.',
+      });
+      return;
+    }
+
+    setSendingTestVariant(variant);
+    setTestEmailStatus(null);
+
+    try {
+      let token = session?.access_token || null;
+      if (isSupabaseReady()) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data?.session?.access_token) token = data.session.access_token;
+        } catch {}
+      }
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/deals/test-reminder', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          dealId: deal.id,
+          variant,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not send test email.');
+      }
+
+      setTestEmailStatus({
+        type: 'success',
+        text:
+          variant === 'brand_preview'
+            ? `Brand email preview sent to your email (${data?.deliveredTo || user?.email || 'your account'}). Nothing was sent to the brand.`
+            : `Test reminder sent to your email (${data?.deliveredTo || user?.email || 'your account'}).`,
+      });
+    } catch (err: unknown) {
+      setTestEmailStatus({
+        type: 'error',
+        text: (err as Error).message || 'Failed to send test email.',
+      });
+    } finally {
+      setSendingTestVariant(null);
+    }
+  };
+
+  const creatorDisplayName =
+    (typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()) ||
+    (typeof user?.user_metadata?.name === 'string' && user.user_metadata.name.trim()) ||
+    user?.email?.split('@')[0] ||
+    'Creator';
+  const creatorAccountEmail = user?.email || 'you@example.com';
+
+  const brandEmailPreview = buildBrandEmailContent({
+    deal,
+    creatorName: creatorDisplayName,
+    creatorEmail: creatorAccountEmail,
+    fromAddress: 'reminders@dealguard.app',
+    unsubscribeUrl: `${typeof window !== 'undefined' ? window.location.origin : ''}/api/deals/unsubscribe?token=preview`,
+    reminderType: deal.payment_status === 'overdue' ? 'payment_overdue' : 'payment_due_soon',
+  });
 
   const handleCopyAndLogDraft = async () => {
     const text = draftChannel === 'email' ? `Subject: ${draft.subject}\n\n${draft.body}` : draft.body;
@@ -509,6 +602,129 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
           </div>
         </div>
 
+        {/* Brand Contact Reminder Summary & Test Actions */}
+        <div className="rounded-xl bg-[var(--bg-surface-raised)]/70 border border-[var(--border)] p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Brand contact reminders</span>
+                </span>
+                <span
+                  className={`dg-badge ${
+                    deal.reminder_config?.mode === 'auto_email' &&
+                    deal.reminder_config?.emailBrandContact &&
+                    deal.reminder_config?.brandConsentConfirmed
+                      ? 'dg-badge-accent'
+                      : 'dg-badge-neutral'
+                  }`}
+                >
+                  {deal.reminder_config?.mode === 'auto_email' &&
+                  deal.reminder_config?.emailBrandContact &&
+                  deal.reminder_config?.brandConsentConfirmed
+                    ? 'Enabled'
+                    : 'Off'}
+                </span>
+              </div>
+
+              {deal.reminder_config?.brandContactEmail ? (
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  {deal.reminder_config.brandContactName
+                    ? `${deal.reminder_config.brandContactName} (${deal.reminder_config.brandContactEmail})`
+                    : deal.reminder_config.brandContactEmail}
+                </p>
+              ) : (
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  No brand contact configured. Click Edit to add a brand manager or accounts email.
+                </p>
+              )}
+
+              <p className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                Brand last emailed:{' '}
+                <span className="font-medium text-[var(--text-secondary)]">
+                  {deal.reminder_config?.brandLastEmailedAt
+                    ? new Date(deal.reminder_config.brandLastEmailedAt).toLocaleDateString()
+                    : 'Never'}
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                id="preview-brand-email-btn"
+                type="button"
+                onClick={() => setShowBrandPreviewModal(true)}
+                className="dg-btn dg-btn-sm dg-btn-secondary"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Preview brand email</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="dg-btn dg-btn-sm dg-btn-secondary"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                <span>Edit contact</span>
+              </button>
+            </div>
+          </div>
+
+          {deal.reminder_config?.mode === 'auto_email' && (
+            <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  id="send-creator-test-email-btn"
+                  type="button"
+                  disabled={sendingTestVariant !== null}
+                  onClick={() => handleSendTestReminder('creator')}
+                  className="dg-btn dg-btn-sm dg-btn-secondary"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {sendingTestVariant === 'creator' ? 'Sending...' : 'Send me a test email'}
+                  </span>
+                </button>
+                <button
+                  id="send-brand-preview-email-btn"
+                  type="button"
+                  disabled={sendingTestVariant !== null}
+                  onClick={() => handleSendTestReminder('brand_preview')}
+                  className="dg-btn dg-btn-sm dg-btn-secondary"
+                >
+                  <Send className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>
+                    {sendingTestVariant === 'brand_preview'
+                      ? 'Sending preview...'
+                      : 'Send brand email preview to me'}
+                  </span>
+                </button>
+              </div>
+              <span className="text-[12px] text-[var(--text-muted)]">
+                Test emails always go only to your account email.
+              </span>
+            </div>
+          )}
+
+          {testEmailStatus && (
+            <div
+              className={`p-3 rounded-lg text-[12px] flex items-start gap-2 border ${
+                testEmailStatus.type === 'success'
+                  ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success-text)]'
+                  : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-text)]'
+              }`}
+            >
+              {testEmailStatus.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              )}
+              <span>{testEmailStatus.text}</span>
+            </div>
+          )}
+        </div>
+
         {/* Draft Composer */}
         <div className="rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -792,6 +1008,88 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Read-only Brand Email Preview Dialog */}
+      {showBrandPreviewModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="brand-preview-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowBrandPreviewModal(false);
+          }}
+        >
+          <div className="dg-modal-panel w-full max-w-xl bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-6 py-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="brand-preview-modal-title"
+                  className="text-[18px] font-semibold text-[var(--text-primary)]"
+                >
+                  Brand reminder email preview
+                </h3>
+                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                  Read-only preview of the exact email sent to the brand contact before due date.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBrandPreviewModal(false)}
+                aria-label="Close preview"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              <div className="rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] p-4 space-y-2 text-[13px]">
+                <div className="flex gap-2">
+                  <span className="text-[var(--text-muted)] w-16 shrink-0">From:</span>
+                  <span className="text-[var(--text-primary)] font-medium break-all">
+                    {brandEmailPreview.fromDisplay}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-[var(--text-muted)] w-16 shrink-0">To:</span>
+                  <span className="text-[var(--text-primary)] break-all">
+                    {brandEmailPreview.toDisplay || 'No brand contact email saved yet'}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-[var(--text-muted)] w-16 shrink-0">Reply-To:</span>
+                  <span className="text-[var(--text-secondary)] break-all">
+                    {brandEmailPreview.replyTo}
+                  </span>
+                </div>
+                <div className="flex gap-2 pt-2 border-t border-[var(--border)]">
+                  <span className="text-[var(--text-muted)] w-16 shrink-0">Subject:</span>
+                  <span className="text-[var(--text-primary)] font-semibold">
+                    {brandEmailPreview.subject}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-4">
+                <pre className="text-[13px] text-[var(--text-secondary)] whitespace-pre-wrap font-sans leading-relaxed">
+                  {brandEmailPreview.text}
+                </pre>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-[var(--border)] bg-[var(--bg-surface)] flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowBrandPreviewModal(false)}
+                className="dg-btn dg-btn-secondary"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

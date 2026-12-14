@@ -27,7 +27,7 @@ export type ReminderDeliveryMethod =
 
 export type ReminderFrequency = 'once' | 'every_3_days' | 'weekly' | 'biweekly';
 
-export type ReminderMode = 'draft_only' | 'scheduled_alert';
+export type ReminderMode = 'draft_only' | 'scheduled_alert' | 'auto_email';
 
 export interface ReminderConfig {
   enabled: boolean;
@@ -36,6 +36,14 @@ export interface ReminderConfig {
   frequency: ReminderFrequency;
   mode: ReminderMode;
   lastPreparedAt?: string | null;
+  lastEmailedAt?: string | null;
+  emailBrandContact?: boolean;
+  brandContactName?: string;
+  brandContactEmail?: string;
+  brandConsentConfirmed?: boolean;
+  brandSendOverdue?: boolean;
+  brandReminderNote?: string;
+  brandLastEmailedAt?: string | null;
 }
 
 export type DealClosureOutcome =
@@ -52,6 +60,7 @@ export interface DealHistoryEvent {
     | 'stage_changed'
     | 'payment_updated'
     | 'reminder_prepared'
+    | 'reminder_sent'
     | 'follow_up_done'
     | 'usage_updated'
     | 'renewed'
@@ -107,6 +116,8 @@ export interface ExtractedDealPrefill {
   usage_end_date?: string | null;
   follow_up_date?: string | null;
   notes?: string;
+  brand_contact_name?: string;
+  brand_contact_email?: string;
   confidence?: 'high' | 'medium' | 'low';
   extractionNotes?: string;
 }

@@ -178,7 +178,9 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeDealsCount = deals.filter((d) => d.deal_status === 'active').length;
 
-  const validateDealInput = async (input: Partial<DealInput>): Promise<string | null> => {
+  const validateDealInput = async (
+    input: Partial<DealInput> & { brand_email_changed?: boolean }
+  ): Promise<string | null> => {
     if (input.usage_start_date && input.usage_end_date) {
       if (input.usage_end_date < input.usage_start_date) {
         return 'Usage end date cannot be earlier than usage start date.';
@@ -204,6 +206,7 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           workflow_stage: input.workflow_stage,
           closure_outcome: input.closure_outcome,
           reminder_config: input.reminder_config,
+          brand_email_changed: Boolean(input.brand_email_changed),
           notes: input.notes,
           usage_start_date: input.usage_start_date,
           usage_end_date: input.usage_end_date,
@@ -259,16 +262,22 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       renewed_from_deal_id: input.renewed_from_deal_id || null,
     });
 
+    const brandEmailAdded = Boolean(
+      typeof input.reminder_config?.brandContactEmail === 'string' &&
+        input.reminder_config.brandContactEmail.trim()
+    );
+
     const validationError = await validateDealInput({
       ...input,
       deal_status: resolvedDealStatus,
       notes: serializedNotes,
+      brand_email_changed: brandEmailAdded,
     });
     if (validationError) {
       return { data: null, error: validationError };
     }
 
-    const dbPayload = {
+    const basePayload = {
       user_id: user.id,
       brand_name: input.brand_name.trim(),
       deal_amount: Number(input.deal_amount) || 0,
@@ -284,10 +293,15 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       notes: serializedNotes,
     };
 
+    const dbPayloadWithReminder = {
+      ...basePayload,
+      reminder_config: normalizedReminder,
+    };
+
     if (!isSupabaseReady()) {
       const createdRaw: DbDeal = {
         id: 'deal_' + Math.random().toString(36).substring(2, 11),
-        ...dbPayload,
+        ...dbPayloadWithReminder,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -299,11 +313,22 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     try {
-      const { data, error: insertErr } = await supabase
+      let { data, error: insertErr } = await supabase
         .from('deals')
-        .insert(dbPayload)
+        .insert(dbPayloadWithReminder)
         .select()
         .single();
+
+      // Fallback cleanly to DG_META in notes if deals.reminder_config column has not been migrated yet
+      if (insertErr && (insertErr.code === 'PGRST204' || insertErr.code === '42703')) {
+        const retryRes = await supabase
+          .from('deals')
+          .insert(basePayload)
+          .select()
+          .single();
+        data = retryRes.data;
+        insertErr = retryRes.error;
+      }
 
       if (insertErr) {
         return { data: null, error: insertErr.message };
@@ -370,10 +395,18 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? 'paid'
         : current?.workflow_stage);
 
-    const nextReminderConfig = normalizeReminderConfig({
+    const rawMergedReminder = {
       ...(current?.reminder_config || {}),
       ...(input.reminder_config || {}),
-    });
+    };
+    const nextReminderConfig = normalizeReminderConfig(rawMergedReminder);
+
+    const prevBrandEmail = (current?.reminder_config?.brandContactEmail || '').trim().toLowerCase();
+    const nextBrandEmailRaw =
+      input.reminder_config?.brandContactEmail !== undefined
+        ? String(input.reminder_config.brandContactEmail || '').trim().toLowerCase()
+        : prevBrandEmail;
+    const brandEmailChanged = nextBrandEmailRaw !== prevBrandEmail;
 
     const nextClosedAt = input.closed_at !== undefined ? input.closed_at : current?.closed_at || null;
     const nextClosureOutcome =
@@ -405,6 +438,8 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const validationError = await validateDealInput({
       brand_name: input.brand_name ?? current?.brand_name ?? 'Brand',
       ...input,
+      reminder_config: input.reminder_config ? rawMergedReminder : undefined,
+      brand_email_changed: brandEmailChanged,
       deal_status: resolvedDealStatus,
       notes: serializedNotes,
     });
@@ -412,25 +447,30 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { error: validationError };
     }
 
-    const allowedPatch: Partial<DbDeal> & { updated_at: string } = {
+    const basePatch: Partial<DbDeal> & { updated_at: string } = {
       updated_at: new Date().toISOString(),
       notes: serializedNotes,
     };
-    if (input.brand_name !== undefined) allowedPatch.brand_name = String(input.brand_name).trim();
-    if (input.deal_amount !== undefined) allowedPatch.deal_amount = Number(input.deal_amount);
-    if (input.currency !== undefined) allowedPatch.currency = input.currency;
-    if (input.deliverables !== undefined) allowedPatch.deliverables = input.deliverables;
-    if (input.payment_due_date !== undefined) allowedPatch.payment_due_date = input.payment_due_date;
-    if (input.payment_status !== undefined) allowedPatch.payment_status = input.payment_status;
-    if (input.usage_start_date !== undefined) allowedPatch.usage_start_date = input.usage_start_date;
-    if (input.usage_end_date !== undefined) allowedPatch.usage_end_date = input.usage_end_date;
-    if (input.usage_type !== undefined) allowedPatch.usage_type = input.usage_type;
-    if (input.follow_up_date !== undefined) allowedPatch.follow_up_date = input.follow_up_date;
-    if (resolvedDealStatus !== undefined) allowedPatch.deal_status = resolvedDealStatus;
+    if (input.brand_name !== undefined) basePatch.brand_name = String(input.brand_name).trim();
+    if (input.deal_amount !== undefined) basePatch.deal_amount = Number(input.deal_amount);
+    if (input.currency !== undefined) basePatch.currency = input.currency;
+    if (input.deliverables !== undefined) basePatch.deliverables = input.deliverables;
+    if (input.payment_due_date !== undefined) basePatch.payment_due_date = input.payment_due_date;
+    if (input.payment_status !== undefined) basePatch.payment_status = input.payment_status;
+    if (input.usage_start_date !== undefined) basePatch.usage_start_date = input.usage_start_date;
+    if (input.usage_end_date !== undefined) basePatch.usage_end_date = input.usage_end_date;
+    if (input.usage_type !== undefined) basePatch.usage_type = input.usage_type;
+    if (input.follow_up_date !== undefined) basePatch.follow_up_date = input.follow_up_date;
+    if (resolvedDealStatus !== undefined) basePatch.deal_status = resolvedDealStatus;
+
+    const patchWithReminder: Partial<DbDeal> & { updated_at: string } = {
+      ...basePatch,
+      reminder_config: nextReminderConfig,
+    };
 
     if (!isSupabaseReady()) {
       const updated = deals.map((d) =>
-        d.id === id ? hydrateDeal({ ...d, ...allowedPatch } as DbDeal) : d
+        d.id === id ? hydrateDeal({ ...d, ...patchWithReminder } as DbDeal) : d
       );
       setDeals(updated);
       localStorage.setItem(getStorageKey(user.id), JSON.stringify(updated));
@@ -438,18 +478,27 @@ export const DealsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     try {
-      const { error: updateErr } = await supabase
+      let { error: updateErr } = await supabase
         .from('deals')
-        .update(allowedPatch)
+        .update(patchWithReminder)
         .eq('id', id)
         .eq('user_id', user.id);
+
+      if (updateErr && (updateErr.code === 'PGRST204' || updateErr.code === '42703')) {
+        const retryRes = await supabase
+          .from('deals')
+          .update(basePatch)
+          .eq('id', id)
+          .eq('user_id', user.id);
+        updateErr = retryRes.error;
+      }
 
       if (updateErr) {
         return { error: updateErr.message };
       }
 
       setDeals((prev) =>
-        prev.map((d) => (d.id === id ? hydrateDeal({ ...d, ...allowedPatch } as DbDeal) : d))
+        prev.map((d) => (d.id === id ? hydrateDeal({ ...d, ...patchWithReminder } as DbDeal) : d))
       );
       return { error: null };
     } catch (err: unknown) {

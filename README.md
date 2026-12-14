@@ -227,9 +227,16 @@ Key variables:
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` *(optional)* — Distributed rate limiting (falls back to Supabase Postgres `check_rate_limit` RPC when omitted)
 
 ### 3. Initialize Supabase Database
-Run `supabase-schema.sql` (and `supabase-subscription-migration.sql` if upgrading an existing database) inside your **Supabase SQL Editor** to provision `profiles`, `deals`, `subscriptions`, `subscription_webhook_events`, `rate_limits`, and RLS policies.
+Run `supabase-schema.sql` (plus `supabase-subscription-migration.sql` and `supabase-email-reminders-migration.sql` if upgrading an existing database) inside your **Supabase SQL Editor** to provision `profiles`, `deals`, `subscriptions`, `subscription_webhook_events`, `rate_limits`, `email_reminder_log`, `email_suppression`, and RLS policies.
 
-### 4. Run Locally
+### 4. Email Reminders Setup (Creator & Brand Manager Reminders)
+Automated payment, usage-rights, and follow-up email reminders use **Resend** and **Vercel Cron** (`/api/deals/cron-reminders` scheduled daily via `vercel.json`):
+1. **Verified domain in Resend:** Verify your sending domain in Resend and set `RESEND_API_KEY` and `EMAIL_FROM` (for example `reminders@yourdomain.com`) in your server environment variables. Brand manager emails are sent with `From: "{Creator name} via DealGuard <EMAIL_FROM>"` and `Reply-To: {creator email}` so SPF/DKIM alignment stays intact without spoofing the creator's address.
+2. **Cron & Unsubscribe secrets:** Set `CRON_SECRET` (used by Vercel Cron `Authorization: Bearer <CRON_SECRET>`) and optionally `UNSUBSCRIBE_SECRET` (used to HMAC-SHA256 sign one-click unsubscribe links; falls back to `CRON_SECRET` if omitted).
+3. **Brand consent requirement:** Brand contacts only receive payment reminders (`payment_due_soon` and optional `payment_overdue`) when Automation mode is set to **Send email reminders automatically**, **Also email the brand contact before the due date** is toggled ON, a valid contact email is provided, and the creator explicitly checks **I confirm I have permission to email this contact about this payment**.
+4. **One-click unsubscribe & suppression:** Every brand reminder includes a physical-address-free unsubscribe link (`/api/deals/unsubscribe?token=...`) plus `List-Unsubscribe` / `List-Unsubscribe-Post` headers. Clicking unsubscribe verifies the HMAC token via `timingSafeEqual` and records the address in `public.email_suppression` (service-role only), ensuring future cron runs skip that email automatically.
+
+### 5. Run Locally
 ```bash
 npm run dev
 ```
@@ -237,11 +244,11 @@ The app and API server run together on **`http://localhost:3000`**.
 
 > 💡 **Local Sandbox Mode:** In non-production local development (`npm run dev`), if Supabase keys are not yet configured, DealGuard lets you preview signup, deals, and trial flows immediately with local sandbox storage. In production builds, real server credentials are strictly required.
 
-### 5. Useful Scripts
+### 6. Useful Scripts
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dev` | Start Express + Vite development server on port `3000` |
-| `npm test` | Run the security & payment regression test suite (`tests/security.test.ts`) |
+| `npm test` | Run the automated security, workflow, and email reminder test suites |
 | `npm run lint` | Run strict TypeScript type checking (`tsc --noEmit`) |
 | `npm run build` | Build frontend (`dist/`) and bundled server (`dist-server/`) |
 | `npm start` | Start the compiled production server |
