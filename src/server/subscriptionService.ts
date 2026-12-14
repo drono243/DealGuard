@@ -128,6 +128,170 @@ function assertConfiguredInProduction(): void {
   }
 }
 
+function isTransientDbNetworkError(err: any): boolean {
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('socket hang up') ||
+    msg.includes('network')
+  );
+}
+
+function isMissingSchemaColumnError(err: any, columnName: string): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+  const escaped = columnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    new RegExp(`could not find the ['"]?${escaped}['"]? column|column .*${escaped}.* does not exist`, 'i').test(msg)
+  );
+}
+
+function isMissingSchemaTableError(err: any, tableName: string): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+  const escaped = tableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    new RegExp(
+      `could not find the table ['"]?(?:public\\.)?${escaped}['"]?|relation ['"]?(?:public\\.)?${escaped}['"]? does not exist`,
+      'i'
+    ).test(msg)
+  );
+}
+
+function isPermissionDeniedError(err: any): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+  return code === '42501' || /permission denied|row-level security policy/i.test(msg);
+}
+
+async function execMaybeSingle<T = any>(
+  buildQuery: () => any
+): Promise<{ data: T | null; error: any }> {
+  const runOnce = async () => {
+    const q = buildQuery();
+    if (typeof q?.limit === 'function') {
+      return await q.limit(1).maybeSingle();
+    }
+    return await q.maybeSingle();
+  };
+
+  let res = await runOnce();
+  if (res?.error && isTransientDbNetworkError(res.error)) {
+    await new Promise((r) => setTimeout(r, 120));
+    res = await runOnce();
+  }
+  return res;
+}
+
+function mapSubscriptionDbError(
+  op: string,
+  err: any,
+  fallbackMessage: string,
+  tableName = 'subscriptions'
+): SubscriptionServiceError {
+  console.error('[DealGuard Subscription DB Error]', {
+    op,
+    code: err?.code,
+    message: err?.message,
+    details: err?.details,
+    hint: err?.hint,
+  });
+
+  if (isMissingSchemaTableError(err, tableName)) {
+    return new SubscriptionServiceError(
+      503,
+      'SCHEMA_MISSING',
+      `Database table '${tableName}' is not initialized yet. Please run supabase-schema.sql in your Supabase SQL Editor and try again.`
+    );
+  }
+
+  if (isPermissionDeniedError(err)) {
+    return new SubscriptionServiceError(
+      503,
+      'DATABASE_PERMISSION_ERROR',
+      'Database permission error while verifying trial eligibility. Please verify SUPABASE_SERVICE_ROLE_KEY in server environment variables is the service_role key.'
+    );
+  }
+
+  return new SubscriptionServiceError(503, 'DATABASE_UNAVAILABLE', fallbackMessage);
+}
+
+async function readProfileTrialUsed(
+  db: any,
+  userId: string,
+  fallbackMessage: string
+): Promise<boolean> {
+  try {
+    const { data: profile, error: profileErr } = await execMaybeSingle<{ has_used_trial?: boolean }>(() =>
+      db.from('profiles').select('has_used_trial').eq('user_id', userId)
+    );
+
+    if (!profileErr) {
+      return Boolean(profile?.has_used_trial);
+    }
+
+    if (
+      isMissingSchemaColumnError(profileErr, 'has_used_trial') ||
+      isMissingSchemaTableError(profileErr, 'profiles')
+    ) {
+      console.warn(
+        '[DealGuard DB Warning] profiles.has_used_trial unavailable; falling back to auth app_metadata & subscriptions:',
+        profileErr?.code,
+        profileErr?.message
+      );
+      if (typeof db?.auth?.admin?.getUserById === 'function') {
+        try {
+          const { data: userData } = await db.auth.admin.getUserById(userId);
+          return Boolean(userData?.user?.app_metadata?.has_used_trial);
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    throw mapSubscriptionDbError('profiles.select(has_used_trial)', profileErr, fallbackMessage, 'profiles');
+  } catch (err) {
+    if (err instanceof SubscriptionServiceError) throw err;
+    throw mapSubscriptionDbError('profiles.select(has_used_trial)', err, fallbackMessage, 'profiles');
+  }
+}
+
+async function markTrialUsedBestEffort(db: any, userId: string): Promise<void> {
+  try {
+    const { error: profUpdateErr } = await db
+      .from('profiles')
+      .update({ has_used_trial: true })
+      .eq('user_id', userId);
+    if (profUpdateErr) {
+      console.warn('[DealGuard DB Warning] Could not update profiles.has_used_trial:', profUpdateErr.message);
+    }
+  } catch (err: any) {
+    console.warn('[DealGuard DB Warning] profiles.has_used_trial update threw:', err?.message || err);
+  }
+
+  if (
+    typeof db?.auth?.admin?.getUserById === 'function' &&
+    typeof db?.auth?.admin?.updateUserById === 'function'
+  ) {
+    try {
+      const { data: userData } = await db.auth.admin.getUserById(userId);
+      const existingMeta = userData?.user?.app_metadata || {};
+      if (!existingMeta.has_used_trial) {
+        await db.auth.admin.updateUserById(userId, {
+          app_metadata: { ...existingMeta, has_used_trial: true },
+        });
+      }
+    } catch {}
+  }
+}
+
 /**
  * Server-side evaluation of subscription access rights.
  * Fails closed whenever authoritative database verification cannot be completed.
@@ -196,41 +360,20 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
 
   const db = activeDeps.getSupabaseAdmin();
 
-  let hasUsedTrial = false;
-  try {
-    const { data: profile, error: profileErr } = await db
-      .from('profiles')
-      .select('has_used_trial')
-      .eq('user_id', userId)
-      .maybeSingle();
+  const hasUsedTrial = await readProfileTrialUsed(
+    db,
+    userId,
+    'Unable to verify account profile right now. Please try again shortly.'
+  );
 
-    if (profileErr) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
-        'Unable to verify account profile right now. Please try again shortly.'
-      );
-    }
-    hasUsedTrial = Boolean(profile?.has_used_trial);
-  } catch (err) {
-    if (err instanceof SubscriptionServiceError) throw err;
-    throw new SubscriptionServiceError(
-      503,
-      'DATABASE_UNAVAILABLE',
-      'Unable to verify subscription status right now. Please try again shortly.'
-    );
-  }
-
-  const { data: sub, error } = await db
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const { data: sub, error } = await execMaybeSingle(() =>
+    db.from('subscriptions').select('*').eq('user_id', userId)
+  );
 
   if (error) {
-    throw new SubscriptionServiceError(
-      503,
-      'DATABASE_UNAVAILABLE',
+    throw mapSubscriptionDbError(
+      'getSubscriptionStatus.subscriptions',
+      error,
       'Unable to verify subscription status right now. Please try again shortly.'
     );
   }
@@ -383,16 +526,14 @@ export async function activateCardlessTrial(
 
   const db = activeDeps.getSupabaseAdmin();
 
-  const { data: existingSub, error: subReadErr } = await db
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const { data: existingSub, error: subReadErr } = await execMaybeSingle(() =>
+    db.from('subscriptions').select('*').eq('user_id', userId)
+  );
 
   if (subReadErr) {
-    throw new SubscriptionServiceError(
-      503,
-      'DATABASE_UNAVAILABLE',
+    throw mapSubscriptionDbError(
+      'activateCardlessTrial.subscriptions.select',
+      subReadErr,
       'Unable to verify trial eligibility right now. Please try again shortly.'
     );
   }
@@ -417,21 +558,13 @@ export async function activateCardlessTrial(
     }
   }
 
-  const { data: profile, error: profReadErr } = await db
-    .from('profiles')
-    .select('has_used_trial')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const profileUsedTrial = await readProfileTrialUsed(
+    db,
+    userId,
+    'Unable to verify trial eligibility right now. Please try again shortly.'
+  );
 
-  if (profReadErr) {
-    throw new SubscriptionServiceError(
-      503,
-      'DATABASE_UNAVAILABLE',
-      'Unable to verify trial eligibility right now. Please try again shortly.'
-    );
-  }
-
-  if (profile?.has_used_trial) {
+  if (profileUsedTrial) {
     throw new SubscriptionServiceError(400, 'TRIAL_ALREADY_USED', 'A 7-day free trial has already been used for this account.');
   }
 
@@ -454,21 +587,14 @@ export async function activateCardlessTrial(
   );
 
   if (upsertErr) {
-    throw new SubscriptionServiceError(
-      503,
-      'DATABASE_UNAVAILABLE',
+    throw mapSubscriptionDbError(
+      'activateCardlessTrial.subscriptions.upsert',
+      upsertErr,
       'Unable to activate free trial right now. Please try again shortly.'
     );
   }
 
-  const { error: profUpdateErr } = await db
-    .from('profiles')
-    .update({ has_used_trial: true })
-    .eq('user_id', userId);
-
-  if (profUpdateErr) {
-    console.warn('[DealGuard DB Warning] Could not update profiles.has_used_trial:', profUpdateErr.message);
-  }
+  await markTrialUsedBestEffort(db, userId);
 
   const verifiedState: SubscriptionStatusResponse = {
     status: 'TRIALING',
@@ -696,33 +822,22 @@ export async function startSubscriptionTrial(
     hasUsedTrial = Boolean(cached?.hasUsedTrial);
   } else {
     const db = activeDeps.getSupabaseAdmin();
-    const { data: profile, error: profErr } = await db
-      .from('profiles')
-      .select('has_used_trial')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (profErr) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
-        'Unable to verify trial eligibility right now. Please try again shortly.'
-      );
-    }
-
-    hasUsedTrial = Boolean(profile?.has_used_trial);
+    hasUsedTrial = await readProfileTrialUsed(
+      db,
+      userId,
+      'Unable to verify trial eligibility right now. Please try again shortly.'
+    );
 
     if (!hasUsedTrial) {
-      const { data: existingSub, error: subErr } = await db
-        .from('subscriptions')
-        .select('trial_start, trial_end')
-        .eq('user_id', userId)
-        .maybeSingle();
+      const { data: existingSub, error: subErr } = await execMaybeSingle<{
+        trial_start?: string | null;
+        trial_end?: string | null;
+      }>(() => db.from('subscriptions').select('trial_start, trial_end').eq('user_id', userId));
 
       if (subErr) {
-        throw new SubscriptionServiceError(
-          503,
-          'DATABASE_UNAVAILABLE',
+        throw mapSubscriptionDbError(
+          'startSubscriptionTrial.subscriptions.select',
+          subErr,
           'Unable to verify trial eligibility right now. Please try again shortly.'
         );
       }
@@ -878,13 +993,7 @@ export async function verifySubscriptionAuthorization(params: {
       );
     }
 
-    const { error: profErr } = await db
-      .from('profiles')
-      .update({ has_used_trial: true })
-      .eq('user_id', userId);
-    if (profErr) {
-      console.warn('[DealGuard DB Warning] Could not update profiles.has_used_trial:', profErr.message);
-    }
+    await markTrialUsedBestEffort(db, userId);
   }
 
   const verifiedState: SubscriptionStatusResponse = {

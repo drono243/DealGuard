@@ -10,6 +10,7 @@ import {
   getSubscriptionStatus,
   resetLocalSubscriptionStoresForTesting,
   setSubscriptionServiceDepsForTesting,
+  SubscriptionServiceError,
 } from '../src/server/subscriptionService.js';
 import { normalizeContractAnalysisResponse } from '../src/server/contractAnalyzer.js';
 import { normalizeExtractedDeal } from '../src/server/dealExtractor.js';
@@ -564,3 +565,158 @@ test('normalizeExtractedDeal safely clamps extracted contract fields', () => {
   assert.equal(normalized.usage_type, 'paid_ads');
   assert.equal(normalized.confidence, 'high');
 });
+
+test('activateCardlessTrial & getSubscriptionStatus succeed even if profiles.has_used_trial column is missing, while tracking repeat trials via subscriptions and app_metadata', async () => {
+  const subs = new Map<string, any>();
+  const appMetaByUser = new Map<string, Record<string, any>>();
+
+  const mockDb: any = {
+    auth: {
+      admin: {
+        async getUserById(uid: string) {
+          return { data: { user: { id: uid, app_metadata: appMetaByUser.get(uid) || {} } }, error: null };
+        },
+        async updateUserById(uid: string, attrs: any) {
+          appMetaByUser.set(uid, attrs.app_metadata || {});
+          return { data: { user: { id: uid } }, error: null };
+        },
+      },
+    },
+    from(table: string) {
+      if (table === 'subscriptions') {
+        return {
+          select() {
+            return {
+              eq(_col: string, val: string) {
+                return {
+                  async maybeSingle() {
+                    return { data: subs.get(val) || null, error: null };
+                  },
+                };
+              },
+            };
+          },
+          async upsert(row: any) {
+            subs.set(row.user_id, { ...(subs.get(row.user_id) || {}), ...row });
+            return { error: null };
+          },
+        };
+      }
+      if (table === 'profiles') {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async maybeSingle() {
+                    return {
+                      data: null,
+                      error: {
+                        code: '42703',
+                        message: 'column profiles.has_used_trial does not exist',
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          },
+          update() {
+            return {
+              async eq() {
+                return {
+                  error: {
+                    code: 'PGRST204',
+                    message: "Could not find the 'has_used_trial' column of 'profiles' in the schema cache",
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    },
+  };
+
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => mockDb,
+    getRazorpayConfig: () => ({
+      keyId: 'rzp_test',
+      keySecret: 'sec',
+      webhookSecret: 'wh',
+      monthlyPlanId: 'plan_m',
+      yearlyPlanId: 'plan_y',
+    }),
+  });
+
+  const activated = await activateCardlessTrial('creator-no-col', 'creator@example.com');
+  assert.equal(activated.success, true);
+  assert.equal(activated.subscription.status, 'TRIALING');
+  assert.equal(appMetaByUser.get('creator-no-col')?.has_used_trial, true);
+
+  const status = await getSubscriptionStatus('creator-no-col');
+  assert.equal(status.status, 'TRIALING');
+  assert.equal(status.isPremium, true);
+
+  // Even if subscriptions row were removed, app_metadata.has_used_trial still blocks repeat free trial
+  subs.delete('creator-no-col');
+  await assert.rejects(
+    () => activateCardlessTrial('creator-no-col', 'creator@example.com'),
+    (err: any) => err instanceof SubscriptionServiceError && err.code === 'TRIAL_ALREADY_USED'
+  );
+});
+
+test('activateCardlessTrial reports SCHEMA_MISSING when subscriptions table does not exist and DATABASE_PERMISSION_ERROR on RLS 42501', async () => {
+  const makeErrorDb = (errObj: any): any => ({
+    from() {
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                async maybeSingle() {
+                  return { data: null, error: errObj };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  });
+
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () =>
+      makeErrorDb({
+        code: 'PGRST205',
+        message: "Could not find the table 'public.subscriptions' in the schema cache",
+      }),
+  });
+
+  await assert.rejects(
+    () => activateCardlessTrial('creator-1', 'creator@example.com'),
+    (err: any) => err instanceof SubscriptionServiceError && err.status === 503 && err.code === 'SCHEMA_MISSING'
+  );
+
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () =>
+      makeErrorDb({
+        code: '42501',
+        message: 'permission denied for table subscriptions',
+      }),
+  });
+
+  await assert.rejects(
+    () => activateCardlessTrial('creator-1', 'creator@example.com'),
+    (err: any) =>
+      err instanceof SubscriptionServiceError && err.status === 503 && err.code === 'DATABASE_PERMISSION_ERROR'
+  );
+});
+

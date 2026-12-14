@@ -31,6 +31,13 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 200, result);
   } catch (error: any) {
     if (error instanceof SubscriptionServiceError) {
+      if (error.status >= 500) {
+        console.error('[DealGuard Trial Error]:', {
+          status: error.status,
+          code: error.code,
+          message: error.message,
+        });
+      }
       return sendJson(res, error.status, {
         error: 'Unable to activate free trial',
         details: error.message,
