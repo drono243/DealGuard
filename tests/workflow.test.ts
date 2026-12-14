@@ -720,3 +720,94 @@ test('activateCardlessTrial reports SCHEMA_MISSING when subscriptions table does
   );
 });
 
+test('cardless 7-day trial activates, reads status, cancels, and blocks repeat trials via auth.admin app_metadata when subscriptions table is missing', async () => {
+  const appMetaByUser = new Map<string, Record<string, any>>();
+
+  const mockAdminDb: any = {
+    auth: {
+      admin: {
+        async getUserById(uid: string) {
+          return { data: { user: { id: uid, app_metadata: appMetaByUser.get(uid) || {} } }, error: null };
+        },
+        async updateUserById(uid: string, attrs: any) {
+          appMetaByUser.set(uid, attrs.app_metadata || {});
+          return { data: { user: { id: uid } }, error: null };
+        },
+      },
+    },
+    from(table: string) {
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                async maybeSingle() {
+                  if (table === 'profiles') {
+                    return {
+                      data: null,
+                      error: { code: 'PGRST205', message: "Could not find the table 'public.profiles' in the schema cache" },
+                    };
+                  }
+                  return {
+                    data: null,
+                    error: { code: 'PGRST205', message: "Could not find the table 'public.subscriptions' in the schema cache" },
+                  };
+                },
+              };
+            },
+          };
+        },
+        update() {
+          return {
+            async eq() {
+              return { error: { code: 'PGRST205', message: "Could not find the table 'public.profiles' in the schema cache" } };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => mockAdminDb,
+  });
+
+  const activated = await activateCardlessTrial('creator-meta-only', 'creator@example.com');
+  assert.equal(activated.success, true);
+  assert.equal(activated.subscription.status, 'TRIALING');
+  assert.equal(activated.subscription.isPremium, true);
+  assert.equal(activated.subscription.planName, 'DealGuard Pro (7-Day Trial)');
+
+  // Idempotent repeat click while active returns alreadyActive
+  const secondClick = await activateCardlessTrial('creator-meta-only', 'creator@example.com');
+  assert.equal(secondClick.alreadyActive, true);
+  assert.equal(secondClick.subscription.status, 'TRIALING');
+
+  const status = await getSubscriptionStatus('creator-meta-only');
+  assert.equal(status.status, 'TRIALING');
+  assert.equal(status.isPremium, true);
+
+  const cancelled = await cancelSubscription('creator-meta-only');
+  assert.equal(cancelled.cancelAtPeriodEnd, true);
+  assert.equal(cancelled.subscription.isPremium, true);
+
+  // Expired trial in app_metadata blocks starting a second trial
+  appMetaByUser.set('creator-meta-only', {
+    has_used_trial: true,
+    cardless_trial: {
+      status: 'trialing',
+      trial_start: new Date(Date.now() - 10 * 86400_000).toISOString(),
+      trial_end: new Date(Date.now() - 3 * 86400_000).toISOString(),
+      cancel_at_period_end: false,
+    },
+  });
+
+  await assert.rejects(
+    () => activateCardlessTrial('creator-meta-only', 'creator@example.com'),
+    (err: any) => err instanceof SubscriptionServiceError && err.code === 'TRIAL_ALREADY_USED'
+  );
+});
+
+

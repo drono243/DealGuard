@@ -36,49 +36,65 @@ CREATE TABLE IF NOT EXISTS public.deals (
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Ensure newer lifecycle columns exist if `deals` was created earlier
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS workflow_stage TEXT DEFAULT 'active';
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS reminder_config JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS history_log JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS closure_outcome TEXT;
+ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS renewed_from_deal_id UUID REFERENCES public.deals(id) ON DELETE SET NULL;
+
 -- 3. Enable Row Level Security
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.deals ENABLE ROW LEVEL SECURITY;
 
--- 4. Policies for profiles
+-- 4. Policies for profiles (idempotent)
+DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 CREATE POLICY "Users can view their own profile"
   ON public.profiles
   FOR SELECT
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 CREATE POLICY "Users can insert their own profile"
   ON public.profiles
   FOR INSERT
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
 CREATE POLICY "Users can update their own profile"
   ON public.profiles
   FOR UPDATE
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own profile" ON public.profiles;
 CREATE POLICY "Users can delete their own profile"
   ON public.profiles
   FOR DELETE
   USING (auth.uid() = user_id);
 
--- 5. Policies for deals
+-- 5. Policies for deals (idempotent)
+DROP POLICY IF EXISTS "Users can view their own deals" ON public.deals;
 CREATE POLICY "Users can view their own deals"
   ON public.deals
   FOR SELECT
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own deals" ON public.deals;
 CREATE POLICY "Users can insert their own deals"
   ON public.deals
   FOR INSERT
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own deals" ON public.deals;
 CREATE POLICY "Users can update their own deals"
   ON public.deals
   FOR UPDATE
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own deals" ON public.deals;
 CREATE POLICY "Users can delete their own deals"
   ON public.deals
   FOR DELETE

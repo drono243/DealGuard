@@ -292,6 +292,146 @@ async function markTrialUsedBestEffort(db: any, userId: string): Promise<void> {
   }
 }
 
+interface AppMetaTrialRecord {
+  status: 'trialing' | 'cancelled';
+  trial_start: string;
+  trial_end: string;
+  cancel_at_period_end: boolean;
+}
+
+function hasAdminUserApi(db: any): boolean {
+  return (
+    typeof db?.auth?.admin?.getUserById === 'function' &&
+    typeof db?.auth?.admin?.updateUserById === 'function'
+  );
+}
+
+function formatAppMetaTrialStatus(
+  metaTrial: AppMetaTrialRecord | null | undefined,
+  hasUsedTrialFlag: boolean
+): SubscriptionStatusResponse {
+  if (!metaTrial || !metaTrial.trial_end) {
+    return {
+      status: 'NO_SUBSCRIPTION',
+      rawStatus: null,
+      isPremium: false,
+      trialEnd: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      subscriptionId: null,
+      planName: 'DealGuard Pro',
+      amount: 399,
+      hasUsedTrial: hasUsedTrialFlag,
+    };
+  }
+
+  const trialEndMs = new Date(metaTrial.trial_end).getTime();
+  const isActiveTrial = Number.isFinite(trialEndMs) && Date.now() < trialEndMs;
+
+  if (metaTrial.status === 'cancelled' && !metaTrial.cancel_at_period_end) {
+    return {
+      status: 'CANCELLED',
+      rawStatus: 'cancelled',
+      isPremium: false,
+      trialEnd: metaTrial.trial_end,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      subscriptionId: null,
+      planName: 'DealGuard Pro (7-Day Trial)',
+      amount: 399,
+      hasUsedTrial: true,
+    };
+  }
+
+  return {
+    status: isActiveTrial ? 'TRIALING' : 'EXPIRED',
+    rawStatus: isActiveTrial ? 'trialing' : 'expired',
+    isPremium: isActiveTrial,
+    trialEnd: metaTrial.trial_end,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: Boolean(metaTrial.cancel_at_period_end),
+    subscriptionId: null,
+    planName: 'DealGuard Pro (7-Day Trial)',
+    amount: 399,
+    hasUsedTrial: true,
+  };
+}
+
+async function getAppMetaTrialStatus(db: any, userId: string): Promise<SubscriptionStatusResponse | null> {
+  if (!hasAdminUserApi(db)) return null;
+  try {
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error || !data?.user) return null;
+    const appMeta = data.user.app_metadata || {};
+    const metaTrial = appMeta.cardless_trial as AppMetaTrialRecord | undefined;
+    const hasUsed = Boolean(appMeta.has_used_trial || metaTrial?.trial_end);
+    return formatAppMetaTrialStatus(metaTrial, hasUsed);
+  } catch {
+    return null;
+  }
+}
+
+async function activateAppMetaTrial(
+  db: any,
+  userId: string
+): Promise<{ success: boolean; subscription: SubscriptionStatusResponse; alreadyActive?: boolean }> {
+  const { data, error } = await db.auth.admin.getUserById(userId);
+  if (error || !data?.user) {
+    throw new SubscriptionServiceError(
+      503,
+      'DATABASE_UNAVAILABLE',
+      'Unable to verify trial eligibility right now. Please try again shortly.'
+    );
+  }
+
+  const appMeta = data.user.app_metadata || {};
+  const existingTrial = appMeta.cardless_trial as AppMetaTrialRecord | undefined;
+  const existingStatus = formatAppMetaTrialStatus(existingTrial, Boolean(appMeta.has_used_trial));
+
+  if (existingStatus.status === 'TRIALING' && existingStatus.isPremium) {
+    return { success: true, alreadyActive: true, subscription: existingStatus };
+  }
+
+  if (appMeta.has_used_trial || existingTrial?.trial_end || existingTrial?.trial_start) {
+    throw new SubscriptionServiceError(
+      400,
+      'TRIAL_ALREADY_USED',
+      'A 7-day free trial has already been used for this account.'
+    );
+  }
+
+  const now = new Date();
+  const trialStart = now.toISOString();
+  const trialEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const newTrial: AppMetaTrialRecord = {
+    status: 'trialing',
+    trial_start: trialStart,
+    trial_end: trialEnd,
+    cancel_at_period_end: false,
+  };
+
+  const { error: updateErr } = await db.auth.admin.updateUserById(userId, {
+    app_metadata: {
+      ...appMeta,
+      has_used_trial: true,
+      cardless_trial: newTrial,
+    },
+  });
+
+  if (updateErr) {
+    throw new SubscriptionServiceError(
+      503,
+      'DATABASE_UNAVAILABLE',
+      'Unable to activate free trial right now. Please try again shortly.'
+    );
+  }
+
+  return {
+    success: true,
+    subscription: formatAppMetaTrialStatus(newTrial, true),
+  };
+}
+
 /**
  * Server-side evaluation of subscription access rights.
  * Fails closed whenever authoritative database verification cannot be completed.
@@ -371,6 +511,15 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
   );
 
   if (error) {
+    if (isMissingSchemaTableError(error, 'subscriptions') && hasAdminUserApi(db)) {
+      const metaStatus = await getAppMetaTrialStatus(db, userId);
+      if (metaStatus) {
+        return {
+          ...metaStatus,
+          hasUsedTrial: hasUsedTrial || metaStatus.hasUsedTrial,
+        };
+      }
+    }
     throw mapSubscriptionDbError(
       'getSubscriptionStatus.subscriptions',
       error,
@@ -379,6 +528,12 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
   }
 
   if (!sub) {
+    if (hasUsedTrial && hasAdminUserApi(db)) {
+      const metaStatus = await getAppMetaTrialStatus(db, userId);
+      if (metaStatus && metaStatus.status !== 'NO_SUBSCRIPTION') {
+        return metaStatus;
+      }
+    }
     return {
       ...defaultResponse,
       hasUsedTrial,
@@ -531,6 +686,12 @@ export async function activateCardlessTrial(
   );
 
   if (subReadErr) {
+    if (isMissingSchemaTableError(subReadErr, 'subscriptions') && hasAdminUserApi(db)) {
+      console.warn(
+        '[DealGuard DB Warning] public.subscriptions table not found; activating cardless trial in server-only auth app_metadata.'
+      );
+      return activateAppMetaTrial(db, userId);
+    }
     throw mapSubscriptionDbError(
       'activateCardlessTrial.subscriptions.select',
       subReadErr,
@@ -835,13 +996,19 @@ export async function startSubscriptionTrial(
       }>(() => db.from('subscriptions').select('trial_start, trial_end').eq('user_id', userId));
 
       if (subErr) {
-        throw mapSubscriptionDbError(
-          'startSubscriptionTrial.subscriptions.select',
-          subErr,
-          'Unable to verify trial eligibility right now. Please try again shortly.'
-        );
-      }
-      if (existingSub?.trial_start || existingSub?.trial_end) {
+        if (isMissingSchemaTableError(subErr, 'subscriptions') && hasAdminUserApi(db)) {
+          const metaStatus = await getAppMetaTrialStatus(db, userId);
+          if (metaStatus?.hasUsedTrial) {
+            hasUsedTrial = true;
+          }
+        } else {
+          throw mapSubscriptionDbError(
+            'startSubscriptionTrial.subscriptions.select',
+            subErr,
+            'Unable to verify trial eligibility right now. Please try again shortly.'
+          );
+        }
+      } else if (existingSub?.trial_start || existingSub?.trial_end) {
         hasUsedTrial = true;
       }
     }
@@ -1029,17 +1196,42 @@ export async function cancelSubscription(userId: string) {
 
   let sub: any = null;
   if (activeDeps.isSupabaseConfigured()) {
-    const { data, error } = await activeDeps
-      .getSupabaseAdmin()
-      .from('subscriptions')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
+    const db = activeDeps.getSupabaseAdmin();
+    const { data, error } = await execMaybeSingle(() =>
+      db.from('subscriptions').select('*').eq('user_id', userId)
+    );
 
     if (error) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
+      if (isMissingSchemaTableError(error, 'subscriptions') && hasAdminUserApi(db)) {
+        const { data: userData } = await db.auth.admin.getUserById(userId);
+        const appMeta = userData?.user?.app_metadata || {};
+        const metaTrial = appMeta.cardless_trial as AppMetaTrialRecord | undefined;
+        if (!metaTrial) {
+          throw new SubscriptionServiceError(404, 'NOT_FOUND', 'No active subscription found to cancel.');
+        }
+        const updatedMetaTrial: AppMetaTrialRecord = {
+          ...metaTrial,
+          cancel_at_period_end: true,
+        };
+        await db.auth.admin.updateUserById(userId, {
+          app_metadata: {
+            ...appMeta,
+            has_used_trial: true,
+            cardless_trial: updatedMetaTrial,
+          },
+        });
+        const updatedState = formatAppMetaTrialStatus(updatedMetaTrial, true);
+        return {
+          success: true,
+          status: 'trialing',
+          cancelAtPeriodEnd: true,
+          isTrialCancelled: true,
+          subscription: updatedState,
+        };
+      }
+      throw mapSubscriptionDbError(
+        'cancelSubscription.subscriptions.select',
+        error,
         'Unable to verify subscription state right now. Please try again shortly.'
       );
     }
