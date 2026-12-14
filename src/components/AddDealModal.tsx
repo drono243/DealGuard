@@ -3,12 +3,10 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  Sparkles,
   Upload,
   FileText,
   ChevronDown,
-  ChevronUp,
-  Bell,
+  Calendar,
 } from 'lucide-react';
 import { useDeals } from '../contexts/DealsContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -89,6 +87,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     message: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modalPanelRef = useRef<HTMLDivElement>(null);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,8 +153,25 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen && !saving && !extracting) {
+      if (!isOpen) return;
+      if (e.key === 'Escape' && !saving && !extracting) {
         handleClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalPanelRef.current) {
+        const focusable = modalPanelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -407,485 +423,601 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="deal-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center sm:p-4 bg-black/40"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
     >
-      <div className="relative w-full max-w-2xl bg-[#0e1017] border border-white/[0.1] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-zinc-900/50">
-          <div>
-            <h2 id="deal-modal-title" className="text-lg font-semibold text-white">
-              {dealToEdit ? 'Edit Brand Deal' : 'Add New Brand Deal'}
+      <div
+        ref={modalPanelRef}
+        className="dg-modal-panel relative w-full sm:max-w-[680px] h-[100dvh] sm:h-auto sm:max-h-[90vh] bg-[var(--bg-surface)] border border-[var(--border)] sm:rounded-2xl overflow-hidden flex flex-col"
+      >
+        {/* Sticky Modal Header */}
+        <div className="shrink-0 px-6 sm:px-8 py-5 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2
+              id="deal-modal-title"
+              className="text-[20px] font-semibold tracking-[-0.015em] leading-[1.25] text-[var(--text-primary)]"
+            >
+              {dealToEdit ? 'Edit brand deal' : 'Add new brand deal'}
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Import from a brief/invoice or log deliverables, payment dates, usage rights, and reminders manually.
+            <p className="text-[14px] text-[var(--text-muted)] mt-1 leading-[1.45]">
+              Import from a brief or invoice, or log deliverables, payment dates, usage rights, and reminders manually.
             </p>
           </div>
           <button
+            type="button"
             onClick={handleClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            className="shrink-0 w-10 h-10 sm:w-9 sm:h-9 -mr-1.5 -mt-0.5 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 flex-1 text-xs sm:text-sm">
-          {error && (
-            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* Smart Fill from Contract / Invoice (New deals) */}
-          {!dealToEdit && (
-            <div className="rounded-xl bg-zinc-900/60 border border-white/[0.08] overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowSmartFill((prev) => !prev)}
-                className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-zinc-900/80 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <span className="text-xs font-semibold text-white block">
-                      Smart Fill from Contract, Brief, or Invoice
-                    </span>
-                    <span className="text-[11px] text-zinc-400">
-                      Upload a PDF or paste deal text to pre-fill fields automatically
-                    </span>
-                  </div>
-                </div>
-                {showSmartFill ? (
-                  <ChevronUp className="w-4 h-4 text-zinc-400" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-zinc-400" />
-                )}
-              </button>
-
-              {showSmartFill && (
-                <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] space-y-3">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".pdf,.txt,.md,application/pdf"
-                    onChange={handleSmartFileUpload}
-                    className="hidden"
-                  />
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={extracting}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{extracting ? 'Extracting...' : 'Upload Contract / Invoice PDF'}</span>
-                    </button>
-                    <span className="text-[11px] text-zinc-500">
-                      or paste text below
-                    </span>
-                  </div>
-
-                  <textarea
-                    rows={3}
-                    value={smartFillText}
-                    onChange={(e) => setSmartFillText(e.target.value)}
-                    placeholder="Paste brand brief, agreement snippet, or invoice summary (e.g. 'GlowBotanics • INR 45,000 • Net 45 • 2 Reels + 60-day paid usage')..."
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-950/90 border border-white/[0.08] text-zinc-100 placeholder-zinc-500 text-xs font-mono focus:border-zinc-400 focus:outline-none"
-                  />
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-zinc-500">
-                      AI-assisted extraction — always review fields before saving.
-                    </span>
-                    <button
-                      type="button"
-                      disabled={extracting || smartFillText.trim().length < 20}
-                      onClick={() => runAiDealExtraction(smartFillText)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>{extracting ? 'Extracting...' : 'Extract Deal Fields'}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {extractFeedback && (
-            <div className="p-3 rounded-lg bg-emerald-500/[0.07] border border-emerald-500/25 text-xs flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-zinc-100">Fields pre-filled from document</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase bg-zinc-800 text-zinc-300 border border-white/[0.08]">
-                    Confidence: {extractFeedback.confidence}
-                  </span>
-                </div>
-                <p className="text-zinc-400 text-[11px]">{extractFeedback.message}</p>
+        {/* Form wrapper so body scrolls and footer sticks cleanly */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          {/* Scrollable Body */}
+          <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-7">
+            {error && (
+              <div className="p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
-            </div>
-          )}
-
-          {/* Section: General Info */}
-          <div className="space-y-4">
-            <h3 className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">
-              Deal Overview
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-7">
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Brand name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. GlowBotanics, Nike, Spotify"
-                  value={brandName}
-                  onChange={(e) => setBrandName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-3">
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Amount *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min="0"
-                  step="any"
-                  placeholder="e.g. 25000"
-                  value={dealAmount}
-                  onChange={(e) => setDealAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none font-mono"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Currency
-                </label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none font-mono text-xs"
-                >
-                  <option value="INR">₹ INR</option>
-                  <option value="USD">$ USD</option>
-                  <option value="EUR">€ EUR</option>
-                  <option value="GBP">£ GBP</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-zinc-300 font-medium mb-1">
-                Deliverables
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 1 Dedicated YouTube Video, 2 Instagram Reels, 30s Integration"
-                value={deliverables}
-                onChange={(e) => setDeliverables(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Section: Payments & Workflow */}
-          <div className="pt-4 border-t border-white/[0.06] space-y-4">
-            <h3 className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">
-              Payment & Workflow Stage
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Payment due date
-                </label>
-                <input
-                  type="date"
-                  value={paymentDueDate}
-                  onChange={(e) => setPaymentDueDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Payment status
-                </label>
-                <select
-                  value={paymentStatus}
-                  onChange={(e) => {
-                    const nextPay = e.target.value as PaymentStatus;
-                    setPaymentStatus(nextPay);
-                    if (nextPay === 'paid' && workflowStage !== 'closed' && workflowStage !== 'renewed') {
-                      setWorkflowStage('paid');
-                    } else if (nextPay === 'overdue' && workflowStage !== 'cancelled') {
-                      setWorkflowStage('overdue');
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none text-xs"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="paid">Paid</option>
-                  <option value="overdue">Overdue</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Workflow stage
-                </label>
-                <select
-                  value={workflowStage}
-                  onChange={(e) => setWorkflowStage(e.target.value as WorkflowStage)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none text-xs"
-                >
-                  {WORKFLOW_STAGES.map((stage) => (
-                    <option key={stage} value={stage}>
-                      {WORKFLOW_STAGE_LABELS[stage]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Section: Usage Rights */}
-          <div className="pt-4 border-t border-white/[0.06] space-y-4">
-            <h3 className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">
-              Usage Rights & Licensing
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Usage type
-                </label>
-                <select
-                  value={usageType}
-                  onChange={(e) => setUsageType(e.target.value as UsageType)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none text-xs"
-                >
-                  <option value="none">None (Organic Only)</option>
-                  <option value="organic">Organic usage</option>
-                  <option value="paid_ads">Paid ads only</option>
-                  <option value="paid_and_organic">Paid + Organic</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Usage start date
-                </label>
-                <input
-                  type="date"
-                  value={usageStartDate}
-                  onChange={(e) => setUsageStartDate(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-lg bg-zinc-900/90 border ${
-                    isUsageDateInvalid ? 'border-rose-500/60' : 'border-white/[0.08]'
-                  } text-white focus:border-zinc-400 focus:outline-none font-mono text-xs`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Usage end date
-                </label>
-                <input
-                  type="date"
-                  value={usageEndDate}
-                  onChange={(e) => setUsageEndDate(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-lg bg-zinc-900/90 border ${
-                    isUsageDateInvalid ? 'border-rose-500 focus:border-rose-400' : 'border-white/[0.08]'
-                  } text-white focus:border-zinc-400 focus:outline-none font-mono text-xs`}
-                />
-              </div>
-            </div>
-
-            {isUsageDateInvalid && (
-              <p className="text-xs text-rose-400 font-medium flex items-center gap-1.5 pt-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>Usage end date cannot be earlier than usage start date.</span>
-              </p>
             )}
-          </div>
 
-          {/* Section: Follow-up & Reminder Controls */}
-          <div className="pt-4 border-t border-white/[0.06] space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Follow-Up & Reminder Preferences</span>
-              </h3>
-
-              <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={reminderConfig.enabled}
-                  onChange={(e) =>
-                    setReminderConfig((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
-                  className="rounded border-white/20 bg-zinc-900 text-emerald-500"
-                />
-                <span>Enable reminder tracking</span>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-zinc-300 font-medium">
-                    Next follow-up date
-                  </label>
-                  {paymentDueDate && (
-                    <button
-                      type="button"
-                      onClick={handleAutoSuggestFollowUp}
-                      className="text-[11px] text-emerald-400 hover:text-emerald-300 underline underline-offset-2 cursor-pointer"
-                    >
-                      Auto-fill from due date
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="date"
-                  value={followUpDate}
-                  onChange={(e) => setFollowUpDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none font-mono text-xs"
-                />
+            {successMessage && (
+              <div className="p-3.5 rounded-lg bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{successMessage}</span>
               </div>
+            )}
 
-              <div>
-                <label className="block text-zinc-300 font-medium mb-1">
-                  Reminder timing preset
-                </label>
-                <select
-                  value={reminderConfig.timingPreset}
-                  onChange={(e) =>
-                    setReminderConfig((prev) => ({
-                      ...prev,
-                      timingPreset: e.target.value as ReminderTimingPreset,
-                    }))
-                  }
-                  disabled={!reminderConfig.enabled}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white focus:border-zinc-400 focus:outline-none text-xs disabled:opacity-50"
+            {/* Smart Fill Collapsible Panel (New deals) */}
+            {!dealToEdit && (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-raised)]/60 overflow-hidden transition-colors">
+                <button
+                  type="button"
+                  onClick={() => setShowSmartFill((prev) => !prev)}
+                  aria-expanded={showSmartFill}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-raised)] transition-colors cursor-pointer"
                 >
-                  {(Object.keys(REMINDER_TIMING_LABELS) as ReminderTimingPreset[]).map((k) => (
-                    <option key={k} value={k}>
-                      {REMINDER_TIMING_LABELS[k]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                      <Upload className="w-4 h-4" strokeWidth={1.8} />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[14px] font-medium text-[var(--text-primary)] leading-snug">
+                        Smart fill from contract or invoice
+                      </span>
+                      <span className="block text-[12px] text-[var(--text-muted)] mt-0.5">
+                        Upload a PDF or paste brief text to pre-fill deal fields automatically
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${
+                      showSmartFill ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
 
-            {reminderConfig.enabled && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                    showSmartFill ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-4 pb-4 pt-3 border-t border-[var(--border)] bg-[var(--bg-surface)] space-y-3">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.txt,.md,application/pdf"
+                        onChange={handleSmartFileUpload}
+                        className="hidden"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={extracting}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="dg-btn dg-btn-secondary dg-btn-sm"
+                        >
+                          <Upload className="w-4 h-4 text-[var(--accent)]" />
+                          <span>{extracting ? 'Extracting...' : 'Upload PDF or text file'}</span>
+                        </button>
+                        <span className="text-[12px] text-[var(--text-muted)]">
+                          or paste agreement text below
+                        </span>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={smartFillText}
+                        onChange={(e) => setSmartFillText(e.target.value)}
+                        placeholder="Paste brand brief, agreement snippet, or invoice summary (e.g. 'GlowBotanics, INR 45,000, Net 45, 2 Reels + 60-day paid usage')..."
+                        className="dg-textarea text-[13px]"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <span className="dg-helper">
+                          Always review extracted dates and amounts before saving.
+                        </span>
+                        <button
+                          type="button"
+                          disabled={extracting || smartFillText.trim().length < 20}
+                          onClick={() => runAiDealExtraction(smartFillText)}
+                          className="dg-btn dg-btn-primary dg-btn-sm"
+                        >
+                          <FileText className="w-4 h-4" />
+                          <span>{extracting ? 'Extracting...' : 'Extract fields'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {extractFeedback && (
+              <div className="p-3.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[13px] flex items-start gap-3">
+                <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-[var(--text-primary)]">
+                      Fields pre-filled from document
+                    </span>
+                    <span className="dg-badge dg-badge-neutral capitalize">
+                      Confidence: {extractFeedback.confidence}
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[var(--text-secondary)]">{extractFeedback.message}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Section 1: Deal overview */}
+            <section className="space-y-4">
+              <div>
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                  Deal overview
+                </h3>
+                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                  Core brand details, total fee, and contracted deliverables.
+                </p>
+              </div>
+
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-zinc-400 text-[11px] font-medium mb-1">
+                  <label htmlFor="deal-brand-name" className="dg-label mb-1.5">
+                    Brand name
+                    <span className="text-[var(--danger-text)] ml-0.5" aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="deal-brand-name"
+                    type="text"
+                    required
+                    placeholder="e.g. GlowBotanics, Nike, Spotify"
+                    value={brandName}
+                    onChange={(e) => setBrandName(e.target.value)}
+                    className="dg-input"
+                  />
+                </div>
+
+                {/* Amount + Currency in 2:1 row */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label htmlFor="deal-amount" className="dg-label mb-1.5">
+                      Deal amount
+                      <span className="text-[var(--danger-text)] ml-0.5" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="deal-amount"
+                      type="number"
+                      required
+                      min="0"
+                      step="any"
+                      placeholder="e.g. 25000"
+                      value={dealAmount}
+                      onChange={(e) => setDealAmount(e.target.value)}
+                      className="dg-input tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="deal-currency" className="dg-label mb-1.5">
+                      Currency
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="deal-currency"
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="dg-select tabular-nums"
+                      >
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="EUR">EUR (€)</option>
+                        <option value="GBP">GBP (£)</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="deal-deliverables" className="dg-label mb-1.5">
+                    Deliverables
+                  </label>
+                  <textarea
+                    id="deal-deliverables"
+                    rows={2}
+                    placeholder="e.g. 1 Dedicated YouTube Video, 2 Instagram Reels, 30s Integration"
+                    value={deliverables}
+                    onChange={(e) => setDeliverables(e.target.value)}
+                    className="dg-textarea"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Section 2: Payment */}
+            <section className="pt-6 border-t border-[var(--border)] space-y-4">
+              <div>
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                  Payment
+                </h3>
+                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                  Invoice timeline, payout status, and current stage in your workflow.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="deal-payment-due-date" className="dg-label mb-1.5">
+                    Due date
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="deal-payment-due-date"
+                      type="date"
+                      value={paymentDueDate}
+                      onChange={(e) => setPaymentDueDate(e.target.value)}
+                      className="dg-date-input"
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="deal-payment-status" className="dg-label mb-1.5">
+                    Payment status
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="deal-payment-status"
+                      value={paymentStatus}
+                      onChange={(e) => {
+                        const nextPay = e.target.value as PaymentStatus;
+                        setPaymentStatus(nextPay);
+                        if (nextPay === 'paid' && workflowStage !== 'closed' && workflowStage !== 'renewed') {
+                          setWorkflowStage('paid');
+                        } else if (nextPay === 'overdue' && workflowStage !== 'cancelled') {
+                          setWorkflowStage('overdue');
+                        }
+                      }}
+                      className="dg-select"
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="paid">Paid</option>
+                      <option value="overdue">Overdue</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="deal-workflow-stage" className="dg-label mb-1.5">
+                    Workflow stage
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="deal-workflow-stage"
+                      value={workflowStage}
+                      onChange={(e) => setWorkflowStage(e.target.value as WorkflowStage)}
+                      className="dg-select"
+                    >
+                      {WORKFLOW_STAGES.map((stage) => (
+                        <option key={stage} value={stage}>
+                          {WORKFLOW_STAGE_LABELS[stage]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Section 3: Usage rights */}
+            <section className="pt-6 border-t border-[var(--border)] space-y-4">
+              <div>
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                  Usage rights
+                </h3>
+                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                  Track licensing scope and expiration dates so paid usage never runs unchecked.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="deal-usage-type" className="dg-label mb-1.5">
+                    Usage type
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="deal-usage-type"
+                      value={usageType}
+                      onChange={(e) => setUsageType(e.target.value as UsageType)}
+                      className="dg-select"
+                    >
+                      <option value="none">None (Organic only)</option>
+                      <option value="organic">Organic usage</option>
+                      <option value="paid_ads">Paid ads only</option>
+                      <option value="paid_and_organic">Paid + Organic</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="deal-usage-start" className="dg-label mb-1.5">
+                    Start date
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="deal-usage-start"
+                      type="date"
+                      value={usageStartDate}
+                      onChange={(e) => setUsageStartDate(e.target.value)}
+                      className={`dg-date-input ${isUsageDateInvalid ? 'dg-input-error' : ''}`}
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="deal-usage-end" className="dg-label mb-1.5">
+                    End date
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="deal-usage-end"
+                      type="date"
+                      value={usageEndDate}
+                      onChange={(e) => setUsageEndDate(e.target.value)}
+                      className={`dg-date-input ${isUsageDateInvalid ? 'dg-input-error' : ''}`}
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+              </div>
+
+              {isUsageDateInvalid && (
+                <p className="text-[12px] text-[var(--danger-text)] font-medium flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Usage end date cannot be earlier than usage start date.</span>
+                </p>
+              )}
+            </section>
+
+            {/* Section 4: Reminders */}
+            <section className="pt-6 border-t border-[var(--border)] space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                    Reminders
+                  </h3>
+                  <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                    Schedule follow-ups for pending invoices and expiring usage windows.
+                  </p>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer select-none pt-0.5">
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                    Enable reminder tracking
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={reminderConfig.enabled}
+                    aria-label="Enable reminder tracking"
+                    onClick={() =>
+                      setReminderConfig((prev) => ({ ...prev, enabled: !prev.enabled }))
+                    }
+                    className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-transparent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] cursor-pointer ${
+                      reminderConfig.enabled
+                        ? 'bg-[var(--accent)]'
+                        : 'bg-[var(--border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                        reminderConfig.enabled ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="deal-follow-up-date" className="dg-label">
+                      Next follow-up date
+                    </label>
+                    {paymentDueDate && (
+                      <button
+                        type="button"
+                        onClick={handleAutoSuggestFollowUp}
+                        className="text-[12px] font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors cursor-pointer"
+                      >
+                        Auto-fill from due date
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="deal-follow-up-date"
+                      type="date"
+                      value={followUpDate}
+                      onChange={(e) => setFollowUpDate(e.target.value)}
+                      className="dg-date-input"
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div className={`transition-opacity duration-150 ${reminderConfig.enabled ? '' : 'opacity-45'}`}>
+                  <label htmlFor="deal-timing-preset" className="dg-label mb-1.5">
+                    Reminder timing preset
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="deal-timing-preset"
+                      value={reminderConfig.timingPreset}
+                      onChange={(e) =>
+                        setReminderConfig((prev) => ({
+                          ...prev,
+                          timingPreset: e.target.value as ReminderTimingPreset,
+                        }))
+                      }
+                      disabled={!reminderConfig.enabled}
+                      className="dg-select"
+                    >
+                      {(Object.keys(REMINDER_TIMING_LABELS) as ReminderTimingPreset[]).map((k) => (
+                        <option key={k} value={k}>
+                          {REMINDER_TIMING_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`grid grid-cols-1 sm:grid-cols-3 gap-4 transition-opacity duration-150 ${
+                  reminderConfig.enabled ? '' : 'opacity-45'
+                }`}
+              >
+                <div>
+                  <label htmlFor="deal-delivery-method" className="dg-label mb-1.5">
                     Delivery channel
                   </label>
-                  <select
-                    value={reminderConfig.deliveryMethod}
-                    onChange={(e) =>
-                      setReminderConfig((prev) => ({
-                        ...prev,
-                        deliveryMethod: e.target.value as ReminderDeliveryMethod,
-                      }))
-                    }
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:border-zinc-400 focus:outline-none"
-                  >
-                    {(Object.keys(REMINDER_DELIVERY_LABELS) as ReminderDeliveryMethod[]).map((k) => (
-                      <option key={k} value={k}>
-                        {REMINDER_DELIVERY_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      id="deal-delivery-method"
+                      value={reminderConfig.deliveryMethod}
+                      disabled={!reminderConfig.enabled}
+                      onChange={(e) =>
+                        setReminderConfig((prev) => ({
+                          ...prev,
+                          deliveryMethod: e.target.value as ReminderDeliveryMethod,
+                        }))
+                      }
+                      className="dg-select"
+                    >
+                      {(Object.keys(REMINDER_DELIVERY_LABELS) as ReminderDeliveryMethod[]).map((k) => (
+                        <option key={k} value={k}>
+                          {REMINDER_DELIVERY_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-zinc-400 text-[11px] font-medium mb-1">
+                  <label htmlFor="deal-repeat-cadence" className="dg-label mb-1.5">
                     Repeat cadence
                   </label>
-                  <select
-                    value={reminderConfig.frequency}
-                    onChange={(e) =>
-                      setReminderConfig((prev) => ({
-                        ...prev,
-                        frequency: e.target.value as ReminderFrequency,
-                      }))
-                    }
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:border-zinc-400 focus:outline-none"
-                  >
-                    {(Object.keys(REMINDER_FREQUENCY_LABELS) as ReminderFrequency[]).map((k) => (
-                      <option key={k} value={k}>
-                        {REMINDER_FREQUENCY_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      id="deal-repeat-cadence"
+                      value={reminderConfig.frequency}
+                      disabled={!reminderConfig.enabled}
+                      onChange={(e) =>
+                        setReminderConfig((prev) => ({
+                          ...prev,
+                          frequency: e.target.value as ReminderFrequency,
+                        }))
+                      }
+                      className="dg-select"
+                    >
+                      {(Object.keys(REMINDER_FREQUENCY_LABELS) as ReminderFrequency[]).map((k) => (
+                        <option key={k} value={k}>
+                          {REMINDER_FREQUENCY_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-zinc-400 text-[11px] font-medium mb-1">
+                  <label htmlFor="deal-automation-mode" className="dg-label mb-1.5">
                     Automation mode
                   </label>
-                  <select
-                    value={reminderConfig.mode}
-                    onChange={(e) =>
-                      setReminderConfig((prev) => ({
-                        ...prev,
-                        mode: e.target.value as ReminderMode,
-                      }))
-                    }
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:border-zinc-400 focus:outline-none"
-                  >
-                    {(Object.keys(REMINDER_MODE_LABELS) as ReminderMode[]).map((k) => (
-                      <option key={k} value={k}>
-                        {REMINDER_MODE_LABELS[k]}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      id="deal-automation-mode"
+                      value={reminderConfig.mode}
+                      disabled={!reminderConfig.enabled}
+                      onChange={(e) =>
+                        setReminderConfig((prev) => ({
+                          ...prev,
+                          mode: e.target.value as ReminderMode,
+                        }))
+                      }
+                      className="dg-select"
+                    >
+                      {(Object.keys(REMINDER_MODE_LABELS) as ReminderMode[]).map((k) => (
+                        <option key={k} value={k}>
+                          {REMINDER_MODE_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
               </div>
-            )}
+            </section>
 
-            <div>
-              <label className="block text-zinc-300 font-medium mb-1">
+            {/* Section 5: Internal notes */}
+            <section className="pt-6 border-t border-[var(--border)] space-y-2">
+              <label htmlFor="deal-internal-notes" className="dg-label">
                 Internal notes
               </label>
               <textarea
-                rows={2}
+                id="deal-internal-notes"
+                rows={3}
                 placeholder="Key terms, contact person, or rate negotiation details..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none text-xs"
+                className="dg-textarea"
               />
-            </div>
+            </section>
           </div>
 
-          {/* Modal Footer */}
-          <div className="pt-4 border-t border-white/[0.08] flex items-center justify-end gap-3">
+          {/* Sticky Modal Footer */}
+          <div className="shrink-0 px-6 sm:px-8 py-4 border-t border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="dg-btn dg-btn-secondary"
             >
               Cancel
             </button>
@@ -893,9 +1025,17 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
               id="save-deal-submit-btn"
               type="submit"
               disabled={saving || Boolean(successMessage)}
-              className="px-5 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium transition-all shadow-sm active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              className="dg-btn dg-btn-primary min-w-[110px]"
             >
-              {saving ? 'Saving...' : successMessage ? (dealToEdit ? 'Updated!' : 'Saved!') : dealToEdit ? 'Update deal' : 'Save deal'}
+              {saving
+                ? 'Saving...'
+                : successMessage
+                ? dealToEdit
+                  ? 'Updated!'
+                  : 'Saved!'
+                : dealToEdit
+                ? 'Update deal'
+                : 'Save deal'}
             </button>
           </div>
         </form>

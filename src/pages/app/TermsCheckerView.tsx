@@ -4,12 +4,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   AlertCircle,
-  HelpCircle,
   Upload,
-  ArrowRight,
   FileText,
   RotateCcw,
-  Sparkles,
+  FileSearch,
   ChevronDown,
   ChevronUp,
   Shield,
@@ -261,12 +259,10 @@ export const TermsCheckerView: React.FC = () => {
           console.warn('[DealGuard] Failed to parse JSON response body:', jsonErr);
         }
       } else {
-        // Handle non-JSON responses safely (e.g. gateway timeout or proxy error text/html)
         const rawText = await res.text().catch(() => '');
         console.warn('[DealGuard] Server returned non-JSON response:', res.status, rawText.slice(0, 100));
       }
 
-      // Check response status code before treating response as successful
       if (!res.ok) {
         let userMessage = data?.error;
         if (!userMessage) {
@@ -303,7 +299,6 @@ export const TermsCheckerView: React.FC = () => {
       }
     } catch (err: any) {
       console.error('[DealGuard] PDF upload error:', err);
-      // Clean and sanitize error message so internals or stack traces are never displayed
       let message = err?.message || 'Failed to read PDF. Please check the file or paste the text directly.';
       if (
         message.includes('Unexpected token') ||
@@ -383,7 +378,6 @@ export const TermsCheckerView: React.FC = () => {
       setLoading(true);
       setError(null);
 
-      // Resolve fresh, authenticated access token from Supabase
       let accessToken = session?.access_token || null;
 
       if (isSupabaseReady()) {
@@ -391,7 +385,6 @@ export const TermsCheckerView: React.FC = () => {
           const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
           if (!sessionErr && sessionData?.session?.access_token) {
             accessToken = sessionData.session.access_token;
-            // Proactively refresh if token expires within 60 seconds
             const expiresAt = sessionData.session.expires_at;
             const nowSec = Math.floor(Date.now() / 1000);
             if (expiresAt && expiresAt - nowSec < 60) {
@@ -401,7 +394,6 @@ export const TermsCheckerView: React.FC = () => {
               }
             }
           } else {
-            // Attempt explicit refresh if session is not active
             const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
             if (!refreshErr && refreshData?.session?.access_token) {
               accessToken = refreshData.session.access_token;
@@ -439,7 +431,6 @@ export const TermsCheckerView: React.FC = () => {
       }
 
       setAnalysis(data);
-      // Scroll smoothly to results
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       console.error('[DealGuard] Analysis error:', err);
@@ -452,23 +443,23 @@ export const TermsCheckerView: React.FC = () => {
   const renderIndicatorBadge = (indicator?: 'clear' | 'review' | 'clarify') => {
     if (indicator === 'clear') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-          <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <span className="dg-badge dg-badge-success">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>Clear</span>
         </span>
       );
     }
     if (indicator === 'review') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
-          <AlertCircle className="w-3 h-3 shrink-0" />
+        <span className="dg-badge dg-badge-warning">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Review</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-rose-500/10 text-rose-300 border border-rose-500/20">
-        <AlertTriangle className="w-3 h-3 shrink-0" />
+      <span className="dg-badge dg-badge-danger">
+        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
         <span>Important to clarify</span>
       </span>
     );
@@ -476,17 +467,22 @@ export const TermsCheckerView: React.FC = () => {
 
   const renderConfidencePill = (confidence?: ConfidenceLevel, reason?: string) => {
     const level: ConfidenceLevel = confidence || 'medium';
-    const styles: Record<ConfidenceLevel, string> = {
-      high: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20',
-      medium: 'bg-amber-500/10 text-amber-300 border-amber-500/20',
-      low: 'bg-zinc-800 text-zinc-300 border-white/[0.1]',
-    };
+    const badgeClass =
+      level === 'high'
+        ? 'dg-badge dg-badge-success'
+        : level === 'medium'
+        ? 'dg-badge dg-badge-warning'
+        : 'dg-badge dg-badge-neutral';
+    const label =
+      level === 'high'
+        ? 'High confidence'
+        : level === 'medium'
+        ? 'Medium confidence'
+        : 'Low confidence';
+
     return (
-      <span
-        title={reason || `AI extraction confidence: ${level}`}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${styles[level]}`}
-      >
-        <span>{level} confidence</span>
+      <span title={reason || `AI extraction confidence: ${level}`} className={badgeClass}>
+        {label}
       </span>
     );
   };
@@ -496,19 +492,19 @@ export const TermsCheckerView: React.FC = () => {
     const isExpanded = expandedClauses[key] ?? true;
 
     return (
-      <div className="mt-3 pt-2.5 border-t border-white/[0.06]">
+      <div className="mt-3 pt-2.5 border-t border-[var(--border)]">
         <button
           type="button"
           onClick={() => toggleClause(key)}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <span>{isExpanded ? 'Hide original contract clause' : 'Show original contract clause'}</span>
-          {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
         {isExpanded && (
-          <div className="mt-2 p-2.5 rounded bg-zinc-950/80 border border-white/[0.08] text-xs font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed">
-            <span className="block text-[10px] uppercase tracking-wider text-zinc-500 mb-1">
-              Original Clause Excerpt
+          <div className="mt-2 p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] text-[13px] text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+            <span className="block text-[12px] font-medium text-[var(--text-muted)] mb-1">
+              Original clause excerpt
             </span>
             "{excerpt.trim()}"
           </div>
@@ -522,15 +518,13 @@ export const TermsCheckerView: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-100">
-              Contract & Terms Checker
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] leading-[1.2] text-[var(--text-primary)]">
+              Contract & terms checker
             </h1>
-            <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-800 text-zinc-300 border border-white/[0.08]">
-              Creator Suite
-            </span>
+            <span className="dg-badge dg-badge-neutral">Creator suite</span>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+          <p className="text-[14px] text-[var(--text-secondary)] mt-1">
             Understand the important parts of a brand deal before you accept it.
           </p>
         </div>
@@ -540,9 +534,9 @@ export const TermsCheckerView: React.FC = () => {
             <button
               type="button"
               onClick={handleCreateDealFromAnalysis}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-colors cursor-pointer"
+              className="dg-btn dg-btn-sm dg-btn-primary"
             >
-              <PlusCircle className="w-3.5 h-3.5" />
+              <PlusCircle className="w-4 h-4" />
               <span>Create Deal from Checked Terms</span>
             </button>
             <button
@@ -553,7 +547,7 @@ export const TermsCheckerView: React.FC = () => {
                 setUploadedFile(null);
                 setAgreementText('');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 bg-zinc-900 border border-white/[0.1] hover:bg-zinc-800 hover:text-white transition-colors"
+              className="dg-btn dg-btn-sm dg-btn-secondary"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Check another agreement</span>
@@ -562,22 +556,21 @@ export const TermsCheckerView: React.FC = () => {
         )}
       </div>
 
-      {/* Input Section (shown when no results or user wants to re-check) */}
+      {/* Input Section */}
       {!analysis && (
-        <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 sm:p-6 space-y-6">
+        <div className="dg-card p-5 sm:p-6 space-y-6">
           {/* Upload Contract PDF Section */}
           <div className="space-y-3">
             <div>
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <FileUp className="w-4 h-4 text-emerald-400" />
-                <span>Upload Contract PDF</span>
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <FileUp className="w-4 h-4 text-[var(--accent)]" />
+                <span>Upload contract PDF</span>
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                 Upload a PDF contract to automatically check its scope, payment terms, usage rights, deliverables, deadlines, exclusivity, cancellation terms, and other important deal conditions.
               </p>
             </div>
 
-            {/* Hidden file input supporting PDF, TXT, MD */}
             <input
               ref={fileInputRef}
               type="file"
@@ -587,28 +580,28 @@ export const TermsCheckerView: React.FC = () => {
               id="contract-file-upload"
             />
 
-            {/* Drag & drop upload area or uploaded file card */}
             {!uploadedFile && !extractingPdf && (
               <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={`relative border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-200 ${
+                className={`relative border-2 border-dashed rounded-xl p-7 text-center cursor-pointer transition-all duration-150 ${
                   isDragging
-                    ? 'border-emerald-500 bg-emerald-500/10 scale-[1.005]'
-                    : 'border-white/[0.12] hover:border-zinc-400 bg-zinc-950/40 hover:bg-zinc-950/70'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-strong)] hover:border-[var(--accent)] bg-[var(--bg-surface-raised)]/50 hover:bg-[var(--bg-surface-raised)]'
                 }`}
               >
                 <div className="flex flex-col items-center justify-center space-y-2.5">
-                  <div className="w-10 h-10 rounded-full bg-zinc-800/80 border border-white/[0.08] flex items-center justify-center text-zinc-300">
-                    <Upload className="w-5 h-5 text-zinc-300" />
+                  <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent)]">
+                    <Upload className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-xs sm:text-sm font-medium text-zinc-200">
-                      Drag & drop your contract PDF here, or <span className="text-emerald-400 underline underline-offset-2">browse files</span>
+                    <span className="text-[14px] font-medium text-[var(--text-primary)]">
+                      Drag &amp; drop your contract PDF here, or{' '}
+                      <span className="text-[var(--accent)] underline underline-offset-2">browse files</span>
                     </span>
-                    <p className="text-[11px] text-zinc-500 mt-1">
+                    <p className="text-[12px] text-[var(--text-muted)] mt-1">
                       Accepts PDF documents, TXT, or Markdown up to 20MB
                     </p>
                   </div>
@@ -616,40 +609,36 @@ export const TermsCheckerView: React.FC = () => {
               </div>
             )}
 
-            {/* Extraction progress indicator */}
             {extractingPdf && (
-              <div className="border border-white/[0.1] rounded-xl p-6 bg-zinc-950/60 text-center space-y-3">
-                <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
+              <div className="border border-[var(--border)] rounded-xl p-6 bg-[var(--bg-surface-raised)] text-center space-y-3">
+                <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-xs sm:text-sm font-medium text-zinc-200">Extracting contract text...</p>
-                  <p className="text-[11px] text-zinc-500">Reading clauses, scope details, and payment conditions from PDF</p>
+                  <p className="text-[14px] font-medium text-[var(--text-primary)]">Extracting contract text...</p>
+                  <p className="text-[12px] text-[var(--text-muted)]">Reading clauses, scope details, and payment conditions from PDF</p>
                 </div>
               </div>
             )}
 
-            {/* Uploaded file preview card */}
             {uploadedFile && !extractingPdf && (
-              <div className="rounded-xl bg-zinc-950/80 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--success-border)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0 mt-0.5">
+                  <div className="w-9 h-9 rounded-lg bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center text-[var(--success-text)] shrink-0 mt-0.5">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-medium text-white">{uploadedFile.name}</span>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        ✓ Extracted
-                      </span>
+                      <span className="text-[14px] font-medium text-[var(--text-primary)]">{uploadedFile.name}</span>
+                      <span className="dg-badge dg-badge-success">Extracted</span>
                     </div>
-                    <div className="flex items-center gap-2 mt-1 text-[11px] text-zinc-400 font-mono flex-wrap">
+                    <div className="flex items-center gap-2 mt-1 text-[12px] text-[var(--text-muted)] tabular-nums flex-wrap">
                       <span>{formatFileSize(uploadedFile.size)}</span>
                       {uploadedFile.pageCount && uploadedFile.pageCount > 0 && (
                         <>
-                          <span>•</span>
+                          <span>·</span>
                           <span>{uploadedFile.pageCount} page{uploadedFile.pageCount > 1 ? 's' : ''}</span>
                         </>
                       )}
-                      <span>•</span>
+                      <span>·</span>
                       <span>{uploadedFile.charCount.toLocaleString()} characters</span>
                     </div>
                   </div>
@@ -659,14 +648,14 @@ export const TermsCheckerView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] transition-colors"
+                    className="dg-btn dg-btn-sm dg-btn-secondary"
                   >
                     Replace file
                   </button>
                   <button
                     type="button"
                     onClick={removeUploadedFile}
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors"
+                    className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-bg)] transition-colors"
                     title="Remove file"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -679,19 +668,19 @@ export const TermsCheckerView: React.FC = () => {
           {/* Divider */}
           <div className="relative my-2 text-center">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/[0.06]" />
+              <div className="w-full border-t border-[var(--border)]" />
             </div>
-            <span className="relative px-3 bg-[#0e1017] text-[11px] font-mono text-zinc-500 uppercase tracking-wider">
-              {uploadedFile ? 'Extracted Contract Text' : 'Or Paste Contract Directly'}
+            <span className="relative px-3 bg-[var(--bg-surface)] text-[12px] font-medium text-[var(--text-muted)]">
+              {uploadedFile ? 'Extracted contract text' : 'Or paste contract directly'}
             </span>
           </div>
 
           {/* Textarea Section */}
           <div className="space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <label htmlFor="contract-textarea" className="text-xs font-medium text-zinc-300 flex items-center gap-2">
-                <FileText className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Agreement Clauses & Conditions</span>
+              <label htmlFor="contract-textarea" className="dg-label flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>Agreement clauses &amp; conditions</span>
               </label>
 
               <button
@@ -700,13 +689,13 @@ export const TermsCheckerView: React.FC = () => {
                   setUploadedFile(null);
                   setAgreementText(SAMPLE_AGREEMENT);
                 }}
-                className="text-xs text-zinc-400 hover:text-zinc-200 underline decoration-zinc-600 underline-offset-4 cursor-pointer self-start sm:self-auto"
+                className="text-[13px] font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-4 cursor-pointer self-start sm:self-auto"
               >
                 Load sample agreement
               </button>
             </div>
 
-            <div className="relative">
+            <div>
               <textarea
                 id="contract-textarea"
                 rows={10}
@@ -716,43 +705,38 @@ export const TermsCheckerView: React.FC = () => {
                   if (error) setError(null);
                 }}
                 placeholder="Paste contract clauses, payment terms, usage rights, deliverables, exclusivity, or cancellation provisions..."
-                className="w-full px-4 py-3 rounded-lg bg-zinc-950/80 border border-white/[0.1] text-zinc-100 placeholder-zinc-500 focus:border-zinc-400 focus:outline-none text-xs sm:text-sm font-mono leading-relaxed resize-y"
+                className="dg-textarea leading-relaxed resize-y"
               />
 
-              <div className="flex items-center justify-between mt-2 px-1 text-[11px] font-mono">
-                <span className="text-zinc-500">
-                  {uploadedFile ? 'Extracted from PDF • Editable' : 'Direct input • Secure session processing'}
+              <div className="flex items-center justify-between mt-2 px-0.5 text-[12px] tabular-nums">
+                <span className="text-[var(--text-muted)]">
+                  {uploadedFile ? 'Extracted from PDF · Editable' : 'Direct input · Secure session processing'}
                 </span>
-                <span className={isOverLimit ? 'text-rose-400 font-semibold' : 'text-zinc-500'}>
+                <span className={isOverLimit ? 'text-[var(--danger-text)] font-semibold' : 'text-[var(--text-muted)]'}>
                   {agreementText.length.toLocaleString()} / 100,000 characters
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Over-limit inline validation message */}
           {isOverLimit && (
-            <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-              <div className="flex-1">
-                <span className="font-medium">Your contract is too long. Please keep it under 100,000 characters.</span>
+            <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex-1 font-medium">
+                Your contract is too long. Please keep it under 100,000 characters.
               </div>
             </div>
           )}
 
-          {/* Validation / Error Banner */}
           {error && !isOverLimit && (
-            <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-              <div className="flex-1">
-                <span className="font-medium">{error}</span>
-              </div>
+            <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex-1 font-medium">{error}</div>
             </div>
           )}
 
-          {/* Action CTA */}
-          <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-            <p className="text-xs text-zinc-500">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--border)]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               No legal advice provided. DealGuard extracts and organizes deal terms.
             </p>
 
@@ -761,16 +745,16 @@ export const TermsCheckerView: React.FC = () => {
               id="check-terms-btn"
               onClick={handleAnalyze}
               disabled={loading || isOverLimit || !agreementText.trim()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white text-xs sm:text-sm font-semibold transition-all shadow-sm active:scale-[0.98] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              className="dg-btn dg-btn-primary self-end sm:self-auto"
             >
               {loading ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   <span>Checking Terms...</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" />
+                  <FileSearch className="w-4 h-4" />
                   <span>Check Terms</span>
                 </>
               )}
@@ -783,33 +767,32 @@ export const TermsCheckerView: React.FC = () => {
       {analysis && (
         <div className="space-y-6">
           {/* Top Status, Overall Confidence & Legend Bar */}
-          <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-4 space-y-3 text-xs">
+          <div className="dg-card p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-center flex-wrap gap-2 text-zinc-300">
-                <FileCheck className="w-4 h-4 text-emerald-400" />
-                <span className="font-medium">Clause Summary Ready</span>
-                <span className="text-zinc-500">•</span>
+              <div className="flex items-center flex-wrap gap-2.5 text-[13px] text-[var(--text-primary)]">
+                <FileCheck className="w-4 h-4 text-[var(--success-text)]" />
+                <span className="font-semibold">Clause summary ready</span>
                 {renderConfidencePill(analysis.overallConfidence)}
-                <span className="text-zinc-500 font-mono">
+                <span className="text-[var(--text-muted)] tabular-nums">
                   {new Date(analysis.analyzedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
 
-              <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" /> Clear
+              <div className="flex items-center flex-wrap gap-3 text-[12px] text-[var(--text-secondary)]">
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success-text)]" /> Clear
                 </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" /> Review
+                <span className="inline-flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-[var(--warning-text)]" /> Review
                 </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-rose-400" /> Important to clarify
+                <span className="inline-flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 text-[var(--danger-text)]" /> Important to clarify
                 </span>
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-zinc-950/70 border border-white/[0.06] flex items-start gap-2 text-[11px] text-zinc-400 leading-relaxed">
-              <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] flex items-start gap-2.5 text-[12px] text-[var(--text-secondary)] leading-relaxed">
+              <Info className="w-4 h-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
               <span>
                 {analysis.limitationsNotice ||
                   'AI term extraction is informational only and is not legal advice. Compare each summary against the original clause excerpt and consult a legal professional for material contracts.'}
@@ -817,71 +800,71 @@ export const TermsCheckerView: React.FC = () => {
             </div>
           </div>
 
-          {/* 4. Deal Snapshot Card Grid */}
-          <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-zinc-400" />
-              <span>Deal Snapshot</span>
+          {/* Deal Snapshot Card Grid */}
+          <div className="dg-card p-5 sm:p-6 space-y-4">
+            <h2 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[var(--accent)]" />
+              <span>Deal snapshot</span>
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-                <span className="text-[11px] font-mono text-zinc-400 block uppercase tracking-wider">Brand / Company</span>
-                <span className="text-sm font-semibold text-zinc-100 mt-1 block truncate">
+              <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                <span className="text-[12px] font-medium text-[var(--text-muted)] block">Brand / company</span>
+                <span className="text-[14px] font-semibold text-[var(--text-primary)] mt-1 block truncate">
                   {analysis.snapshot.brandName}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-                <span className="text-[11px] font-mono text-zinc-400 block uppercase tracking-wider">Payment</span>
-                <span className="text-sm font-semibold text-zinc-100 mt-1 block truncate">
+              <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                <span className="text-[12px] font-medium text-[var(--text-muted)] block">Payment</span>
+                <span className="text-[14px] font-semibold text-[var(--text-primary)] mt-1 block truncate tabular-nums">
                   {analysis.snapshot.paymentAmount}
                 </span>
-                <span className="text-[10px] text-zinc-400 block truncate mt-0.5">
+                <span className="text-[12px] text-[var(--text-secondary)] block truncate mt-0.5">
                   {analysis.snapshot.paymentTiming}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-                <span className="text-[11px] font-mono text-zinc-400 block uppercase tracking-wider">Deliverables</span>
-                <span className="text-sm font-semibold text-zinc-100 mt-1 block truncate">
+              <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                <span className="text-[12px] font-medium text-[var(--text-muted)] block">Deliverables</span>
+                <span className="text-[14px] font-semibold text-[var(--text-primary)] mt-1 block truncate">
                   {analysis.snapshot.deliverablesSummary}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-                <span className="text-[11px] font-mono text-zinc-400 block uppercase tracking-wider">Deadlines</span>
-                <span className="text-sm font-semibold text-zinc-100 mt-1 block truncate">
+              <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                <span className="text-[12px] font-medium text-[var(--text-muted)] block">Deadlines</span>
+                <span className="text-[14px] font-semibold text-[var(--text-primary)] mt-1 block truncate tabular-nums">
                   {analysis.snapshot.deadlinesSummary}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06]">
-                <span className="text-[11px] font-mono text-zinc-400 block uppercase tracking-wider">Campaign Duration</span>
-                <span className="text-sm font-semibold text-zinc-100 mt-1 block truncate">
+              <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                <span className="text-[12px] font-medium text-[var(--text-muted)] block">Campaign duration</span>
+                <span className="text-[14px] font-semibold text-[var(--text-primary)] mt-1 block truncate tabular-nums">
                   {analysis.snapshot.campaignDuration}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* 15. "Look Before You Sign" Section (Things to Clarify) */}
+          {/* Things to Clarify */}
           {analysis.clarifications && analysis.clarifications.length > 0 && (
-            <div className="bg-[#121017] border border-amber-500/30 rounded-xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-md bg-amber-500/10 text-amber-400">
+            <div className="dg-card border-[var(--warning-border)] bg-[var(--warning-bg)]/35 p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning-text)]">
                     <AlertTriangle className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold text-zinc-100">Things to Clarify</h3>
-                    <p className="text-xs text-zinc-400">
+                    <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">Things to clarify</h3>
+                    <p className="text-[13px] text-[var(--text-secondary)]">
                       Specific points to ask the brand before signing or accepting the campaign.
                     </p>
                   </div>
                 </div>
 
-                <span className="px-2 py-0.5 rounded text-xs font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                <span className="dg-badge dg-badge-warning tabular-nums">
                   {analysis.clarifications.length} items
                 </span>
               </div>
@@ -890,33 +873,33 @@ export const TermsCheckerView: React.FC = () => {
                 {analysis.clarifications.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-4 rounded-lg bg-zinc-950/80 border border-white/[0.08] flex flex-col justify-between space-y-3"
+                    className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] flex flex-col justify-between space-y-3"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <h4 className="text-xs font-semibold text-zinc-200">
+                        <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">
                           {item.topic}
                         </h4>
                         {renderIndicatorBadge(item.indicator)}
                       </div>
-                      <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                      <p className="text-[13px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
                         {item.explanation}
                       </p>
                     </div>
 
                     {item.recommendedQuestion && (
-                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono text-zinc-400 italic truncate">
+                      <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                        <span className="text-[12px] text-[var(--text-muted)] italic truncate">
                           "{item.recommendedQuestion}"
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopyQuestion(item.recommendedQuestion, idx)}
                           title="Copy question to clipboard"
-                          className="shrink-0 p-1.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                          className="shrink-0 p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
                         >
                           {copiedQuestionIndex === idx ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check className="w-3.5 h-3.5 text-[var(--success-text)]" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
@@ -931,31 +914,27 @@ export const TermsCheckerView: React.FC = () => {
 
           {/* Two-Column Detail Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* 5. Deliverables */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-zinc-400" />
+            {/* Deliverables */}
+            <div className="dg-card p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[var(--text-muted)]" />
                   <span>Deliverables</span>
                 </h3>
-                {analysis.deliverablesUnclear ? (
-                  renderIndicatorBadge('clarify')
-                ) : (
-                  renderIndicatorBadge('clear')
-                )}
+                {analysis.deliverablesUnclear ? renderIndicatorBadge('clarify') : renderIndicatorBadge('clear')}
               </div>
 
               {analysis.deliverablesUnclear || analysis.deliverables.length === 0 ? (
-                <div className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs text-zinc-400">
+                <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] text-[var(--text-secondary)]">
                   The agreement does not clearly specify the deliverables.
                 </div>
               ) : (
                 <div className="space-y-2.5">
                   {analysis.deliverables.map((del, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs">
-                      <span className="font-semibold text-zinc-200 block">{del.item}</span>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px]">
+                      <span className="font-semibold text-[var(--text-primary)] block">{del.item}</span>
                       {del.conditions && del.conditions.length > 0 && (
-                        <ul className="mt-1.5 space-y-1 list-disc list-inside text-zinc-400 text-[11px]">
+                        <ul className="mt-1.5 space-y-1 list-disc list-inside text-[var(--text-secondary)] text-[12px]">
                           {del.conditions.map((cond, cIdx) => (
                             <li key={cIdx}>{cond}</li>
                           ))}
@@ -968,12 +947,12 @@ export const TermsCheckerView: React.FC = () => {
               )}
             </div>
 
-            {/* 6. Payment Terms */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Payment Terms */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-zinc-400" />
-                  <span>Payment Terms</span>
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Payment terms</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   {renderConfidencePill(analysis.payment.confidence, analysis.payment.confidenceReason)}
@@ -981,41 +960,43 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2.5 text-xs">
-                <div className="grid grid-cols-2 gap-2 pb-2 border-b border-white/[0.06]">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-3 text-[13px]">
+                <div className="grid grid-cols-2 gap-3 pb-3 border-b border-[var(--border)]">
                   <div>
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase">Total Payment</span>
-                    <p className="font-semibold text-zinc-100 mt-0.5">{analysis.payment.totalAmount} ({analysis.payment.currency})</p>
+                    <span className="text-[12px] font-medium text-[var(--text-muted)] block">Total payment</span>
+                    <p className="font-semibold text-[var(--text-primary)] mt-0.5 tabular-nums">
+                      {analysis.payment.totalAmount} ({analysis.payment.currency})
+                    </p>
                   </div>
                   <div>
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase">Payment Timing</span>
-                    <p className="font-semibold text-zinc-100 mt-0.5">{analysis.payment.timing}</p>
+                    <span className="text-[12px] font-medium text-[var(--text-muted)] block">Payment timing</span>
+                    <p className="font-semibold text-[var(--text-primary)] mt-0.5">{analysis.payment.timing}</p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">Advance / Deposit:</span>{' '}
-                    <span className="text-zinc-300 font-medium">{analysis.payment.advanceDeposit}</span>
+                    <span className="text-[var(--text-muted)]">Advance / deposit:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-medium">{analysis.payment.advanceDeposit}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Net Terms:</span>{' '}
-                    <span className="text-zinc-300 font-medium">{analysis.payment.netTerms}</span>
+                    <span className="text-[var(--text-muted)]">Net terms:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-medium">{analysis.payment.netTerms}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Payment Method:</span>{' '}
-                    <span className="text-zinc-300">{analysis.payment.method}</span>
+                    <span className="text-[var(--text-muted)]">Payment method:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.payment.method}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Late Payment Terms:</span>{' '}
-                    <span className="text-zinc-300">{analysis.payment.latePaymentTerms}</span>
+                    <span className="text-[var(--text-muted)]">Late payment terms:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.payment.latePaymentTerms}</span>
                   </div>
                 </div>
 
                 {analysis.payment.conditionsBeforePayment && analysis.payment.conditionsBeforePayment.length > 0 && (
-                  <div className="pt-2 border-t border-white/[0.06]">
-                    <span className="text-[11px] font-mono text-zinc-400 block mb-1">Required Before Payment:</span>
-                    <ul className="list-disc list-inside text-zinc-300 text-[11px] space-y-0.5">
+                  <div className="pt-2.5 border-t border-[var(--border)]">
+                    <span className="text-[12px] font-medium text-[var(--text-secondary)] block mb-1">Required before payment:</span>
+                    <ul className="list-disc list-inside text-[var(--text-secondary)] text-[12px] space-y-0.5">
                       {analysis.payment.conditionsBeforePayment.map((cond, idx) => (
                         <li key={idx}>{cond}</li>
                       ))}
@@ -1027,22 +1008,22 @@ export const TermsCheckerView: React.FC = () => {
               </div>
             </div>
 
-            {/* 7. Deadlines */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-zinc-400" />
+            {/* Deadlines */}
+            <div className="dg-card p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-[var(--text-muted)]" />
                   <span>Deadlines</span>
                 </h3>
                 {analysis.hasDeadlineConflicts ? renderIndicatorBadge('clarify') : renderIndicatorBadge('clear')}
               </div>
 
               {analysis.hasDeadlineConflicts && (
-                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                <div className="p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[13px] text-[var(--warning-text)] flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-semibold block">Potential date conflict detected</span>
-                    <span className="text-[11px] text-zinc-300">
+                    <span className="text-[12px] text-[var(--text-secondary)]">
                       The agreement references conflicting dates or milestone schedules. Confirm the exact schedule with the brand.
                     </span>
                   </div>
@@ -1050,31 +1031,34 @@ export const TermsCheckerView: React.FC = () => {
               )}
 
               {analysis.deadlines && analysis.deadlines.length > 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {analysis.deadlines.map((dl, idx) => (
-                    <div key={idx} className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs flex flex-col gap-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium text-zinc-200">{dl.milestone}</span>
-                        <span className="font-mono text-zinc-300">{dl.date}</span>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-[var(--text-primary)]">{dl.milestone}</span>
+                        <span className="text-[var(--text-secondary)] font-medium tabular-nums">{dl.date}</span>
                       </div>
                       {dl.conflicts && (
-                        <span className="text-[11px] text-amber-400">⚠️ {dl.conflicts}</span>
+                        <span className="text-[12px] text-[var(--warning-text)] inline-flex items-center gap-1.5 mt-0.5">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{dl.conflicts}</span>
+                        </span>
                       )}
                       {renderExcerpt(`dl_${idx}`, dl.clauseExcerpt)}
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-zinc-400">No specific deadlines identified in the text.</p>
+                <p className="text-[13px] text-[var(--text-muted)]">No specific deadlines identified in the text.</p>
               )}
             </div>
 
-            {/* 8. Usage Rights */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Usage Rights */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-zinc-400" />
-                  <span>Usage Rights</span>
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Usage rights</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   {renderConfidencePill(analysis.usageRights.confidence, analysis.usageRights.confidenceReason)}
@@ -1082,39 +1066,41 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2.5 text-xs">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
                 {analysis.usageRights.isPerpetual && (
-                  <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                    <span>⚠️ <strong>Perpetual usage rights</strong>: The brand seeks rights in perpetuity without an expiration date.</span>
+                  <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[12px] flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>
+                      <strong>Perpetual usage rights</strong>: The brand seeks rights in perpetuity without an expiration date.
+                    </span>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">Usage Duration:</span>{' '}
-                    <span className="text-zinc-200 font-semibold">{analysis.usageRights.duration}</span>
+                    <span className="text-[var(--text-muted)]">Usage duration:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">{analysis.usageRights.duration}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Paid Advertising:</span>{' '}
-                    <span className="text-zinc-200 font-medium capitalize">{analysis.usageRights.paidAdvertising.replace('_', ' ')}</span>
+                    <span className="text-[var(--text-muted)]">Paid advertising:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-medium capitalize">{analysis.usageRights.paidAdvertising.replace('_', ' ')}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Territory:</span>{' '}
-                    <span className="text-zinc-200">{analysis.usageRights.territory}</span>
+                    <span className="text-[var(--text-muted)]">Territory:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.usageRights.territory}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Brand Account:</span>{' '}
-                    <span className="text-zinc-200">{analysis.usageRights.brandAccountUsage}</span>
+                    <span className="text-[var(--text-muted)]">Brand account:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.usageRights.brandAccountUsage}</span>
                   </div>
                 </div>
 
                 {analysis.usageRights.platforms && analysis.usageRights.platforms.length > 0 && (
                   <div>
-                    <span className="text-[11px] text-zinc-500 block mb-1">Permitted Platforms:</span>
+                    <span className="text-[12px] text-[var(--text-muted)] block mb-1.5">Permitted platforms:</span>
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.usageRights.platforms.map((plat, idx) => (
-                        <span key={idx} className="px-2 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300 border border-white/[0.06]">
+                        <span key={idx} className="dg-badge dg-badge-neutral">
                           {plat}
                         </span>
                       ))}
@@ -1122,16 +1108,16 @@ export const TermsCheckerView: React.FC = () => {
                   </div>
                 )}
 
-                <p className="text-xs text-zinc-300 pt-1 leading-relaxed">{analysis.usageRights.details}</p>
+                <p className="text-[13px] text-[var(--text-secondary)] pt-1 leading-relaxed">{analysis.usageRights.details}</p>
                 {renderExcerpt('usage', analysis.usageRights.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 9. Exclusivity */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Exclusivity */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Ban className="w-4 h-4 text-zinc-400" />
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Ban className="w-4 h-4 text-[var(--text-muted)]" />
                   <span>Exclusivity</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
@@ -1140,31 +1126,31 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
                 {analysis.exclusivity.detected ? (
                   <>
-                    <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
-                      <span>⚠️ <strong>Exclusivity detected</strong></span>
+                    <div className="p-2.5 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[12px] flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <strong>Exclusivity detected</strong>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                    <div className="grid grid-cols-2 gap-2 text-[12px] pt-1">
                       <div>
-                        <span className="text-zinc-500">Restricted Category:</span>{' '}
-                        <span className="text-zinc-200 font-semibold">{analysis.exclusivity.category}</span>
+                        <span className="text-[var(--text-muted)]">Restricted category:</span>{' '}
+                        <span className="text-[var(--text-primary)] font-semibold">{analysis.exclusivity.category}</span>
                       </div>
                       <div>
-                        <span className="text-zinc-500">Duration:</span>{' '}
-                        <span className="text-zinc-200 font-medium">{analysis.exclusivity.duration}</span>
+                        <span className="text-[var(--text-muted)]">Duration:</span>{' '}
+                        <span className="text-[var(--text-primary)] font-medium">{analysis.exclusivity.duration}</span>
                       </div>
                     </div>
 
                     {analysis.exclusivity.restrictedCompetitors && analysis.exclusivity.restrictedCompetitors.length > 0 && (
                       <div className="pt-1">
-                        <span className="text-[11px] text-zinc-500 block mb-1">Competitor Scope:</span>
+                        <span className="text-[12px] text-[var(--text-muted)] block mb-1.5">Competitor scope:</span>
                         <div className="flex flex-wrap gap-1.5">
                           {analysis.exclusivity.restrictedCompetitors.map((comp, idx) => (
-                            <span key={idx} className="px-2 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300 border border-white/[0.06]">
+                            <span key={idx} className="dg-badge dg-badge-neutral">
                               {comp}
                             </span>
                           ))}
@@ -1172,21 +1158,21 @@ export const TermsCheckerView: React.FC = () => {
                       </div>
                     )}
 
-                    <p className="text-xs text-zinc-300 pt-1">{analysis.exclusivity.details}</p>
+                    <p className="text-[13px] text-[var(--text-secondary)] pt-1">{analysis.exclusivity.details}</p>
                   </>
                 ) : (
-                  <p className="text-xs text-zinc-400">No exclusivity clause found in the agreement.</p>
+                  <p className="text-[13px] text-[var(--text-muted)]">No exclusivity clause found in the agreement.</p>
                 )}
 
                 {renderExcerpt('exclusivity', analysis.exclusivity.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 10. Revisions */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Revisions */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-zinc-400" />
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-[var(--text-muted)]" />
                   <span>Revisions</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
@@ -1195,44 +1181,46 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
                 {analysis.revisions.isUnlimited && (
-                  <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                    <span>⚠️ <strong>Unlimited revisions mentioned</strong>: May lead to endless feedback loops without additional compensation.</span>
+                  <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[12px] flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>
+                      <strong>Unlimited revisions mentioned</strong>: May lead to endless feedback loops without additional compensation.
+                    </span>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">Included Rounds:</span>{' '}
-                    <span className="text-zinc-200 font-semibold">{analysis.revisions.includedRevisions}</span>
+                    <span className="text-[var(--text-muted)]">Included rounds:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">{analysis.revisions.includedRevisions}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Turnaround:</span>{' '}
-                    <span className="text-zinc-200">{analysis.revisions.revisionTurnaround}</span>
+                    <span className="text-[var(--text-muted)]">Turnaround:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.revisions.revisionTurnaround}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Feedback By:</span>{' '}
-                    <span className="text-zinc-200">{analysis.revisions.requestedBy}</span>
+                    <span className="text-[var(--text-muted)]">Feedback by:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.revisions.requestedBy}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Additional Edits:</span>{' '}
-                    <span className="text-zinc-200">{analysis.revisions.additionalCharges}</span>
+                    <span className="text-[var(--text-muted)]">Additional edits:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.revisions.additionalCharges}</span>
                   </div>
                 </div>
 
-                <p className="text-xs text-zinc-300 pt-1">{analysis.revisions.details}</p>
+                <p className="text-[13px] text-[var(--text-secondary)] pt-1">{analysis.revisions.details}</p>
                 {renderExcerpt('revisions', analysis.revisions.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 11. Cancellation / Termination */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Cancellation / Termination */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <FileWarning className="w-4 h-4 text-zinc-400" />
-                  <span>Cancellation & Termination</span>
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <FileWarning className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Cancellation &amp; termination</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   {renderConfidencePill(analysis.cancellation.confidence, analysis.cancellation.confidenceReason)}
@@ -1240,44 +1228,46 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
                 {analysis.cancellation.unpaidWorkRisk && (
-                  <div className="p-2.5 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                    <span>⚠️ <strong>Unpaid work risk</strong>: Brand can cancel without paying for work already completed. Consider clarifying a kill fee.</span>
+                  <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[12px] flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>
+                      <strong>Unpaid work risk</strong>: Brand can cancel without paying for work already completed. Consider clarifying a kill fee.
+                    </span>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">Brand Rights:</span>{' '}
-                    <span className="text-zinc-200">{analysis.cancellation.brandCancellationRights}</span>
+                    <span className="text-[var(--text-muted)]">Brand rights:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.cancellation.brandCancellationRights}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Creator Rights:</span>{' '}
-                    <span className="text-zinc-200">{analysis.cancellation.creatorCancellationRights}</span>
+                    <span className="text-[var(--text-muted)]">Creator rights:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.cancellation.creatorCancellationRights}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Kill Fee:</span>{' '}
-                    <span className="text-zinc-200 font-semibold">{analysis.cancellation.killFee}</span>
+                    <span className="text-[var(--text-muted)]">Kill fee:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">{analysis.cancellation.killFee}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Refund Obligations:</span>{' '}
-                    <span className="text-zinc-200">{analysis.cancellation.refundObligations}</span>
+                    <span className="text-[var(--text-muted)]">Refund obligations:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.cancellation.refundObligations}</span>
                   </div>
                 </div>
 
-                <p className="text-xs text-zinc-300 pt-1">{analysis.cancellation.details}</p>
+                <p className="text-[13px] text-[var(--text-secondary)] pt-1">{analysis.cancellation.details}</p>
                 {renderExcerpt('cancellation', analysis.cancellation.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 12. Content Ownership */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Content Ownership */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-zinc-400" />
-                  <span>Content Ownership</span>
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Content ownership</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   {renderConfidencePill(analysis.ownership.confidence, analysis.ownership.confidenceReason)}
@@ -1285,44 +1275,44 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
                 {analysis.ownership.licenseType === 'unclear' && (
-                  <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
-                    <span>⚠️ <strong>Ownership terms are unclear</strong></span>
+                  <div className="p-2.5 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[12px] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <strong>Ownership terms are unclear</strong>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">IP Ownership:</span>{' '}
-                    <span className="text-zinc-200 font-semibold">{analysis.ownership.ownershipType}</span>
+                    <span className="text-[var(--text-muted)]">IP ownership:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">{analysis.ownership.ownershipType}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">License Type:</span>{' '}
-                    <span className="text-zinc-200 capitalize">{analysis.ownership.licenseType.replace(/_/g, ' ')}</span>
+                    <span className="text-[var(--text-muted)]">License type:</span>{' '}
+                    <span className="text-[var(--text-secondary)] capitalize">{analysis.ownership.licenseType.replace(/_/g, ' ')}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Modification Rights:</span>{' '}
-                    <span className="text-zinc-200">{analysis.ownership.modificationRights}</span>
+                    <span className="text-[var(--text-muted)]">Modification rights:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.ownership.modificationRights}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Sublicensing:</span>{' '}
-                    <span className="text-zinc-200">{analysis.ownership.sublicenseRights}</span>
+                    <span className="text-[var(--text-muted)]">Sublicensing:</span>{' '}
+                    <span className="text-[var(--text-secondary)]">{analysis.ownership.sublicenseRights}</span>
                   </div>
                 </div>
 
-                <p className="text-xs text-zinc-300 pt-1">{analysis.ownership.details}</p>
+                <p className="text-[13px] text-[var(--text-secondary)] pt-1">{analysis.ownership.details}</p>
                 {renderExcerpt('ownership', analysis.ownership.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 13. Advertising / Whitelisting */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
+            {/* Advertising / Whitelisting */}
+            <div className="dg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Megaphone className="w-4 h-4 text-zinc-400" />
-                  <span>Advertising / Whitelisting</span>
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Advertising / whitelisting</span>
                 </h3>
                 <div className="flex items-center gap-1.5">
                   {renderConfidencePill(analysis.advertising.confidence, analysis.advertising.confidenceReason)}
@@ -1330,24 +1320,24 @@ export const TermsCheckerView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2.5 text-[13px]">
+                <div className="grid grid-cols-2 gap-2 text-[12px]">
                   <div>
-                    <span className="text-zinc-500">Whitelisting Detected:</span>{' '}
-                    <span className="text-zinc-200 font-semibold">{analysis.advertising.detected ? 'Yes' : 'No'}</span>
+                    <span className="text-[var(--text-muted)]">Whitelisting detected:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">{analysis.advertising.detected ? 'Yes' : 'No'}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500">Ad Duration:</span>{' '}
-                    <span className="text-zinc-200 font-medium">{analysis.advertising.duration}</span>
+                    <span className="text-[var(--text-muted)]">Ad duration:</span>{' '}
+                    <span className="text-[var(--text-primary)] font-medium">{analysis.advertising.duration}</span>
                   </div>
                 </div>
 
                 {analysis.advertising.adPlatforms && analysis.advertising.adPlatforms.length > 0 && (
                   <div>
-                    <span className="text-[11px] text-zinc-500 block mb-1">Ad Platforms:</span>
+                    <span className="text-[12px] text-[var(--text-muted)] block mb-1.5">Ad platforms:</span>
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.advertising.adPlatforms.map((plat, idx) => (
-                        <span key={idx} className="px-2 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300 border border-white/[0.06]">
+                        <span key={idx} className="dg-badge dg-badge-neutral">
                           {plat}
                         </span>
                       ))}
@@ -1355,44 +1345,44 @@ export const TermsCheckerView: React.FC = () => {
                   </div>
                 )}
 
-                <p className="text-xs text-zinc-300">{analysis.advertising.details}</p>
+                <p className="text-[13px] text-[var(--text-secondary)]">{analysis.advertising.details}</p>
                 {renderExcerpt('advertising', analysis.advertising.clauseExcerpt)}
               </div>
             </div>
 
-            {/* 14. Important Clauses */}
-            <div className="bg-[#0e1017] border border-white/[0.08] rounded-xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-zinc-400" />
-                  <span>Important Clauses</span>
+            {/* Important Clauses */}
+            <div className="dg-card p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[var(--text-muted)]" />
+                  <span>Important clauses</span>
                 </h3>
-                <span className="text-xs text-zinc-500">{analysis.importantClauses.length} detected</span>
+                <span className="text-[12px] text-[var(--text-muted)] tabular-nums">{analysis.importantClauses.length} detected</span>
               </div>
 
               {analysis.importantClauses && analysis.importantClauses.length > 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {analysis.importantClauses.map((clause, idx) => (
-                    <div key={idx} className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.06] text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-zinc-200">{clause.title}</span>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--text-primary)]">{clause.title}</span>
                         {renderIndicatorBadge(clause.indicator)}
                       </div>
-                      <p className="text-zinc-400 text-[11px] leading-relaxed">{clause.summary}</p>
+                      <p className="text-[var(--text-secondary)] text-[12px] leading-relaxed">{clause.summary}</p>
                       {renderExcerpt(`clause_${idx}`, clause.clauseExcerpt)}
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-zinc-400">No additional special obligations identified.</p>
+                <p className="text-[13px] text-[var(--text-muted)]">No additional special obligations identified.</p>
               )}
             </div>
           </div>
 
-          {/* 18. Non-intrusive Disclaimer */}
-          <div className="p-4 rounded-xl bg-zinc-950/60 border border-white/[0.06] text-center text-xs text-zinc-400 leading-relaxed">
+          {/* Non-intrusive Disclaimer */}
+          <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-center text-[12px] text-[var(--text-muted)] leading-relaxed">
             <p>
-              <strong>Disclaimer:</strong> DealGuard helps summarize and organize deal terms. It does not provide legal advice. For important or unclear agreements, consider consulting a qualified legal professional.
+              <strong className="text-[var(--text-secondary)] font-semibold">Disclaimer:</strong> DealGuard helps summarize and organize deal terms. It does not provide legal advice. For important or unclear agreements, consider consulting a qualified legal professional.
             </p>
           </div>
         </div>

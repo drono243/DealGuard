@@ -14,6 +14,8 @@ import {
   Bell,
   History,
   X,
+  ChevronDown,
+  Calendar,
 } from 'lucide-react';
 import { useDeals } from '../../contexts/DealsContext';
 import { useRouter } from '../../contexts/RouterContext';
@@ -88,11 +90,11 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
 
   if (!deal) {
     return (
-      <div className="p-8 text-center rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-4">
-        <p className="text-zinc-400 text-sm">Deal not found or has been removed.</p>
+      <div className="dg-card p-8 text-center space-y-4">
+        <p className="text-[var(--text-secondary)] text-[14px]">Deal not found or has been removed.</p>
         <button
           onClick={() => navigate('/app/deals')}
-          className="px-4 py-2 rounded-lg bg-zinc-800 text-white text-xs font-medium"
+          className="dg-btn dg-btn-secondary"
         >
           Back to all deals
         </button>
@@ -185,51 +187,51 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
   const getStageBadgeClass = (tone: 'danger' | 'warning' | 'success' | 'info' | 'neutral') => {
     switch (tone) {
       case 'danger':
-        return 'bg-rose-500/10 text-rose-300 border border-rose-500/20';
+        return 'dg-badge dg-badge-danger';
       case 'warning':
-        return 'bg-amber-500/10 text-amber-300 border border-amber-500/20';
+        return 'dg-badge dg-badge-warning';
       case 'success':
-        return 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
+        return 'dg-badge dg-badge-success';
       case 'info':
-        return 'bg-blue-500/10 text-blue-300 border border-blue-500/20';
+        return 'dg-badge dg-badge-accent';
       default:
-        return 'bg-zinc-800 text-zinc-300 border border-white/[0.06]';
+        return 'dg-badge dg-badge-neutral';
     }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl animate-in fade-in duration-200 pb-12">
+    <div className="space-y-6 max-w-4xl pb-12">
       {/* Back link */}
       <button
         onClick={() => navigate('/app/deals')}
-        className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
       >
-        <ArrowLeft className="w-3.5 h-3.5" />
+        <ArrowLeft className="w-4 h-4" />
         <span>Back to deals</span>
       </button>
 
       {/* Main Header Card */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-white/[0.06]">
+      <div className="dg-card p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[var(--border)]">
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold text-white tracking-tight">
+              <h1 className="text-[24px] font-semibold text-[var(--text-primary)] tracking-[-0.02em]">
                 {deal.brand_name}
               </h1>
-              <span className={`text-xs font-mono px-2.5 py-0.5 rounded ${getStageBadgeClass(effective.tone)}`}>
+              <span className={getStageBadgeClass(effective.tone)}>
                 {effective.label}
               </span>
               {deal.renewed_from_deal_id && (
                 <button
                   type="button"
                   onClick={() => navigate(`/app/deals/${deal.renewed_from_deal_id}`)}
-                  className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-white/[0.08] hover:text-white cursor-pointer"
+                  className="dg-badge dg-badge-neutral hover:border-[var(--border-strong)] cursor-pointer"
                 >
                   Renewed from prior deal →
                 </button>
               )}
             </div>
-            <p className="text-xl font-mono font-semibold text-zinc-200 mt-2">
+            <p className="text-[20px] font-semibold text-[var(--text-primary)] mt-2 tabular-nums">
               {formatCurrency(deal.deal_amount, deal.currency)}
             </p>
           </div>
@@ -238,7 +240,7 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
             <button
               type="button"
               onClick={openRenewModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/20 text-xs font-medium transition-colors cursor-pointer"
+              className="dg-btn dg-btn-sm dg-btn-secondary text-[var(--success-text)] border-[var(--success-border)] bg-[var(--success-bg)]/60 hover:bg-[var(--success-bg)]"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Renew Deal</span>
@@ -246,14 +248,14 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
             <button
               type="button"
               onClick={() => setShowCloseModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors cursor-pointer"
+              className="dg-btn dg-btn-sm dg-btn-secondary"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>Close Deal</span>
             </button>
             <button
               onClick={() => setIsEditModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white text-xs font-medium transition-colors"
+              className="dg-btn dg-btn-sm dg-btn-secondary"
             >
               <Edit2 className="w-3.5 h-3.5" />
               <span>Edit</span>
@@ -261,7 +263,7 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
             <button
               onClick={handleDelete}
               disabled={isDeleting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-medium transition-colors disabled:opacity-50"
+              className="dg-btn dg-btn-sm dg-btn-secondary text-[var(--danger-text)] border-[var(--danger-border)] bg-[var(--danger-bg)]/50 hover:bg-[var(--danger-bg)]"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
@@ -270,116 +272,119 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
         </div>
 
         {/* Workflow Stage Switcher */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
           <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 block">
-              Workflow Stage
+            <span className="text-[13px] font-semibold text-[var(--text-primary)] block">
+              Workflow stage
             </span>
-            <span className="text-xs text-zinc-300">
+            <span className="text-[13px] text-[var(--text-secondary)]">
               Update where this collaboration sits from draft to paid closure or renewal.
             </span>
           </div>
-          <select
-            value={deal.workflow_stage || effective.stage}
-            onChange={(e) => handleStageChange(e.target.value as WorkflowStage)}
-            className="px-3 py-2 rounded-lg bg-zinc-950 border border-white/[0.1] text-white text-xs font-medium focus:outline-none focus:border-zinc-400"
-          >
-            {STAGE_STEPS.map((st) => (
-              <option key={st} value={st}>
-                {WORKFLOW_STAGE_LABELS[st]}
-              </option>
-            ))}
-          </select>
+          <div className="relative sm:w-52 shrink-0">
+            <select
+              value={deal.workflow_stage || effective.stage}
+              onChange={(e) => handleStageChange(e.target.value as WorkflowStage)}
+              className="dg-select"
+            >
+              {STAGE_STEPS.map((st) => (
+                <option key={st} value={st}>
+                  {WORKFLOW_STAGE_LABELS[st]}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
 
         {/* Closure Banner */}
         {deal.closed_at && deal.closure_outcome && (
-          <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-white/[0.08] text-xs flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[13px] flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[var(--success-text)] shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-semibold text-white">
-                Deal Closed ({deal.closure_outcome.replace(/_/g, ' ')}) on{' '}
+              <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                Deal closed ({deal.closure_outcome.replace(/_/g, ' ')}) on{' '}
                 {new Date(deal.closed_at).toLocaleDateString()}
               </span>
               {deal.closure_note && (
-                <p className="text-zinc-400">{deal.closure_note}</p>
+                <p className="text-[var(--text-secondary)]">{deal.closure_note}</p>
               )}
             </div>
           </div>
         )}
 
         {/* Deliverables */}
-        <div className="space-y-1.5">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+        <div className="space-y-1">
+          <span className="text-[13px] font-medium text-[var(--text-secondary)]">
             Deliverables
           </span>
-          <p className="text-sm text-zinc-200 font-medium">
+          <p className="text-[15px] text-[var(--text-primary)] font-medium">
             {deal.deliverables || 'No specific deliverables entered'}
           </p>
         </div>
 
         {/* 3 Core Pillars in Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-white/[0.06]">
-          <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.05] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-              <CreditCard className="w-4 h-4 text-zinc-300" />
-              <span>PAYMENT VISIBILITY</span>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5 border-t border-[var(--border)]">
+          <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)]/70 border border-[var(--border)] space-y-3">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+              <CreditCard className="w-4 h-4 text-[var(--accent)]" />
+              <span>Payment visibility</span>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">Status</div>
+              <div className="text-[12px] text-[var(--text-muted)]">Status</div>
               <div
-                className={`text-sm font-semibold capitalize font-mono ${
+                className={`text-[14px] font-semibold capitalize mt-0.5 ${
                   deal.payment_status === 'paid'
-                    ? 'text-emerald-400'
+                    ? 'text-[var(--success-text)]'
                     : deal.payment_status === 'overdue'
-                    ? 'text-rose-400'
-                    : 'text-amber-400'
+                    ? 'text-[var(--danger-text)]'
+                    : 'text-[var(--warning-text)]'
                 }`}
               >
                 {deal.payment_status}
               </div>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">Due Date</div>
-              <div className="text-xs font-mono text-zinc-200">
+              <div className="text-[12px] text-[var(--text-muted)]">Due date</div>
+              <div className="text-[13px] font-medium text-[var(--text-primary)] tabular-nums mt-0.5">
                 {deal.payment_due_date || 'Not specified'}
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.05] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-              <Shield className="w-4 h-4 text-zinc-300" />
-              <span>USAGE RIGHTS</span>
+          <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)]/70 border border-[var(--border)] space-y-3">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+              <Shield className="w-4 h-4 text-[var(--accent)]" />
+              <span>Usage rights</span>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">License Type</div>
-              <div className="text-sm font-medium text-zinc-200 capitalize">
+              <div className="text-[12px] text-[var(--text-muted)]">License type</div>
+              <div className="text-[14px] font-medium text-[var(--text-primary)] capitalize mt-0.5">
                 {deal.usage_type.replace(/_/g, ' ')}
               </div>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">Period</div>
-              <div className="text-xs font-mono text-zinc-300">
+              <div className="text-[12px] text-[var(--text-muted)]">Period</div>
+              <div className="text-[13px] text-[var(--text-secondary)] tabular-nums mt-0.5">
                 {deal.usage_start_date ? `${deal.usage_start_date} → ${deal.usage_end_date || 'Ongoing'}` : 'No period set'}
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.05] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-              <Clock className="w-4 h-4 text-zinc-300" />
-              <span>FOLLOW-UP</span>
+          <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)]/70 border border-[var(--border)] space-y-3">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+              <Clock className="w-4 h-4 text-[var(--accent)]" />
+              <span>Follow-up</span>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">Scheduled Date</div>
-              <div className="text-sm font-mono font-medium text-zinc-200">
+              <div className="text-[12px] text-[var(--text-muted)]">Scheduled date</div>
+              <div className="text-[14px] font-medium text-[var(--text-primary)] tabular-nums mt-0.5">
                 {deal.follow_up_date || 'None scheduled'}
               </div>
             </div>
             <div>
-              <div className="text-xs text-zinc-400">Last Prepared</div>
-              <div className="text-xs text-zinc-300">
+              <div className="text-[12px] text-[var(--text-muted)]">Last prepared</div>
+              <div className="text-[13px] text-[var(--text-secondary)] tabular-nums mt-0.5">
                 {deal.reminder_config?.lastPreparedAt
                   ? new Date(deal.reminder_config.lastPreparedAt).toLocaleDateString()
                   : 'Not prepared yet'}
@@ -390,32 +395,32 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
 
         {/* Notes */}
         {deal.notes && (
-          <div className="pt-4 border-t border-white/[0.06] space-y-1.5">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
-              Internal Notes
+          <div className="pt-5 border-t border-[var(--border)] space-y-1.5">
+            <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+              Internal notes
             </span>
-            <p className="text-xs sm:text-sm text-zinc-300 bg-zinc-900/40 p-3.5 rounded-lg border border-white/[0.05] whitespace-pre-wrap">
+            <p className="text-[14px] text-[var(--text-primary)] bg-[var(--bg-surface-raised)] p-4 rounded-xl border border-[var(--border)] whitespace-pre-wrap leading-relaxed">
               {deal.notes}
             </p>
           </div>
         )}
 
         {/* Metadata Footer */}
-        <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-500">
+        <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between text-[12px] text-[var(--text-muted)] tabular-nums">
           <span>Created: {new Date(deal.created_at).toLocaleDateString()}</span>
-          <span>ID: {deal.id.substring(0, 12)}...</span>
+          <span>ID: {deal.id.substring(0, 12)}</span>
         </div>
       </div>
 
       {/* Reminder Preferences & Draft Composer */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] space-y-5">
+      <div className="dg-card p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Bell className="w-4 h-4 text-emerald-400" />
-              <span>Reminder Preferences & Follow-Up Drafts</span>
+            <h2 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[var(--accent)]" />
+              <span>Reminder preferences & follow-up drafts</span>
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
               Customize reminder timing and prepare polite follow-up messages. DealGuard prepares drafts—you stay in control of sending.
             </p>
           </div>
@@ -424,95 +429,112 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
         {/* Inline reminder settings */}
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Timing</label>
-            <select
-              value={deal.reminder_config?.timingPreset || '3_days_before'}
-              onChange={(e) =>
-                handleReminderPrefUpdate({ timingPreset: e.target.value as ReminderTimingPreset })
-              }
-              className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:outline-none"
-            >
-              {(Object.keys(REMINDER_TIMING_LABELS) as ReminderTimingPreset[]).map((k) => (
-                <option key={k} value={k}>
-                  {REMINDER_TIMING_LABELS[k]}
-                </option>
-              ))}
-            </select>
+            <label className="dg-label mb-1.5">Timing</label>
+            <div className="relative">
+              <select
+                value={deal.reminder_config?.timingPreset || '3_days_before'}
+                onChange={(e) =>
+                  handleReminderPrefUpdate({ timingPreset: e.target.value as ReminderTimingPreset })
+                }
+                className="dg-select text-[13px]"
+              >
+                {(Object.keys(REMINDER_TIMING_LABELS) as ReminderTimingPreset[]).map((k) => (
+                  <option key={k} value={k}>
+                    {REMINDER_TIMING_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Delivery channel</label>
-            <select
-              value={deal.reminder_config?.deliveryMethod || 'in_app_email_draft'}
-              onChange={(e) =>
-                handleReminderPrefUpdate({ deliveryMethod: e.target.value as ReminderDeliveryMethod })
-              }
-              className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:outline-none"
-            >
-              {(Object.keys(REMINDER_DELIVERY_LABELS) as ReminderDeliveryMethod[]).map((k) => (
-                <option key={k} value={k}>
-                  {REMINDER_DELIVERY_LABELS[k]}
-                </option>
-              ))}
-            </select>
+            <label className="dg-label mb-1.5">Delivery channel</label>
+            <div className="relative">
+              <select
+                value={deal.reminder_config?.deliveryMethod || 'in_app_email_draft'}
+                onChange={(e) =>
+                  handleReminderPrefUpdate({ deliveryMethod: e.target.value as ReminderDeliveryMethod })
+                }
+                className="dg-select text-[13px]"
+              >
+                {(Object.keys(REMINDER_DELIVERY_LABELS) as ReminderDeliveryMethod[]).map((k) => (
+                  <option key={k} value={k}>
+                    {REMINDER_DELIVERY_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Frequency</label>
-            <select
-              value={deal.reminder_config?.frequency || 'every_3_days'}
-              onChange={(e) =>
-                handleReminderPrefUpdate({ frequency: e.target.value as ReminderFrequency })
-              }
-              className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:outline-none"
-            >
-              {(Object.keys(REMINDER_FREQUENCY_LABELS) as ReminderFrequency[]).map((k) => (
-                <option key={k} value={k}>
-                  {REMINDER_FREQUENCY_LABELS[k]}
-                </option>
-              ))}
-            </select>
+            <label className="dg-label mb-1.5">Frequency</label>
+            <div className="relative">
+              <select
+                value={deal.reminder_config?.frequency || 'every_3_days'}
+                onChange={(e) =>
+                  handleReminderPrefUpdate({ frequency: e.target.value as ReminderFrequency })
+                }
+                className="dg-select text-[13px]"
+              >
+                {(Object.keys(REMINDER_FREQUENCY_LABELS) as ReminderFrequency[]).map((k) => (
+                  <option key={k} value={k}>
+                    {REMINDER_FREQUENCY_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Mode</label>
-            <select
-              value={deal.reminder_config?.mode || 'draft_only'}
-              onChange={(e) =>
-                handleReminderPrefUpdate({ mode: e.target.value as ReminderMode })
-              }
-              className="w-full px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-white/[0.08] text-white text-xs focus:outline-none"
-            >
-              {(Object.keys(REMINDER_MODE_LABELS) as ReminderMode[]).map((k) => (
-                <option key={k} value={k}>
-                  {REMINDER_MODE_LABELS[k]}
-                </option>
-              ))}
-            </select>
+            <label className="dg-label mb-1.5">Mode</label>
+            <div className="relative">
+              <select
+                value={deal.reminder_config?.mode || 'draft_only'}
+                onChange={(e) =>
+                  handleReminderPrefUpdate({ mode: e.target.value as ReminderMode })
+                }
+                className="dg-select text-[13px]"
+              >
+                {(Object.keys(REMINDER_MODE_LABELS) as ReminderMode[]).map((k) => (
+                  <option key={k} value={k}>
+                    {REMINDER_MODE_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
         </div>
 
         {/* Draft Composer */}
-        <div className="rounded-xl bg-zinc-950/70 border border-white/[0.06] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <select
-                value={templateType}
-                onChange={(e) => setTemplateType(e.target.value as typeof templateType)}
-                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/[0.08] text-zinc-200 text-xs focus:outline-none"
-              >
-                <option value="payment_nudge">Polite Payment Nudge</option>
-                <option value="overdue_escalation">Overdue Invoice Follow-Up</option>
-                <option value="usage_renewal">Usage License Renewal Pitch</option>
-                <option value="deliverable_checkin">Deliverable & Invoice Check-in</option>
-              </select>
+        <div className="rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <select
+                  value={templateType}
+                  onChange={(e) => setTemplateType(e.target.value as typeof templateType)}
+                  className="dg-select h-9 text-[13px]"
+                >
+                  <option value="payment_nudge">Polite Payment Nudge</option>
+                  <option value="overdue_escalation">Overdue Invoice Follow-Up</option>
+                  <option value="usage_renewal">Usage License Renewal Pitch</option>
+                  <option value="deliverable_checkin">Deliverable & Invoice Check-in</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
 
-              <div className="inline-flex rounded-lg bg-zinc-900 border border-white/[0.08] p-0.5 text-xs">
+              <div className="inline-flex rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] p-0.5 text-[12px]">
                 <button
                   type="button"
                   onClick={() => setDraftChannel('email')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    draftChannel === 'email' ? 'bg-zinc-800 text-white font-medium' : 'text-zinc-400'
+                  className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    draftChannel === 'email'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Email
@@ -520,8 +542,10 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
                 <button
                   type="button"
                   onClick={() => setDraftChannel('dm')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    draftChannel === 'dm' ? 'bg-zinc-800 text-white font-medium' : 'text-zinc-400'
+                  className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    draftChannel === 'dm'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   WhatsApp / DM
@@ -532,11 +556,11 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
             <button
               type="button"
               onClick={handleCopyAndLogDraft}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
+              className="dg-btn dg-btn-sm dg-btn-primary"
             >
               {copiedDraft ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3.5 h-3.5" />
                   <span>Copied & Logged!</span>
                 </>
               ) : (
@@ -548,98 +572,104 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
             </button>
           </div>
 
-          {draftChannel === 'email' && (
-            <div className="text-xs font-mono text-zinc-300 border-b border-white/[0.06] pb-2">
-              <span className="text-zinc-500">Subject:</span> {draft.subject}
-            </div>
-          )}
-          <pre className="text-xs text-zinc-300 whitespace-pre-wrap font-sans leading-relaxed">
-            {draft.body}
-          </pre>
+          <div className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] p-4 space-y-2.5">
+            {draftChannel === 'email' && (
+              <div className="text-[13px] font-medium text-[var(--text-primary)] border-b border-[var(--border)] pb-2.5">
+                <span className="text-[var(--text-muted)] mr-1.5">Subject:</span>
+                {draft.subject}
+              </div>
+            )}
+            <pre className="text-[13px] text-[var(--text-secondary)] whitespace-pre-wrap font-sans leading-relaxed">
+              {draft.body}
+            </pre>
+          </div>
         </div>
       </div>
 
       {/* Deal Activity & History Timeline */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] space-y-4">
-        <h2 className="text-base font-semibold text-white flex items-center gap-2">
-          <History className="w-4 h-4 text-zinc-400" />
-          <span>Deal History & Activity Log</span>
+      <div className="dg-card p-6 space-y-4">
+        <h2 className="text-[16px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+          <History className="w-4 h-4 text-[var(--text-muted)]" />
+          <span>Deal history & activity log</span>
         </h2>
 
         {deal.history_log && deal.history_log.length > 0 ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {deal.history_log.map((evt) => (
               <div
                 key={evt.id}
-                className="flex items-start justify-between gap-3 p-3 rounded-lg bg-zinc-900/50 border border-white/[0.05] text-xs"
+                className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[var(--bg-surface-raised)]/70 border border-[var(--border)] text-[13px]"
               >
                 <div className="space-y-0.5">
-                  <span className="text-zinc-200 font-medium block">{evt.summary}</span>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                  <span className="text-[var(--text-primary)] font-medium block">{evt.summary}</span>
+                  <span className="text-[12px] text-[var(--text-muted)] capitalize">
                     {evt.type.replace(/_/g, ' ')}
                   </span>
                 </div>
-                <span className="text-[11px] font-mono text-zinc-500 shrink-0">
+                <span className="text-[12px] text-[var(--text-muted)] tabular-nums shrink-0">
                   {new Date(evt.at).toLocaleString()}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-zinc-400">No activity recorded yet.</p>
+          <p className="text-[13px] text-[var(--text-muted)]">No activity recorded yet.</p>
         )}
       </div>
 
       {/* Close Deal Modal */}
       {showCloseModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#0e1017] border border-white/[0.1] rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="dg-modal-panel w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">Close / Archive Deal</h3>
+              <h3 className="text-[18px] font-semibold text-[var(--text-primary)]">Close or archive deal</h3>
               <button
                 type="button"
                 onClick={() => setShowCloseModal(false)}
-                className="p-1 text-zinc-400 hover:text-white"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCloseSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleCloseSubmit} className="space-y-4">
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Closure Outcome</label>
-                <select
-                  value={closureOutcome}
-                  onChange={(e) => setClosureOutcome(e.target.value as DealClosureOutcome)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white"
-                >
-                  <option value="paid_closed">Paid & Completed Cleanly</option>
-                  <option value="renewed">Completed & Renewed</option>
-                  <option value="cancelled_no_pay">Cancelled / Campaign Dropped</option>
-                  <option value="archived">Archived for Records</option>
-                </select>
+                <label className="dg-label mb-1.5">Closure outcome</label>
+                <div className="relative">
+                  <select
+                    value={closureOutcome}
+                    onChange={(e) => setClosureOutcome(e.target.value as DealClosureOutcome)}
+                    className="dg-select"
+                  >
+                    <option value="paid_closed">Paid & Completed Cleanly</option>
+                    <option value="renewed">Completed & Renewed</option>
+                    <option value="cancelled_no_pay">Cancelled / Campaign Dropped</option>
+                    <option value="archived">Archived for Records</option>
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Closure Note (Optional)</label>
+                <label className="dg-label mb-1.5">Closure note (optional)</label>
                 <textarea
                   rows={2}
                   value={closureNote}
                   onChange={(e) => setClosureNote(e.target.value)}
                   placeholder="e.g. Final UTR received, rights ended cleanly."
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white placeholder-zinc-500"
+                  className="dg-textarea"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowCloseModal(false)}
-                  className="px-3 py-1.5 rounded-lg text-zinc-400 hover:text-white"
+                  className="dg-btn dg-btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={closingDeal}
-                  className="px-4 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold"
+                  className="dg-btn dg-btn-primary"
                 >
                   {closingDeal ? 'Closing...' : 'Confirm Closure'}
                 </button>
@@ -651,24 +681,24 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
 
       {/* Renew Deal Modal */}
       {showRenewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#0e1017] border border-white/[0.1] rounded-2xl p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="dg-modal-panel w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">Create Linked Renewal Deal</h3>
+              <h3 className="text-[18px] font-semibold text-[var(--text-primary)]">Create linked renewal deal</h3>
               <button
                 type="button"
                 onClick={() => setShowRenewModal(false)}
-                className="p-1 text-zinc-400 hover:text-white"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-zinc-400">
+            <p className="text-[13px] text-[var(--text-secondary)]">
               Creates a linked follow-on deal for {deal.brand_name} and marks this record as Renewed.
             </p>
-            <form onSubmit={handleRenewSubmit} className="space-y-3 text-xs">
+            <form onSubmit={handleRenewSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Renewal Fee ({deal.currency})</label>
+                <label className="dg-label mb-1.5">Renewal fee ({deal.currency})</label>
                 <input
                   type="number"
                   required
@@ -676,75 +706,87 @@ export const DealDetailView: React.FC<DealDetailViewProps> = ({ dealId }) => {
                   step="any"
                   value={renewAmount}
                   onChange={(e) => setRenewAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white font-mono"
+                  className="dg-input tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-zinc-300 font-medium mb-1">Extension Scope / Deliverables</label>
+                <label className="dg-label mb-1.5">Extension scope / deliverables</label>
                 <input
                   type="text"
                   value={renewDeliverables}
                   onChange={(e) => setRenewDeliverables(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white"
+                  className="dg-input"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-zinc-300 font-medium mb-1">Usage Type</label>
-                  <select
-                    value={renewUsageType}
-                    onChange={(e) => setRenewUsageType(e.target.value as UsageType)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white"
-                  >
-                    <option value="organic">Organic usage</option>
-                    <option value="paid_ads">Paid ads only</option>
-                    <option value="paid_and_organic">Paid + Organic</option>
-                    <option value="none">None</option>
-                  </select>
+                  <label className="dg-label mb-1.5">Usage type</label>
+                  <div className="relative">
+                    <select
+                      value={renewUsageType}
+                      onChange={(e) => setRenewUsageType(e.target.value as UsageType)}
+                      className="dg-select"
+                    >
+                      <option value="organic">Organic usage</option>
+                      <option value="paid_ads">Paid ads only</option>
+                      <option value="paid_and_organic">Paid + Organic</option>
+                      <option value="none">None</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-zinc-300 font-medium mb-1">Payment Due Date</label>
-                  <input
-                    type="date"
-                    value={renewDueDate}
-                    onChange={(e) => setRenewDueDate(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white font-mono"
-                  />
+                  <label className="dg-label mb-1.5">Payment due date</label>
+                  <div className="relative">
+                    <input
+                      type="date"
+                      value={renewDueDate}
+                      onChange={(e) => setRenewDueDate(e.target.value)}
+                      className="dg-date-input"
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-zinc-300 font-medium mb-1">License Start</label>
-                  <input
-                    type="date"
-                    value={renewStartDate}
-                    onChange={(e) => setRenewStartDate(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white font-mono"
-                  />
+                  <label className="dg-label mb-1.5">License start</label>
+                  <div className="relative">
+                    <input
+                      type="date"
+                      value={renewStartDate}
+                      onChange={(e) => setRenewStartDate(e.target.value)}
+                      className="dg-date-input"
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-zinc-300 font-medium mb-1">License End</label>
-                  <input
-                    type="date"
-                    value={renewEndDate}
-                    onChange={(e) => setRenewEndDate(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-white/[0.08] text-white font-mono"
-                  />
+                  <label className="dg-label mb-1.5">License end</label>
+                  <div className="relative">
+                    <input
+                      type="date"
+                      value={renewEndDate}
+                      onChange={(e) => setRenewEndDate(e.target.value)}
+                      className="dg-date-input"
+                    />
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex justify-end gap-2.5 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowRenewModal(false)}
-                  className="px-3 py-1.5 rounded-lg text-zinc-400 hover:text-white"
+                  className="dg-btn dg-btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={renewing}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold"
+                  className="dg-btn dg-btn-primary"
                 >
                   {renewing ? 'Creating...' : 'Create Renewal Deal'}
                 </button>

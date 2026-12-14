@@ -11,13 +11,13 @@ interface ThemeContextType {
 const STORAGE_KEY = 'dealguard_theme';
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: 'dark',
+  theme: 'light',
   setTheme: () => {},
   toggleTheme: () => {},
 });
 
 function getInitialTheme(): Theme {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'light';
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') {
@@ -26,7 +26,7 @@ function getInitialTheme(): Theme {
   } catch {
     // Ignore storage access errors
   }
-  return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
 function applyThemeToDocument(nextTheme: Theme) {
@@ -43,7 +43,7 @@ function applyThemeToDocument(nextTheme: Theme) {
 
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) {
-    themeMeta.setAttribute('content', nextTheme === 'light' ? '#f8fafc' : '#090a0d');
+    themeMeta.setAttribute('content', nextTheme === 'light' ? '#FAFAF9' : '#111110');
   }
 }
 

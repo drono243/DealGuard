@@ -12,17 +12,17 @@ export const FAQ: React.FC = () => {
   return (
     <section
       id="faq"
-      className="py-20 sm:py-28 border-t border-white/[0.06] bg-[#090a0d] relative"
+      className="py-16 sm:py-24 border-t border-[var(--border)] bg-[var(--bg-surface)] relative"
     >
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
-        <div className="text-center mb-14">
-          <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-            Common Questions
+        <div className="text-center mb-12">
+          <span className="text-[13px] font-medium text-[var(--accent)]">
+            Common questions
           </span>
-          <h2 className="mt-3 text-[clamp(2rem,3.8vw,2.6rem)] font-semibold tracking-tight text-white leading-tight">
+          <h2 className="mt-2.5 text-[clamp(1.85rem,3.6vw,2.5rem)] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-[1.2]">
             Frequently asked questions.
           </h2>
-          <p className="mt-3 text-sm text-zinc-400">
+          <p className="mt-3 text-[15px] text-[var(--text-secondary)]">
             Straight answers about how DealGuard protects your deals and workflow.
           </p>
         </div>
@@ -34,23 +34,24 @@ export const FAQ: React.FC = () => {
             return (
               <div
                 key={item.question}
-                className="rounded-lg bg-[#0e1017] border border-white/[0.07] overflow-hidden transition-all duration-150 hover:border-white/[0.12]"
+                className="dg-card overflow-hidden transition-colors hover:border-[var(--border-strong)]"
               >
                 <button
+                  type="button"
                   onClick={() => toggleAccordion(index)}
-                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 text-sm font-medium text-zinc-200 hover:text-white transition-colors"
+                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 text-[15px] font-medium text-[var(--text-primary)] cursor-pointer"
                   aria-expanded={isOpen}
                 >
                   <span className="leading-snug">{item.question}</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-zinc-200' : ''
+                    className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 text-[var(--accent)]' : ''
                     }`}
                   />
                 </button>
 
                 {isOpen && (
-                  <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-zinc-400 leading-relaxed border-t border-white/[0.04]">
+                  <div className="px-5 pb-5 pt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed border-t border-[var(--border)]">
                     {item.answer}
                   </div>
                 )}

@@ -188,10 +188,10 @@ export default function App() {
   if (path.startsWith('/app')) {
     if (authLoading || (!user && subLoading)) {
       return (
-        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+        <div className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center">
           <div className="space-y-3 text-center">
-            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard session...</p>
+            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-[13px] text-[var(--text-muted)]">Verifying DealGuard session...</p>
           </div>
         </div>
       );
@@ -199,10 +199,10 @@ export default function App() {
 
     if (!user) {
       return (
-        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+        <div className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center">
           <div className="space-y-3 text-center">
-            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Redirecting to login...</p>
+            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-[13px] text-[var(--text-muted)]">Redirecting to login...</p>
           </div>
         </div>
       );
@@ -214,10 +214,10 @@ export default function App() {
     // During cold bootstrap only, if no cached subscription entitlement is present, wait before gating
     if (subLoading && !isSettingsPage && !isPremium) {
       return (
-        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+        <div className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center">
           <div className="space-y-3 text-center">
-            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Verifying DealGuard subscription status...</p>
+            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-[13px] text-[var(--text-muted)]">Verifying DealGuard subscription status...</p>
           </div>
         </div>
       );
@@ -227,10 +227,10 @@ export default function App() {
     // If user has no active trial or subscription, redirect immediately to /activate
     if (!isPremium && !isSettingsPage) {
       return (
-        <div className="min-h-screen bg-[#090a0d] flex items-center justify-center">
+        <div className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center">
           <div className="space-y-3 text-center">
-            <div className="w-6 h-6 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-mono text-zinc-400">Redirecting to subscription activation...</p>
+            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-[13px] text-[var(--text-muted)]">Redirecting to subscription activation...</p>
           </div>
         </div>
       );
@@ -266,7 +266,7 @@ export default function App() {
 
   // Exact preserved landing page
   return (
-    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] relative selection:bg-[#2d1b18] selection:text-[#ffedd5]">
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] relative">
       {/* Navbar */}
       <Navbar onOpenStartFree={handleLandingCTA} />
 

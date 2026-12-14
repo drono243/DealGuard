@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, ArrowRight, Lock, Mail, AlertCircle, Clock, CreditCard, Sparkles } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Lock, Mail, AlertCircle, Clock, CreditCard } from 'lucide-react';
 import { useAuth, getAndClearPostAuthRedirect } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
 import { useRouter, Link } from '../contexts/RouterContext';
@@ -40,7 +40,6 @@ export const LoginPage: React.FC = () => {
     if (!authLoading && user) {
       if (subLoading) return;
 
-      // Existing subscribed users go to their intended protected page (or /app); accounts without active trial/sub go to /activate
       if (isPremium) {
         navigate(getAndClearPostAuthRedirect());
       } else {
@@ -85,7 +84,6 @@ export const LoginPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-    // Navigation is automatically governed by the useEffect subscription check above
   };
 
   const handleResendFromLogin = async () => {
@@ -114,15 +112,15 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] flex flex-col justify-between selection:bg-[#2d1b18] selection:text-[#ffedd5]">
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col justify-between">
       {/* Top Header */}
-      <header className="py-5 px-6 border-b border-white/[0.06] bg-[#090a0d]/80 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 group text-zinc-100 hover:text-white transition-colors">
-            <div className="w-6 h-6 rounded flex items-center justify-center bg-zinc-800/80 border border-white/[0.1] text-zinc-300 group-hover:border-zinc-500/50 transition-colors">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2.2} />
+      <header className="py-4 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--bg-surface)]">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-2.5 text-[var(--text-primary)]">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]">
+              <ShieldCheck className="w-4 h-4" strokeWidth={2} />
             </div>
-            <span className="font-semibold text-[15px] tracking-tight text-zinc-100">
+            <span className="font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)]">
               DealGuard
             </span>
           </Link>
@@ -131,9 +129,12 @@ export const LoginPage: React.FC = () => {
             <ThemeToggle />
             <Link
               to="/signup"
-              className="text-xs sm:text-sm font-medium text-zinc-400 hover:text-white transition-colors"
+              className="text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
-              Don't have an account? <span className="text-zinc-200 underline underline-offset-4">Sign up</span>
+              Don't have an account?{' '}
+              <span className="text-[var(--accent)] font-semibold underline underline-offset-4">
+                Sign up
+              </span>
             </Link>
           </div>
         </div>
@@ -142,94 +143,98 @@ export const LoginPage: React.FC = () => {
       {/* Main Two-Column Layout */}
       <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-          
           {/* Left Column: Product Statement & Visual Element */}
           <div className="lg:col-span-6 space-y-8 hidden lg:block">
             <div className="space-y-4">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] font-mono text-zinc-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>DealGuard SaaS MVP</span>
-              </div>
+              <span className="dg-badge dg-badge-accent">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Creator workspace</span>
+              </span>
 
-              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-tight">
+              <h1 className="text-[32px] sm:text-[36px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-[1.18]">
                 Your deals deserve better than a spreadsheet.
               </h1>
 
-              <p className="text-base text-zinc-400 leading-relaxed max-w-md">
+              <p className="text-[15px] text-[var(--text-secondary)] leading-[1.6] max-w-md">
                 Track payments, usage rights and brand follow-ups in one place.
               </p>
             </div>
 
-            {/* Subtle Realistic DealGuard Visual Widget */}
-            <div className="rounded-xl bg-[#0d0f14] border border-white/[0.08] p-5 shadow-2xl shadow-black/70 space-y-3 max-w-md">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] text-xs">
-                <span className="font-mono text-zinc-400 uppercase tracking-wider text-[10px]">Active Deal Tracker</span>
-                <span className="text-emerald-400 font-mono text-[11px]">3 Alerts Protected</span>
+            {/* DealGuard Visual Widget */}
+            <div className="dg-card p-5 space-y-3 max-w-md">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] text-[13px]">
+                <span className="font-semibold text-[var(--text-primary)]">Active deal tracker</span>
+                <span className="dg-badge dg-badge-success tabular-nums">3 alerts protected</span>
               </div>
 
-              {/* Sample Mini Rows */}
-              <div className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.05] flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="w-3.5 h-3.5 text-rose-400" />
+              <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border)] flex items-center justify-between text-[13px]">
+                <div className="flex items-center gap-2.5">
+                  <CreditCard className="w-4 h-4 text-[var(--danger-text)] shrink-0" />
                   <div>
-                    <div className="font-medium text-zinc-200">ApexTech</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Invoice overdue by 4 days</div>
+                    <div className="font-medium text-[var(--text-primary)]">ApexTech</div>
+                    <div className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                      Invoice overdue by 4 days
+                    </div>
                   </div>
                 </div>
-                <span className="text-rose-400 font-mono font-medium text-xs">₹45,000</span>
+                <span className="text-[var(--danger-text)] font-semibold tabular-nums">₹45,000</span>
               </div>
 
-              <div className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.05] flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border)] flex items-center justify-between text-[13px]">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-[var(--warning-text)] shrink-0" />
                   <div>
-                    <div className="font-medium text-zinc-200">Lumina Glow</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Usage rights expire in 6 days</div>
+                    <div className="font-medium text-[var(--text-primary)]">Lumina Glow</div>
+                    <div className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                      Usage rights expire in 6 days
+                    </div>
                   </div>
                 </div>
-                <span className="text-amber-400 font-mono font-medium text-[11px]">Paid Ads</span>
+                <span className="dg-badge dg-badge-warning">Paid ads</span>
               </div>
 
-              <div className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.05] flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-3.5 h-3.5 text-blue-400" />
+              <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border)] flex items-center justify-between text-[13px]">
+                <div className="flex items-center gap-2.5">
+                  <Clock className="w-4 h-4 text-[var(--accent)] shrink-0" />
                   <div>
-                    <div className="font-medium text-zinc-200">NovaSkin</div>
-                    <div className="text-[10px] text-zinc-500 font-mono">Check in on agreement review</div>
+                    <div className="font-medium text-[var(--text-primary)]">NovaSkin</div>
+                    <div className="text-[12px] text-[var(--text-muted)]">
+                      Check in on agreement review
+                    </div>
                   </div>
                 </div>
-                <span className="text-blue-400 font-mono font-medium text-[11px]">Follow up today</span>
+                <span className="dg-badge dg-badge-accent">Follow up today</span>
               </div>
             </div>
           </div>
 
           {/* Right Column: Login Card */}
           <div className="lg:col-span-6 w-full max-w-md mx-auto">
-            <div className="rounded-2xl bg-[#0d0f14]/90 border border-white/[0.08] p-7 sm:p-9 shadow-2xl shadow-black/80 backdrop-blur-xl">
+            <div className="dg-card p-6 sm:p-8">
               <div className="space-y-1.5 mb-7">
-                <h2 className="text-2xl font-semibold tracking-tight text-white">
+                <h2 className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                   Welcome back
                 </h2>
-                <p className="text-sm text-zinc-400">
+                <p className="text-[14px] text-[var(--text-muted)]">
                   Sign in to your DealGuard account.
                 </p>
               </div>
 
               {/* Notice if Supabase keys not set (development only) */}
               {!isConfigured && !import.meta.env.PROD && (
-                <div className="mb-5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                <div className="mb-5 p-3.5 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[13px] text-[var(--warning-text)] flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-semibold">Local Sandbox Mode:</span> Supabase variables (<code className="font-mono text-[10px]">VITE_SUPABASE_URL</code>) are not yet configured in environment. You can sign in with any email/password to test the full app!
+                    <span className="font-semibold">Local sandbox mode:</span> Supabase variables (<code className="text-[12px]">VITE_SUPABASE_URL</code>) are not yet configured in environment. You can sign in with any email/password to test the full app.
                   </div>
                 </div>
               )}
 
               {/* Error Message */}
               {errorMessage && (
-                <div className="mb-5 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 space-y-2">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                <div className="mb-5 p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[13px] text-[var(--danger-text)] space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{errorMessage}</span>
                   </div>
                   {needsVerificationHelp && (
@@ -238,12 +243,12 @@ export const LoginPage: React.FC = () => {
                         type="button"
                         onClick={handleResendFromLogin}
                         disabled={resendLoading}
-                        className="text-xs font-medium text-white underline underline-offset-4 hover:text-zinc-200 disabled:opacity-50"
+                        className="text-[13px] font-medium underline underline-offset-4 disabled:opacity-50 cursor-pointer"
                       >
                         {resendLoading ? 'Sending verification link...' : 'Resend verification email'}
                       </button>
                       {resendNotice && (
-                        <p className="text-[11px] text-zinc-300">{resendNotice}</p>
+                        <p className="text-[12px] opacity-90">{resendNotice}</p>
                       )}
                     </div>
                   )}
@@ -252,7 +257,7 @@ export const LoginPage: React.FC = () => {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  <label htmlFor="login-email" className="dg-label mb-1.5">
                     Email address
                   </label>
                   <div className="relative">
@@ -263,15 +268,15 @@ export const LoginPage: React.FC = () => {
                       placeholder="you@creator.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/90 border border-white/[0.1] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400 transition-colors"
+                      className="dg-input pr-10"
                     />
-                    <Mail className="w-4 h-4 text-zinc-500 absolute right-3 top-3 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-zinc-300">
+                    <label htmlFor="login-password" className="dg-label">
                       Password
                     </label>
                   </div>
@@ -283,9 +288,9 @@ export const LoginPage: React.FC = () => {
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/90 border border-white/[0.1] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400 transition-colors"
+                      className="dg-input pr-10"
                     />
-                    <Lock className="w-4 h-4 text-zinc-500 absolute right-3 top-3 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
@@ -293,11 +298,11 @@ export const LoginPage: React.FC = () => {
                   id="login-submit-btn"
                   type="submit"
                   disabled={loading}
-                  className="w-full mt-2 py-2.5 px-4 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-sm flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none shadow-sm"
+                  className="dg-btn dg-btn-primary w-full mt-2"
                 >
                   {loading ? (
                     <span className="inline-flex items-center gap-2">
-                      <span className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Signing in...</span>
                     </span>
                   ) : (
@@ -312,9 +317,9 @@ export const LoginPage: React.FC = () => {
               {/* Divider */}
               <div className="relative my-6 text-center">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/[0.08]" />
+                  <div className="w-full border-t border-[var(--border)]" />
                 </div>
-                <span className="relative px-3 bg-[#0d0f14] text-[11px] font-mono text-zinc-500 uppercase tracking-wider">
+                <span className="relative px-3 bg-[var(--bg-surface)] text-[12px] text-[var(--text-muted)]">
                   or
                 </span>
               </div>
@@ -325,11 +330,11 @@ export const LoginPage: React.FC = () => {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={googleLoading}
-                className="w-full py-2.5 px-4 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-white/[0.1] text-sm text-zinc-200 font-medium flex items-center justify-center gap-3 transition-colors active:scale-[0.99] disabled:opacity-50"
+                className="dg-btn dg-btn-secondary w-full"
               >
                 {googleLoading ? (
                   <span className="inline-flex items-center gap-2">
-                    <span className="w-3.5 h-3.5 border-2 border-zinc-300 border-t-transparent rounded-full animate-spin" />
+                    <span className="w-4 h-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
                     <span>Connecting to Google...</span>
                   </span>
                 ) : (
@@ -360,9 +365,12 @@ export const LoginPage: React.FC = () => {
               <div className="mt-7 text-center">
                 <Link
                   to="/signup"
-                  className="text-xs text-zinc-400 hover:text-white transition-colors"
+                  className="text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                 >
-                  Don't have an account? <span className="text-zinc-200 font-medium underline underline-offset-4">Sign up</span>
+                  Don't have an account?{' '}
+                  <span className="text-[var(--accent)] font-medium underline underline-offset-4">
+                    Sign up
+                  </span>
                 </Link>
               </div>
             </div>
@@ -371,8 +379,8 @@ export const LoginPage: React.FC = () => {
       </main>
 
       {/* Subtle Footer */}
-      <footer className="py-4 px-6 border-t border-white/[0.05] text-center text-xs text-zinc-500 font-mono">
-        DealGuard • Dedicated deal, payment & usage management for creators
+      <footer className="py-4 px-6 border-t border-[var(--border)] bg-[var(--bg-surface)] text-center text-[12px] text-[var(--text-muted)]">
+        DealGuard · Dedicated deal, payment &amp; usage management for creators
       </footer>
     </div>
   );

@@ -4,64 +4,64 @@ import { Link } from '../contexts/RouterContext';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="py-14 sm:py-16 border-t border-white/[0.06] bg-[#07080a] text-xs">
+    <footer className="py-14 sm:py-16 border-t border-[var(--border)] bg-[var(--bg-surface)] text-[13px]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           {/* Brand Info */}
           <div>
-            <div className="flex items-center gap-2 text-zinc-100">
-              <div className="w-5 h-5 rounded flex items-center justify-center bg-zinc-800 border border-white/[0.08] text-zinc-300">
-                <ShieldCheck className="w-3 h-3 text-zinc-300" strokeWidth={2.2} />
+            <div className="flex items-center gap-2.5 text-[var(--text-primary)]">
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]">
+                <ShieldCheck className="w-4 h-4" strokeWidth={2} />
               </div>
-              <span className="font-semibold text-sm tracking-tight text-white">
+              <span className="font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)]">
                 DealGuard
               </span>
             </div>
-            <p className="mt-1.5 text-zinc-400">
+            <p className="mt-2 text-[var(--text-muted)]">
               Keep your creator business in check.
             </p>
           </div>
 
           {/* Links */}
-          <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-zinc-400 text-xs">
-            <a href="#how-it-works" className="hover:text-zinc-200 transition-colors">
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[var(--text-secondary)] text-[13px]">
+            <a href="#how-it-works" className="hover:text-[var(--text-primary)] transition-colors">
               Product
             </a>
-            <a href="#pricing" className="hover:text-zinc-200 transition-colors">
+            <a href="#pricing" className="hover:text-[var(--text-primary)] transition-colors">
               Pricing
             </a>
-            <a href="#faq" className="hover:text-zinc-200 transition-colors">
+            <a href="#faq" className="hover:text-[var(--text-primary)] transition-colors">
               FAQ
             </a>
-            <Link to="/privacy" className="hover:text-zinc-200 transition-colors">
+            <Link to="/privacy" className="hover:text-[var(--text-primary)] transition-colors">
               Privacy
             </Link>
-            <Link to="/terms" className="hover:text-zinc-200 transition-colors">
+            <Link to="/terms" className="hover:text-[var(--text-primary)] transition-colors">
               Terms
             </Link>
-            <Link to="/refund-policy" className="hover:text-zinc-200 transition-colors">
+            <Link to="/refund-policy" className="hover:text-[var(--text-primary)] transition-colors">
               Refunds
             </Link>
-            <Link to="/cookie-policy" className="hover:text-zinc-200 transition-colors">
+            <Link to="/cookie-policy" className="hover:text-[var(--text-primary)] transition-colors">
               Cookies
             </Link>
-            <Link to="/disclaimer" className="hover:text-zinc-200 transition-colors">
+            <Link to="/disclaimer" className="hover:text-[var(--text-primary)] transition-colors">
               Disclaimer
             </Link>
-            <Link to="/copyright" className="hover:text-zinc-200 transition-colors">
+            <Link to="/copyright" className="hover:text-[var(--text-primary)] transition-colors">
               Copyright
             </Link>
-            <Link to="/acceptable-use" className="hover:text-zinc-200 transition-colors">
+            <Link to="/acceptable-use" className="hover:text-[var(--text-primary)] transition-colors">
               Acceptable Use
             </Link>
-            <Link to="/legal-contact" className="hover:text-zinc-200 transition-colors">
+            <Link to="/legal-contact" className="hover:text-[var(--text-primary)] transition-colors">
               Legal / Contact
             </Link>
           </nav>
         </div>
 
         {/* Bottom copyright */}
-        <div className="mt-10 pt-6 border-t border-white/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-zinc-400 font-mono">
+        <div className="mt-10 pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px] text-[var(--text-muted)]">
           <span>© {new Date().getFullYear()} DealGuard Inc. All rights reserved.</span>
           <span>Designed for modern creators</span>
         </div>

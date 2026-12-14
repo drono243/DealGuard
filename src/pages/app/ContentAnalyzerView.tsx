@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Sparkles,
   Search,
   Layers,
   Lightbulb,
@@ -9,20 +8,14 @@ import {
   ArrowRight,
   Copy,
   Check,
-  RotateCcw,
   AlertCircle,
-  HelpCircle,
-  Eye,
   CheckCircle2,
   Bookmark,
-  ChevronRight,
   Sliders,
-  Send,
   Plus,
   Trash2,
-  Share2,
-  Clock,
-  Film
+  Film,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type {
@@ -133,7 +126,6 @@ export const ContentAnalyzerView: React.FC = () => {
 
   // --- ACTIONS ---
 
-  // 1. Analyze single content
   const handleAnalyzeContent = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!singleContent.trim()) {
@@ -171,7 +163,6 @@ export const ContentAnalyzerView: React.FC = () => {
     }
   };
 
-  // 2. Find content gaps
   const handleFindGaps = async () => {
     const validInputs = gapInputs.filter((item) => item.trim().length > 15);
     if (validInputs.length < 2) {
@@ -208,7 +199,6 @@ export const ContentAnalyzerView: React.FC = () => {
     }
   };
 
-  // 3. Generate ideas
   const handleGenerateIdeas = async () => {
     setIdeasLoading(true);
     setIdeasError(null);
@@ -258,7 +248,6 @@ export const ContentAnalyzerView: React.FC = () => {
     } catch {}
   };
 
-  // Transition idea to Script Builder tab
   const handleSelectIdeaForScript = (idea: ContentIdeaItem) => {
     setSelectedIdeaForScript(idea);
     setScriptTitle(idea.title);
@@ -268,7 +257,6 @@ export const ContentAnalyzerView: React.FC = () => {
     setScriptResult(null);
   };
 
-  // 4. Build Script
   const handleBuildScript = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!scriptTitle.trim() || !scriptAngle.trim()) {
@@ -309,7 +297,6 @@ export const ContentAnalyzerView: React.FC = () => {
     }
   };
 
-  // 5. Generate Strategy
   const handleGenerateStrategy = async () => {
     setStrategyLoading(true);
     setStrategyError(null);
@@ -350,110 +337,111 @@ export const ContentAnalyzerView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto animate-in fade-in duration-200 pb-16">
+    <div className="space-y-6 max-w-6xl mx-auto pb-16">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border)]">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-white flex items-center gap-2.5">
-              <span>AI Content Analyzer</span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] leading-[1.2] text-[var(--text-primary)]">
+              AI content analyzer
             </h1>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono tracking-wide bg-zinc-800 text-zinc-300 border border-white/[0.08]">
-              Creator Intelligence
-            </span>
+            <span className="dg-badge dg-badge-neutral">Creator intelligence</span>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+          <p className="text-[14px] text-[var(--text-secondary)] mt-1">
             Study what works, find content gaps, and create better content without copying competitors.
           </p>
         </div>
 
         {/* Global Creator Context Bar */}
-        <div className="flex items-center gap-2 text-xs">
-          <div className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/[0.08] flex items-center gap-2 text-zinc-300">
-            <Sliders className="w-3.5 h-3.5 text-zinc-400" />
+        <div className="flex items-center gap-2.5">
+          <div className="relative">
+            <Sliders className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Niche (e.g. Finance, Tech)"
               value={niche}
               onChange={(e) => setNiche(e.target.value)}
-              className="bg-transparent border-none focus:outline-hidden text-xs text-white placeholder-zinc-500 w-28 sm:w-36"
+              className="dg-input pl-9 w-40 sm:w-48 text-[13px]"
             />
           </div>
-          <select
-            value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/[0.08] text-xs text-zinc-300 focus:outline-hidden focus:border-zinc-500"
-          >
-            <option value="Instagram Reels">Instagram Reels</option>
-            <option value="YouTube Shorts">YouTube Shorts</option>
-            <option value="TikTok">TikTok</option>
-            <option value="LinkedIn Video">LinkedIn Video</option>
-          </select>
+          <div className="relative">
+            <select
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value)}
+              className="dg-select w-40 text-[13px]"
+            >
+              <option value="Instagram Reels">Instagram Reels</option>
+              <option value="YouTube Shorts">YouTube Shorts</option>
+              <option value="TikTok">TikTok</option>
+              <option value="LinkedIn Video">LinkedIn Video</option>
+            </select>
+            <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900/70 border border-white/[0.06] overflow-x-auto">
+      <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] overflow-x-auto">
         <button
           onClick={() => setActiveTab('analyze')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors shrink-0 cursor-pointer ${
             activeTab === 'analyze'
-              ? 'bg-zinc-800 text-white shadow-xs'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs border border-[var(--border)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Search className="w-3.5 h-3.5" />
+          <Search className="w-4 h-4" />
           <span>Analyze</span>
         </button>
 
         <button
           onClick={() => setActiveTab('gaps')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors shrink-0 cursor-pointer ${
             activeTab === 'gaps'
-              ? 'bg-zinc-800 text-white shadow-xs'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs border border-[var(--border)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="w-4 h-4" />
           <span>Content Gaps</span>
         </button>
 
         <button
           onClick={() => setActiveTab('ideas')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors shrink-0 cursor-pointer ${
             activeTab === 'ideas'
-              ? 'bg-zinc-800 text-white shadow-xs'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs border border-[var(--border)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Lightbulb className="w-3.5 h-3.5" />
+          <Lightbulb className="w-4 h-4" />
           <span>Ideas</span>
         </button>
 
         <button
           onClick={() => setActiveTab('script')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors shrink-0 cursor-pointer ${
             activeTab === 'script'
-              ? 'bg-zinc-800 text-white shadow-xs'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs border border-[var(--border)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <FileCode className="w-3.5 h-3.5" />
+          <FileCode className="w-4 h-4" />
           <span>Script</span>
           {selectedIdeaForScript && (
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent)]" />
           )}
         </button>
 
         <button
           onClick={() => setActiveTab('strategy')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors shrink-0 cursor-pointer ${
             activeTab === 'strategy'
-              ? 'bg-zinc-800 text-white shadow-xs'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs border border-[var(--border)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Compass className="w-3.5 h-3.5" />
+          <Compass className="w-4 h-4" />
           <span>Strategy</span>
         </button>
       </div>
@@ -463,12 +451,11 @@ export const ContentAnalyzerView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'analyze' && (
         <div className="space-y-6">
-          {/* Input Panel */}
-          <div className="p-5 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+          <div className="dg-card p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-white">Competitor Content Input</h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Competitor content input</h2>
+                <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                   Paste the spoken transcript or caption. To maintain factual precision, we analyze the actual words rather than estimating video frames.
                 </p>
               </div>
@@ -476,27 +463,27 @@ export const ContentAnalyzerView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSingleContent(SAMPLE_COMPETITOR_TRANSCRIPT)}
-                className="text-xs font-mono text-zinc-400 hover:text-zinc-200 underline decoration-zinc-600 underline-offset-4 self-start sm:self-auto"
+                className="text-[13px] font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-4 self-start sm:self-auto cursor-pointer"
               >
                 Load sample transcript
               </button>
             </div>
 
-            <form onSubmit={handleAnalyzeContent} className="space-y-3.5">
+            <form onSubmit={handleAnalyzeContent} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
                   placeholder="Competitor Name or Channel (Optional)"
                   value={competitorName}
                   onChange={(e) => setCompetitorName(e.target.value)}
-                  className="px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-input"
                 />
                 <input
                   type="text"
                   placeholder="Target Audience (e.g. Indian college students, junior devs)"
                   value={targetAudience}
                   onChange={(e) => setTargetAudience(e.target.value)}
-                  className="px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-input"
                 />
               </div>
 
@@ -506,16 +493,16 @@ export const ContentAnalyzerView: React.FC = () => {
                   placeholder="Paste competitor transcript, caption, or script here..."
                   value={singleContent}
                   onChange={(e) => setSingleContent(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-zinc-950/80 border border-white/[0.08] text-xs text-zinc-200 placeholder-zinc-600 font-mono leading-relaxed focus:outline-hidden focus:border-zinc-500 transition-colors"
+                  className="dg-textarea leading-relaxed"
                 />
-                <div className="flex justify-between items-center mt-1 text-[11px] text-zinc-500 font-mono">
+                <div className="flex justify-between items-center mt-1.5 text-[12px] text-[var(--text-muted)] tabular-nums">
                   <span>{singleContent.length} characters</span>
-                  <span>Tip: paste 30-90 sec spoken transcript for best results</span>
+                  <span>Tip: paste 30–90 sec spoken transcript for best results</span>
                 </div>
               </div>
 
               {analyzeError && (
-                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{analyzeError}</span>
                 </div>
@@ -529,7 +516,7 @@ export const ContentAnalyzerView: React.FC = () => {
                     setAnalysisResult(null);
                     setAnalyzeError(null);
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
+                  className="dg-btn dg-btn-sm dg-btn-ghost"
                 >
                   Clear
                 </button>
@@ -537,16 +524,16 @@ export const ContentAnalyzerView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={analyzeLoading || !singleContent.trim()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50 active:scale-[0.99]"
+                  className="dg-btn dg-btn-primary"
                 >
                   {analyzeLoading ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Analyzing Transcript...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Search className="w-4 h-4" />
                       <span>Analyze Content</span>
                     </>
                   )}
@@ -555,178 +542,168 @@ export const ContentAnalyzerView: React.FC = () => {
             </form>
           </div>
 
-          {/* Analysis Output */}
           {analysisResult && (
             <div className="space-y-4">
-              {/* Fact vs AI Assumption Distinction Banner */}
-              <div className="p-3 rounded-xl bg-zinc-900/60 border border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-400">
+              <div className="p-3.5 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-between gap-3 text-[13px] text-[var(--text-primary)]">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[var(--success-text)] shrink-0" />
                   <span>
                     Analysis verified: Observations strictly grounded in transcript text; creative opportunities separated as AI suggestions.
                   </span>
                 </div>
                 <button
                   onClick={() => handleCopy(JSON.stringify(analysisResult, null, 2), 'analysis-json')}
-                  className="text-zinc-400 hover:text-white flex items-center gap-1 font-mono text-[10px]"
+                  className="dg-btn dg-btn-sm dg-btn-secondary shrink-0"
                 >
-                  {copiedKey === 'analysis-json' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  {copiedKey === 'analysis-json' ? <Check className="w-3.5 h-3.5 text-[var(--success-text)]" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>JSON</span>
                 </button>
               </div>
 
-              {/* 1. Summary & Core Angle */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">1. Content Summary</div>
-                  <p className="text-xs text-zinc-200 leading-relaxed">
+                <div className="dg-card p-5 space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">1. Content summary</div>
+                  <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
                     {analysisResult.contentSummary}
                   </p>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">4. Core Angle & Framing</div>
-                  <div className="space-y-1.5 text-xs">
+                <div className="dg-card p-5 space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">4. Core angle &amp; framing</div>
+                  <div className="space-y-1.5 text-[13px]">
                     <div>
-                      <span className="text-zinc-500">Generic Topic: </span>
-                      <span className="text-zinc-300 font-mono">{analysisResult.coreAngle.genericTopic}</span>
+                      <span className="text-[var(--text-muted)]">Generic topic: </span>
+                      <span className="text-[var(--text-secondary)] font-medium">{analysisResult.coreAngle.genericTopic}</span>
                     </div>
                     <div>
-                      <span className="text-zinc-500">Actual Angle: </span>
-                      <span className="text-white font-medium">{analysisResult.coreAngle.actualAngle}</span>
+                      <span className="text-[var(--text-muted)]">Actual angle: </span>
+                      <span className="text-[var(--text-primary)] font-semibold">{analysisResult.coreAngle.actualAngle}</span>
                     </div>
-                    <p className="text-[11px] text-zinc-400 mt-1 italic leading-relaxed">
+                    <p className="text-[12px] text-[var(--text-secondary)] mt-1 italic leading-relaxed">
                       {analysisResult.coreAngle.explanation}
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* 2. Hook Analysis */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">2. Hook Analysis</div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20">
+              <div className="dg-card p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">2. Hook analysis</div>
+                  <span className="dg-badge dg-badge-warning">
                     {analysisResult.hookAnalysis.hookType}
                   </span>
                 </div>
 
-                <div className="p-3 rounded-lg bg-zinc-950/70 border border-white/[0.06] text-xs font-mono text-zinc-100">
+                <div className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[14px] font-medium text-[var(--text-primary)]">
                   "{analysisResult.hookAnalysis.hookText}"
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
                   <div>
-                    <span className="text-zinc-500 text-[11px] block">Curiosity / Desire Triggered:</span>
-                    <span className="text-zinc-300 mt-0.5 block">{analysisResult.hookAnalysis.curiosityProblemDesire}</span>
+                    <span className="text-[var(--text-muted)] text-[12px] block">Curiosity / desire triggered</span>
+                    <span className="text-[var(--text-secondary)] mt-0.5 block">{analysisResult.hookAnalysis.curiosityProblemDesire}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 text-[11px] block">Psychological Mechanism:</span>
-                    <span className="text-zinc-300 mt-0.5 block">{analysisResult.hookAnalysis.explanation}</span>
+                    <span className="text-[var(--text-muted)] text-[12px] block">Psychological mechanism</span>
+                    <span className="text-[var(--text-secondary)] mt-0.5 block">{analysisResult.hookAnalysis.explanation}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 3. Content Structure */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">3. Content Structure</div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">Hook</span>
-                    <span className="text-zinc-300 font-mono text-[11px]">{analysisResult.contentStructure.hook}</span>
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[14px] font-semibold text-[var(--text-primary)]">3. Content structure</div>
+                <div className="space-y-2.5 text-[13px]">
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">Hook</span>
+                    <span className="text-[var(--text-primary)]">{analysisResult.contentStructure.hook}</span>
                   </div>
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">Setup</span>
-                    <span className="text-zinc-300">{analysisResult.contentStructure.setup}</span>
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">Setup</span>
+                    <span className="text-[var(--text-secondary)]">{analysisResult.contentStructure.setup}</span>
                   </div>
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">Main Points</span>
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">Main points</span>
                     <div className="space-y-1">
                       {analysisResult.contentStructure.mainPoints.map((pt, idx) => (
-                        <div key={idx} className="text-zinc-300">• {pt}</div>
+                        <div key={idx} className="text-[var(--text-secondary)]">· {pt}</div>
                       ))}
                     </div>
                   </div>
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">Pattern Interrupts</span>
-                    <span className="text-zinc-400">{analysisResult.contentStructure.patternInterrupts}</span>
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">Pattern interrupts</span>
+                    <span className="text-[var(--text-secondary)]">{analysisResult.contentStructure.patternInterrupts}</span>
                   </div>
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">Payoff</span>
-                    <span className="text-zinc-300">{analysisResult.contentStructure.payoff}</span>
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">Payoff</span>
+                    <span className="text-[var(--text-secondary)]">{analysisResult.contentStructure.payoff}</span>
                   </div>
-                  <div className="flex gap-2 items-start">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 shrink-0">CTA</span>
-                    <span className="text-zinc-300">{analysisResult.contentStructure.cta}</span>
+                  <div className="flex gap-2.5 items-start">
+                    <span className="dg-badge dg-badge-neutral shrink-0">CTA</span>
+                    <span className="text-[var(--text-secondary)]">{analysisResult.contentStructure.cta}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 5, 6, 7. Audience Intent, Retention Techniques, CTA */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 5. Audience Intent */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">5. Audience Intent</div>
-                  <div className="inline-flex px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                <div className="dg-card p-5 space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">5. Audience intent</div>
+                  <span className="dg-badge dg-badge-success">
                     {analysisResult.audienceIntent.primaryIntent}
-                  </div>
-                  <p className="text-xs text-zinc-400 leading-relaxed mt-1">
+                  </span>
+                  <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed mt-1">
                     {analysisResult.audienceIntent.evidence}
                   </p>
                 </div>
 
-                {/* 6. Retention Techniques */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">6. Retention Techniques</div>
+                <div className="dg-card p-5 space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">6. Retention techniques</div>
                   {analysisResult.retentionTechniques.length === 0 ? (
-                    <div className="text-xs text-zinc-500 italic">None verified in transcript.</div>
+                    <div className="text-[13px] text-[var(--text-muted)] italic">None verified in transcript.</div>
                   ) : (
                     <div className="space-y-1.5">
                       {analysisResult.retentionTechniques.map((tech, idx) => (
-                        <div key={idx} className="text-xs">
-                          <span className="text-zinc-200 font-medium font-mono text-[11px]">[{tech.technique}]</span>
-                          <span className="text-zinc-400 ml-1.5">{tech.howUsed}</span>
+                        <div key={idx} className="text-[13px]">
+                          <span className="text-[var(--text-primary)] font-semibold">{tech.technique}:</span>
+                          <span className="text-[var(--text-secondary)] ml-1.5">{tech.howUsed}</span>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* 7. CTA Analysis */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">7. CTA Analysis</div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-zinc-400">Type:</span>
-                    <span className="text-xs font-medium text-white uppercase">{analysisResult.ctaAnalysis.type}</span>
+                <div className="dg-card p-5 space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">7. CTA analysis</div>
+                  <div className="flex items-center gap-2 text-[13px]">
+                    <span className="text-[var(--text-muted)]">Type:</span>
+                    <span className="dg-badge dg-badge-neutral capitalize">{analysisResult.ctaAnalysis.type}</span>
                   </div>
-                  <p className="text-xs text-zinc-300 font-mono">
+                  <p className="text-[13px] text-[var(--text-primary)] font-medium">
                     "{analysisResult.ctaAnalysis.ctaText}"
                   </p>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[12px] text-[var(--text-secondary)]">
                     Action: {analysisResult.ctaAnalysis.actionRequested} ({analysisResult.ctaAnalysis.placement})
                   </p>
                 </div>
               </div>
 
-              {/* 8. Weaknesses & Creative Opportunities */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                    8. Weaknesses & Creative Opportunities (AI Analysis)
+              <div className="dg-card p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]">
+                    8. Weaknesses &amp; creative opportunities
                   </div>
-                  <span className="text-[10px] text-zinc-500 font-mono">AI interpretation</span>
+                  <span className="dg-badge dg-badge-neutral">AI interpretation</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {analysisResult.opportunities.map((opp, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-zinc-900/60 border border-white/[0.06] space-y-1.5">
-                      <div className="text-xs font-medium text-amber-300">{opp.type}</div>
-                      <div className="text-xs text-zinc-400">
-                        <span className="text-zinc-500">Observation: </span>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-1.5">
+                      <div className="text-[13px] font-semibold text-[var(--warning-text)]">{opp.type}</div>
+                      <div className="text-[13px] text-[var(--text-secondary)]">
+                        <span className="text-[var(--text-muted)]">Observation: </span>
                         {opp.observation}
                       </div>
-                      <div className="text-xs text-emerald-300/90 pt-1 border-t border-white/[0.04]">
-                        <span className="text-zinc-400 font-medium">Your Opportunity: </span>
+                      <div className="text-[13px] text-[var(--success-text)] pt-1.5 border-t border-[var(--border)]">
+                        <span className="text-[var(--text-secondary)] font-medium">Your opportunity: </span>
                         {opp.creativeOpportunity}
                       </div>
                     </div>
@@ -734,26 +711,25 @@ export const ContentAnalyzerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 9. Copyable vs NOT Copyable */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/20 space-y-2">
-                  <div className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>What to learn from it (Inspiration)</span>
+                <div className="p-5 rounded-xl bg-[var(--success-bg)]/50 border border-[var(--success-border)] space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--success-text)] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>What to learn from it (inspiration)</span>
                   </div>
-                  <ul className="space-y-1 text-xs text-zinc-300 pl-4 list-disc marker:text-emerald-400">
+                  <ul className="space-y-1.5 text-[13px] text-[var(--text-secondary)] pl-4 list-disc">
                     {analysisResult.copyableVsNot.whatToLearn.map((item, idx) => (
                       <li key={idx} className="leading-relaxed">{item}</li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="p-4 rounded-xl bg-rose-950/20 border border-rose-500/20 space-y-2">
-                  <div className="text-xs font-semibold text-rose-300 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4 text-rose-400" />
-                    <span>What NOT to copy (Anti-Cloning Rules)</span>
+                <div className="p-5 rounded-xl bg-[var(--danger-bg)]/50 border border-[var(--danger-border)] space-y-2">
+                  <div className="text-[14px] font-semibold text-[var(--danger-text)] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>What NOT to copy (anti-cloning rules)</span>
                   </div>
-                  <ul className="space-y-1 text-xs text-zinc-300 pl-4 list-disc marker:text-rose-400">
+                  <ul className="space-y-1.5 text-[13px] text-[var(--text-secondary)] pl-4 list-disc">
                     {analysisResult.copyableVsNot.whatNotToCopy.map((item, idx) => (
                       <li key={idx} className="leading-relaxed">{item}</li>
                     ))}
@@ -761,21 +737,20 @@ export const ContentAnalyzerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quick Action: Take to Ideas */}
-              <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.06] flex items-center justify-between">
+              <div className="dg-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-white">Turn this research into original ideas</div>
-                  <div className="text-[11px] text-zinc-400">Generate non-plagiarized angles based on this competitor analysis.</div>
+                  <div className="text-[15px] font-semibold text-[var(--text-primary)]">Turn this research into original ideas</div>
+                  <div className="text-[13px] text-[var(--text-secondary)]">Generate non-plagiarized angles based on this competitor analysis.</div>
                 </div>
                 <button
                   onClick={() => {
                     setUseCompetitorDataForIdeas(true);
                     setActiveTab('ideas');
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs flex items-center gap-1.5 transition-colors"
+                  className="dg-btn dg-btn-primary shrink-0 self-start sm:self-auto"
                 >
                   <span>Generate Ideas</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -788,18 +763,18 @@ export const ContentAnalyzerView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'gaps' && (
         <div className="space-y-6">
-          <div className="p-5 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+          <div className="dg-card p-5 sm:p-6 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">Compare Multiple Competitors for Content Gaps</h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Compare multiple competitors for content gaps</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                 Input 2 to 10 competitor transcripts or post summaries. The AI will isolate overused angles and reveal opportunities underrepresented in your provided sample.
               </p>
             </div>
 
             <div className="space-y-3">
               {gapInputs.map((val, idx) => (
-                <div key={idx} className="flex gap-2 items-start">
-                  <span className="w-6 py-2 text-center text-xs font-mono text-zinc-500 shrink-0">#{idx + 1}</span>
+                <div key={idx} className="flex gap-2.5 items-start">
+                  <span className="w-7 py-2.5 text-center text-[12px] font-semibold text-[var(--text-muted)] tabular-nums shrink-0">#{idx + 1}</span>
                   <textarea
                     rows={2}
                     value={val}
@@ -809,13 +784,13 @@ export const ContentAnalyzerView: React.FC = () => {
                       setGapInputs(updated);
                     }}
                     placeholder={`Competitor post or transcript #${idx + 1}...`}
-                    className="flex-1 p-2.5 rounded-lg bg-zinc-950/70 border border-white/[0.08] text-xs text-zinc-200 placeholder-zinc-600 font-mono focus:outline-hidden focus:border-zinc-500"
+                    className="dg-textarea flex-1"
                   />
                   {gapInputs.length > 2 && (
                     <button
                       type="button"
                       onClick={() => setGapInputs(gapInputs.filter((_, i) => i !== idx))}
-                      className="p-2 text-zinc-500 hover:text-rose-400 transition-colors"
+                      className="p-2 text-[var(--text-muted)] hover:text-[var(--danger-text)] transition-colors"
                       title="Remove piece"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -829,20 +804,20 @@ export const ContentAnalyzerView: React.FC = () => {
                   type="button"
                   onClick={() => setGapInputs([...gapInputs, ''])}
                   disabled={gapInputs.length >= 10}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/60 hover:bg-zinc-800 border border-white/[0.06] transition-colors disabled:opacity-40"
+                  className="dg-btn dg-btn-sm dg-btn-secondary"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Another Competitor Post</span>
                 </button>
 
-                <span className="text-[11px] text-zinc-500 font-mono">
+                <span className="text-[12px] text-[var(--text-muted)] tabular-nums">
                   {gapInputs.length}/10 pieces added
                 </span>
               </div>
             </div>
 
             {gapError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{gapError}</span>
               </div>
@@ -853,16 +828,16 @@ export const ContentAnalyzerView: React.FC = () => {
                 type="button"
                 onClick={handleFindGaps}
                 disabled={gapLoading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                className="dg-btn dg-btn-primary"
               >
                 {gapLoading ? (
                   <>
-                    <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span>Detecting Gaps...</span>
                   </>
                 ) : (
                   <>
-                    <Layers className="w-3.5 h-3.5" />
+                    <Layers className="w-4 h-4" />
                     <span>Analyze Content Gaps</span>
                   </>
                 )}
@@ -870,77 +845,72 @@ export const ContentAnalyzerView: React.FC = () => {
             </div>
           </div>
 
-          {/* Gap Output */}
           {gapResult && (
             <div className="space-y-4">
-              {/* Context Note */}
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2">
+              <div className="p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[13px] text-[var(--warning-text)] flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
                   {gapResult.datasetContextNote || `Based strictly on the ${gapResult.analyzedPiecesCount} pieces analyzed in this sample.`}
                 </span>
               </div>
 
-              {/* Overused Topics vs Missing Angles */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                  <div className="text-xs font-semibold text-rose-400 font-mono uppercase tracking-wider">
-                    Overused Topics in Sample
+                <div className="dg-card p-5 space-y-3">
+                  <div className="text-[15px] font-semibold text-[var(--danger-text)]">
+                    Overused topics in sample
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {gapResult.overusedTopics.map((item, idx) => (
-                      <div key={idx} className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.04]">
-                        <div className="text-xs font-medium text-white">{item.topic}</div>
-                        <div className="text-[11px] text-zinc-400 mt-0.5">{item.frequencyNote}</div>
+                      <div key={idx} className="p-3 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                        <div className="text-[14px] font-medium text-[var(--text-primary)]">{item.topic}</div>
+                        <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">{item.frequencyNote}</div>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                  <div className="text-xs font-semibold text-emerald-400 font-mono uppercase tracking-wider">
-                    Missing Angles (Not Represented in Provided Content)
+                <div className="dg-card p-5 space-y-3">
+                  <div className="text-[15px] font-semibold text-[var(--success-text)]">
+                    Missing angles (underrepresented)
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {gapResult.missingAngles.map((item, idx) => (
-                      <div key={idx} className="p-2.5 rounded-lg bg-zinc-900/60 border border-white/[0.04]">
-                        <div className="text-xs font-medium text-emerald-300">{item.angle}</div>
-                        <div className="text-[11px] text-zinc-400 mt-0.5">{item.creativePotential}</div>
+                      <div key={idx} className="p-3 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)]">
+                        <div className="text-[14px] font-medium text-[var(--success-text)]">{item.angle}</div>
+                        <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">{item.creativePotential}</div>
                       </div>
                     ))}
                   </div>
                 </div>
               </div>
 
-              {/* Unanswered Audience Questions */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Audience Questions Left Unanswered
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Audience questions left unanswered
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {gapResult.unaddressedAudienceQuestions.map((q, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-zinc-900/40 border border-white/[0.04] space-y-1">
-                      <div className="text-xs font-medium text-zinc-200">"{q.impliedQuestion}"</div>
-                      <div className="text-[11px] text-zinc-400">{q.whyUnanswered}</div>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-1">
+                      <div className="text-[14px] font-medium text-[var(--text-primary)]">"{q.impliedQuestion}"</div>
+                      <div className="text-[12px] text-[var(--text-secondary)]">{q.whyUnanswered}</div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Opportunity Clusters */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Opportunity Clusters
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Opportunity clusters
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {gapResult.opportunityClusters.map((cluster, idx) => (
-                    <div key={idx} className="p-3.5 rounded-xl bg-zinc-950/60 border border-white/[0.06] space-y-2">
-                      <div className="text-xs font-semibold text-white">{cluster.clusterName}</div>
-                      <div className="text-[11px] text-zinc-400 leading-relaxed">{cluster.description}</div>
-                      <div className="pt-2 border-t border-white/[0.04] space-y-1">
+                    <div key={idx} className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2">
+                      <div className="text-[14px] font-semibold text-[var(--text-primary)]">{cluster.clusterName}</div>
+                      <div className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{cluster.description}</div>
+                      <div className="pt-2 border-t border-[var(--border)] space-y-1">
                         {cluster.sampleAngles.map((ang, i) => (
-                          <div key={i} className="text-[11px] text-zinc-300 flex items-start gap-1.5">
-                            <span className="text-zinc-500">•</span>
+                          <div key={i} className="text-[12px] text-[var(--text-primary)] flex items-start gap-1.5">
+                            <span className="text-[var(--text-muted)]">·</span>
                             <span>{ang}</span>
                           </div>
                         ))}
@@ -959,67 +929,70 @@ export const ContentAnalyzerView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'ideas' && (
         <div className="space-y-6">
-          <div className="p-5 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+          <div className="dg-card p-5 sm:p-6 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">Trend-Aware Original Idea Generator</h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Generates 8-10 specific, differentiated ideas. Actively compares against your competitor notes to avoid clone angles.
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Trend-aware original idea generator</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
+                Generates 8–10 specific, differentiated ideas. Actively compares against your competitor notes to avoid clone angles.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-[11px] font-mono text-zinc-400 block mb-1">Niche</label>
+                <label className="dg-label mb-1.5">Niche</label>
                 <input
                   type="text"
                   placeholder="e.g. Creator Economy / Personal Finance"
                   value={niche}
                   onChange={(e) => setNiche(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-input"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-mono text-zinc-400 block mb-1">Target Audience</label>
+                <label className="dg-label mb-1.5">Target audience</label>
                 <input
                   type="text"
                   placeholder="e.g. Beginners earning first $10k"
                   value={targetAudience}
                   onChange={(e) => setTargetAudience(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-input"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-mono text-zinc-400 block mb-1">Content Goal</label>
-                <select
-                  value={contentGoal}
-                  onChange={(e) => setContentGoal(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white focus:outline-hidden focus:border-zinc-500"
-                >
-                  <option value="Build authority & trust">Build authority & trust</option>
-                  <option value="Grow followers & top-of-funnel reach">Grow followers & top-of-funnel reach</option>
-                  <option value="Educate & high-retention tutorial">Educate & high-retention tutorial</option>
-                  <option value="Generate leads & brand inquiries">Generate leads & brand inquiries</option>
-                  <option value="Contrarian perspective & discussion">Contrarian perspective & discussion</option>
-                </select>
+                <label className="dg-label mb-1.5">Content goal</label>
+                <div className="relative">
+                  <select
+                    value={contentGoal}
+                    onChange={(e) => setContentGoal(e.target.value)}
+                    className="dg-select"
+                  >
+                    <option value="Build authority & trust">Build authority & trust</option>
+                    <option value="Grow followers & top-of-funnel reach">Grow followers & top-of-funnel reach</option>
+                    <option value="Educate & high-retention tutorial">Educate & high-retention tutorial</option>
+                    <option value="Generate leads & brand inquiries">Generate leads & brand inquiries</option>
+                    <option value="Contrarian perspective & discussion">Contrarian perspective & discussion</option>
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
             </div>
 
             {(analysisResult || gapResult) && (
-              <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1">
+              <label className="flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={useCompetitorDataForIdeas}
                   onChange={(e) => setUseCompetitorDataForIdeas(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-900 text-white focus:ring-0"
+                  className="w-4 h-4 rounded accent-[var(--accent)]"
                 />
-                <span>Include my analyzed competitor content & gaps to enforce anti-cloning filters</span>
+                <span>Include my analyzed competitor content &amp; gaps to enforce anti-cloning filters</span>
               </label>
             )}
 
             {ideasError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{ideasError}</span>
               </div>
@@ -1030,16 +1003,16 @@ export const ContentAnalyzerView: React.FC = () => {
                 type="button"
                 onClick={handleGenerateIdeas}
                 disabled={ideasLoading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                className="dg-btn dg-btn-primary"
               >
                 {ideasLoading ? (
                   <>
-                    <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span>Synthesizing Ideas...</span>
                   </>
                 ) : (
                   <>
-                    <Lightbulb className="w-3.5 h-3.5" />
+                    <Lightbulb className="w-4 h-4" />
                     <span>Generate Ideas</span>
                   </>
                 )}
@@ -1047,12 +1020,11 @@ export const ContentAnalyzerView: React.FC = () => {
             </div>
           </div>
 
-          {/* Ideas Results */}
           {generatedIdeas.length > 0 && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+              <div className="flex items-center justify-between text-[13px] text-[var(--text-secondary)] tabular-nums">
                 <span>{generatedIdeas.length} original ideas generated</span>
-                <span className="font-mono text-[11px] text-zinc-500">Filtered for original angles</span>
+                <span className="dg-badge dg-badge-neutral">Filtered for original angles</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1061,15 +1033,17 @@ export const ContentAnalyzerView: React.FC = () => {
                   return (
                     <div
                       key={idea.id || idx}
-                      className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] hover:border-white/[0.15] transition-all flex flex-col justify-between space-y-3.5 shadow-sm"
+                      className="dg-card-interactive p-5 flex flex-col justify-between space-y-4"
                     >
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-white leading-snug">{idea.title}</h3>
+                          <h3 className="text-[15px] font-semibold text-[var(--text-primary)] leading-snug">{idea.title}</h3>
                           <button
                             onClick={() => toggleSaveIdea(idea.id || `idea-${idx}`)}
-                            className={`p-1 rounded transition-colors ${
-                              isSaved ? 'text-amber-400 bg-amber-500/10' : 'text-zinc-500 hover:text-zinc-300'
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isSaved
+                                ? 'text-[var(--warning-text)] bg-[var(--warning-bg)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                             }`}
                             title={isSaved ? 'Saved' : 'Save Idea'}
                           >
@@ -1077,51 +1051,48 @@ export const ContentAnalyzerView: React.FC = () => {
                           </button>
                         </div>
 
-                        {/* Hook */}
-                        <div className="p-2.5 rounded-lg bg-zinc-950/70 border border-white/[0.05] text-xs font-mono text-zinc-200">
-                          <span className="text-zinc-500 text-[10px] block mb-0.5">OPENING HOOK:</span>
+                        <div className="p-3 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] text-[var(--text-primary)]">
+                          <span className="text-[var(--text-muted)] text-[12px] font-medium block mb-0.5">Opening hook</span>
                           "{idea.hook}"
                         </div>
 
-                        {/* Angle & Why */}
-                        <div className="space-y-1.5 text-xs">
+                        <div className="space-y-1.5 text-[13px]">
                           <div>
-                            <span className="text-zinc-500">Angle: </span>
-                            <span className="text-zinc-300">{idea.coreAngle}</span>
+                            <span className="text-[var(--text-muted)]">Angle: </span>
+                            <span className="text-[var(--text-primary)]">{idea.coreAngle}</span>
                           </div>
                           <div>
-                            <span className="text-zinc-500">Why It Works: </span>
-                            <span className="text-zinc-400">{idea.whyThisAngleIsInteresting}</span>
+                            <span className="text-[var(--text-muted)]">Why it works: </span>
+                            <span className="text-[var(--text-secondary)]">{idea.whyThisAngleIsInteresting}</span>
                           </div>
                           {idea.trendConnection && (
-                            <div className="text-[11px] text-zinc-500">
+                            <div className="text-[12px] text-[var(--text-muted)]">
                               <span>Pattern: </span>
-                              <span className="text-zinc-400 font-mono">{idea.trendConnection}</span>
+                              <span className="text-[var(--text-secondary)] font-medium">{idea.trendConnection}</span>
                             </div>
                           )}
                         </div>
                       </div>
 
-                      {/* Footer Actions */}
-                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
-                        <span className="text-[10px] font-mono text-zinc-500 truncate max-w-[150px]">
+                      <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                        <span className="dg-badge dg-badge-neutral truncate max-w-[160px]">
                           {idea.suggestedFormat}
                         </span>
 
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => handleCopy(`${idea.title}\n\nHook: ${idea.hook}\nAngle: ${idea.coreAngle}`, `copy-idea-${idx}`)}
-                            className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-xs"
+                            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
                             title="Copy idea details"
                           >
-                            {copiedKey === `copy-idea-${idx}` ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedKey === `copy-idea-${idx}` ? <Check className="w-4 h-4 text-[var(--success-text)]" /> : <Copy className="w-4 h-4" />}
                           </button>
 
                           <button
                             onClick={() => handleSelectIdeaForScript(idea)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-medium text-xs transition-colors"
+                            className="dg-btn dg-btn-sm dg-btn-secondary"
                           >
-                            <FileCode className="w-3 h-3 text-zinc-400" />
+                            <FileCode className="w-3.5 h-3.5 text-[var(--accent)]" />
                             <span>Build Script</span>
                           </button>
                         </div>
@@ -1140,96 +1111,105 @@ export const ContentAnalyzerView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'script' && (
         <div className="space-y-6">
-          <div className="p-5 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+          <div className="dg-card p-5 sm:p-6 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">Short-Form Script Builder</h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Short-form script builder</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                 Generate production-ready video scripts calibrated for authentic spoken cadence and retention pattern interrupts.
               </p>
             </div>
 
-            <form onSubmit={handleBuildScript} className="space-y-3.5">
+            <form onSubmit={handleBuildScript} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-400 block mb-1">Idea Title</label>
+                  <label className="dg-label mb-1.5">Idea title</label>
                   <input
                     type="text"
                     placeholder="e.g. Why you should stop charging by the hour"
                     value={scriptTitle}
                     onChange={(e) => setScriptTitle(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                    className="dg-input"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-400 block mb-1">Core Angle / Thesis</label>
+                  <label className="dg-label mb-1.5">Core angle / thesis</label>
                   <input
                     type="text"
                     placeholder="e.g. Hourly billing incentivizes slow work instead of value"
                     value={scriptAngle}
                     onChange={(e) => setScriptAngle(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                    className="dg-input"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[11px] font-mono text-zinc-400 block mb-1">Opening Hook (Optional)</label>
+                <label className="dg-label mb-1.5">Opening hook (optional)</label>
                 <input
                   type="text"
                   placeholder="Leave blank to generate an optimized hook, or specify your own"
                   value={scriptHook}
                   onChange={(e) => setScriptHook(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-input"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-400 block mb-1">Target Duration</label>
-                  <select
-                    value={scriptDuration}
-                    onChange={(e) => setScriptDuration(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white focus:outline-hidden focus:border-zinc-500"
-                  >
-                    <option value="15 sec">15 seconds (~40 words)</option>
-                    <option value="30 sec">30 seconds (~75 words)</option>
-                    <option value="45 sec">45 seconds (~110 words)</option>
-                    <option value="60 sec">60 seconds (~150 words)</option>
-                  </select>
+                  <label className="dg-label mb-1.5">Target duration</label>
+                  <div className="relative">
+                    <select
+                      value={scriptDuration}
+                      onChange={(e) => setScriptDuration(e.target.value)}
+                      className="dg-select"
+                    >
+                      <option value="15 sec">15 seconds (~40 words)</option>
+                      <option value="30 sec">30 seconds (~75 words)</option>
+                      <option value="45 sec">45 seconds (~110 words)</option>
+                      <option value="60 sec">60 seconds (~150 words)</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-400 block mb-1">Tone</label>
-                  <select
-                    value={scriptTone}
-                    onChange={(e) => setScriptTone(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white focus:outline-hidden focus:border-zinc-500"
-                  >
-                    <option value="Direct & Educational">Direct & Educational</option>
-                    <option value="Contrarian & Sharp">Contrarian & Sharp</option>
-                    <option value="Casual & Authentic">Casual & Authentic</option>
-                    <option value="Storytelling & Breakdown">Storytelling & Breakdown</option>
-                    <option value="Authority & Expert">Authority & Expert</option>
-                  </select>
+                  <label className="dg-label mb-1.5">Tone</label>
+                  <div className="relative">
+                    <select
+                      value={scriptTone}
+                      onChange={(e) => setScriptTone(e.target.value)}
+                      className="dg-select"
+                    >
+                      <option value="Direct & Educational">Direct & Educational</option>
+                      <option value="Contrarian & Sharp">Contrarian & Sharp</option>
+                      <option value="Casual & Authentic">Casual & Authentic</option>
+                      <option value="Storytelling & Breakdown">Storytelling & Breakdown</option>
+                      <option value="Authority & Expert">Authority & Expert</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-400 block mb-1">Platform</label>
-                  <select
-                    value={platform}
-                    onChange={(e) => setPlatform(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white focus:outline-hidden focus:border-zinc-500"
-                  >
-                    <option value="Instagram Reels">Instagram Reels</option>
-                    <option value="YouTube Shorts">YouTube Shorts</option>
-                    <option value="TikTok">TikTok</option>
-                  </select>
+                  <label className="dg-label mb-1.5">Platform</label>
+                  <div className="relative">
+                    <select
+                      value={platform}
+                      onChange={(e) => setPlatform(e.target.value)}
+                      className="dg-select"
+                    >
+                      <option value="Instagram Reels">Instagram Reels</option>
+                      <option value="YouTube Shorts">YouTube Shorts</option>
+                      <option value="TikTok">TikTok</option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
 
               {scriptError && (
-                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{scriptError}</span>
                 </div>
@@ -1239,16 +1219,16 @@ export const ContentAnalyzerView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={scriptLoading || !scriptTitle.trim()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                  className="dg-btn dg-btn-primary"
                 >
                   {scriptLoading ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Writing Script...</span>
                     </>
                   ) : (
                     <>
-                      <FileCode className="w-3.5 h-3.5" />
+                      <FileCode className="w-4 h-4" />
                       <span>Build Script</span>
                     </>
                   )}
@@ -1257,14 +1237,13 @@ export const ContentAnalyzerView: React.FC = () => {
             </form>
           </div>
 
-          {/* Script Output */}
           {scriptResult && (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] flex items-center justify-between">
+              <div className="dg-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">{scriptResult.title}</div>
-                  <div className="text-xs font-mono text-zinc-400 mt-0.5">
-                    {scriptResult.platform} • {scriptResult.targetDuration} • ~{scriptResult.estimatedWordCount} words
+                  <div className="text-[16px] font-semibold text-[var(--text-primary)]">{scriptResult.title}</div>
+                  <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 tabular-nums">
+                    {scriptResult.platform} · {scriptResult.targetDuration} · ~{scriptResult.estimatedWordCount} words
                   </div>
                 </div>
 
@@ -1273,72 +1252,71 @@ export const ContentAnalyzerView: React.FC = () => {
                     const fullText = `[HOOK (${scriptResult.hook.timing})]\n${scriptResult.hook.scriptText}\nText on screen: ${scriptResult.hook.screenText}\n\n[SETUP (${scriptResult.setup.timing})]\n${scriptResult.setup.scriptText}\n\n[BODY]\n${scriptResult.mainContent.map((b) => `${b.scriptText}`).join('\n\n')}\n\n[PAYOFF (${scriptResult.payoff.timing})]\n${scriptResult.payoff.scriptText}\n\n[CTA (${scriptResult.cta.timing})]\n${scriptResult.cta.scriptText}`;
                     handleCopy(fullText, 'script-full');
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+                  className="dg-btn dg-btn-sm dg-btn-secondary shrink-0 self-start sm:self-auto"
                 >
-                  {copiedKey === 'script-full' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedKey === 'script-full' ? <Check className="w-3.5 h-3.5 text-[var(--success-text)]" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>Copy Full Script</span>
                 </button>
               </div>
 
-              {/* Script Timeline Breakdown */}
               <div className="space-y-3">
                 {/* Hook */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-amber-500/20 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-mono text-amber-300">
-                    <span>1. HOOK ({scriptResult.hook.timing})</span>
-                    <span className="text-[10px] text-zinc-500">First 1-3 seconds</span>
+                <div className="dg-card border-[var(--warning-border)] p-5 space-y-2.5">
+                  <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--warning-text)] tabular-nums">
+                    <span>1. Hook ({scriptResult.hook.timing})</span>
+                    <span className="text-[12px] font-normal text-[var(--text-muted)]">First 1–3 seconds</span>
                   </div>
-                  <div className="text-sm text-white font-mono leading-relaxed bg-zinc-950/60 p-3 rounded-lg border border-white/[0.04]">
+                  <div className="text-[14px] text-[var(--text-primary)] leading-relaxed bg-[var(--bg-surface-raised)] p-3.5 rounded-xl border border-[var(--border)]">
                     "{scriptResult.hook.scriptText}"
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1 text-zinc-400">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px] pt-1 text-[var(--text-secondary)]">
                     <div>
-                      <span className="text-zinc-500 font-mono text-[11px]">Screen Text: </span>
-                      <span className="text-zinc-300">{scriptResult.hook.screenText}</span>
+                      <span className="text-[var(--text-muted)] font-medium">Screen text: </span>
+                      <span>{scriptResult.hook.screenText}</span>
                     </div>
                     <div>
-                      <span className="text-zinc-500 font-mono text-[11px]">Visual: </span>
-                      <span className="text-zinc-300">{scriptResult.hook.visualNote}</span>
+                      <span className="text-[var(--text-muted)] font-medium">Visual: </span>
+                      <span>{scriptResult.hook.visualNote}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Setup */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-xs font-mono text-zinc-400">2. SETUP ({scriptResult.setup.timing})</div>
-                  <div className="text-xs text-zinc-200 leading-relaxed font-mono bg-zinc-950/40 p-3 rounded-lg border border-white/[0.04]">
+                <div className="dg-card p-5 space-y-2.5">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">2. Setup ({scriptResult.setup.timing})</div>
+                  <div className="text-[13px] text-[var(--text-primary)] leading-relaxed bg-[var(--bg-surface-raised)] p-3.5 rounded-xl border border-[var(--border)]">
                     {scriptResult.setup.scriptText}
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    <span className="text-zinc-500 font-mono text-[11px]">Visual Note: </span>
+                  <div className="text-[13px] text-[var(--text-secondary)]">
+                    <span className="text-[var(--text-muted)] font-medium">Visual note: </span>
                     {scriptResult.setup.visualNote}
                   </div>
                 </div>
 
                 {/* Main Content Beats */}
-                <div className="space-y-2">
-                  <div className="text-xs font-mono text-zinc-400 px-1">3. CORE CONTENT BEATS</div>
+                <div className="space-y-2.5">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)] px-1">3. Core content beats</div>
                   {scriptResult.mainContent.map((beat, idx) => (
-                    <div key={idx} className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                      <div className="flex items-center justify-between text-xs font-mono text-zinc-400">
+                    <div key={idx} className="dg-card p-5 space-y-2.5">
+                      <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--text-primary)]">
                         <span>Beat {idx + 1}: {beat.beat}</span>
                         {beat.patternInterrupt && (
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-amber-300">
+                          <span className="dg-badge dg-badge-warning">
                             Interrupt: {beat.patternInterrupt}
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-zinc-200 leading-relaxed font-mono bg-zinc-950/40 p-3 rounded-lg border border-white/[0.04]">
+                      <div className="text-[13px] text-[var(--text-primary)] leading-relaxed bg-[var(--bg-surface-raised)] p-3.5 rounded-xl border border-[var(--border)]">
                         {beat.scriptText}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-400">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px] text-[var(--text-secondary)]">
                         <div>
-                          <span className="text-zinc-500 font-mono text-[11px]">Screen Text: </span>
-                          <span className="text-zinc-300">{beat.screenText}</span>
+                          <span className="text-[var(--text-muted)] font-medium">Screen text: </span>
+                          <span>{beat.screenText}</span>
                         </div>
                         <div>
-                          <span className="text-zinc-500 font-mono text-[11px]">B-Roll / Action: </span>
-                          <span className="text-zinc-300">{beat.visualNote}</span>
+                          <span className="text-[var(--text-muted)] font-medium">B-roll / action: </span>
+                          <span>{beat.visualNote}</span>
                         </div>
                       </div>
                     </div>
@@ -1346,39 +1324,39 @@ export const ContentAnalyzerView: React.FC = () => {
                 </div>
 
                 {/* Payoff */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-xs font-mono text-emerald-400">4. PAYOFF ({scriptResult.payoff.timing})</div>
-                  <div className="text-xs text-zinc-200 leading-relaxed font-mono bg-zinc-950/40 p-3 rounded-lg border border-white/[0.04]">
+                <div className="dg-card p-5 space-y-2.5">
+                  <div className="text-[14px] font-semibold text-[var(--success-text)] tabular-nums">4. Payoff ({scriptResult.payoff.timing})</div>
+                  <div className="text-[13px] text-[var(--text-primary)] leading-relaxed bg-[var(--bg-surface-raised)] p-3.5 rounded-xl border border-[var(--border)]">
                     {scriptResult.payoff.scriptText}
                   </div>
                 </div>
 
                 {/* CTA */}
-                <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                  <div className="text-xs font-mono text-zinc-400">5. CALL TO ACTION ({scriptResult.cta.timing})</div>
-                  <div className="text-xs text-zinc-200 leading-relaxed font-mono bg-zinc-950/40 p-3 rounded-lg border border-white/[0.04]">
+                <div className="dg-card p-5 space-y-2.5">
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)] tabular-nums">5. Call to action ({scriptResult.cta.timing})</div>
+                  <div className="text-[13px] text-[var(--text-primary)] leading-relaxed bg-[var(--bg-surface-raised)] p-3.5 rounded-xl border border-[var(--border)]">
                     {scriptResult.cta.scriptText}
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    <span className="text-zinc-500 font-mono text-[11px]">CTA Overlay: </span>
+                  <div className="text-[13px] text-[var(--text-secondary)]">
+                    <span className="text-[var(--text-muted)] font-medium">CTA overlay: </span>
                     {scriptResult.cta.screenText}
                   </div>
                 </div>
 
                 {/* Production Notes & B-Roll */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                    <div className="text-xs font-semibold text-zinc-300">B-Roll & Visual Suggestions</div>
-                    <ul className="text-xs text-zinc-400 space-y-1 list-disc pl-4">
+                  <div className="dg-card p-5 space-y-2">
+                    <div className="text-[14px] font-semibold text-[var(--text-primary)]">B-roll &amp; visual suggestions</div>
+                    <ul className="text-[13px] text-[var(--text-secondary)] space-y-1 list-disc pl-4">
                       {scriptResult.bRollSuggestions.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                    <div className="text-xs font-semibold text-zinc-300">Editing & Pacing Notes</div>
-                    <ul className="text-xs text-zinc-400 space-y-1 list-disc pl-4">
+                  <div className="dg-card p-5 space-y-2">
+                    <div className="text-[14px] font-semibold text-[var(--text-primary)]">Editing &amp; pacing notes</div>
+                    <ul className="text-[13px] text-[var(--text-secondary)] space-y-1 list-disc pl-4">
                       {scriptResult.editingNotes.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -1396,28 +1374,28 @@ export const ContentAnalyzerView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'strategy' && (
         <div className="space-y-6">
-          <div className="p-5 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+          <div className="dg-card p-5 sm:p-6 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">Full-Spectrum Content Strategy & Next 10 Posts</h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Full-spectrum content strategy &amp; next 10 posts</h2>
+              <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                 Generates actionable content pillars, a customized mix formula, repeatable series concepts, and your next 10 distinct post blueprints.
               </p>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-[11px] font-mono text-zinc-400 block mb-1">Your Growth & Business Goals</label>
+                <label className="dg-label mb-1.5">Your growth &amp; business goals</label>
                 <textarea
                   rows={3}
                   value={strategyGoals}
                   onChange={(e) => setStrategyGoals(e.target.value)}
                   placeholder="e.g. Build authority in B2B SaaS, sign 5 client deals a month, establish brand partnership pipeline..."
-                  className="w-full p-3 rounded-lg bg-zinc-900/70 border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-hidden focus:border-zinc-500"
+                  className="dg-textarea"
                 />
               </div>
 
               {strategyError && (
-                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+                <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{strategyError}</span>
                 </div>
@@ -1428,16 +1406,16 @@ export const ContentAnalyzerView: React.FC = () => {
                   type="button"
                   onClick={handleGenerateStrategy}
                   disabled={strategyLoading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                  className="dg-btn dg-btn-primary"
                 >
                   {strategyLoading ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>Architecting Strategy...</span>
                     </>
                   ) : (
                     <>
-                      <Compass className="w-3.5 h-3.5" />
+                      <Compass className="w-4 h-4" />
                       <span>Generate Content Strategy</span>
                     </>
                   )}
@@ -1446,30 +1424,27 @@ export const ContentAnalyzerView: React.FC = () => {
             </div>
           </div>
 
-          {/* Strategy Output */}
           {strategyResult && (
             <div className="space-y-4">
-              {/* Summary */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-2">
-                <div className="text-xs font-semibold text-white font-mono uppercase tracking-wider">
-                  Strategic Positioning
+              <div className="dg-card p-5 space-y-2">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Strategic positioning
                 </div>
-                <p className="text-xs text-zinc-300 leading-relaxed">
+                <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
                   {strategyResult.summary}
                 </p>
               </div>
 
-              {/* Content Pillars */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Content Pillars
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Content pillars
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {strategyResult.contentPillars.map((pillar, idx) => (
-                    <div key={idx} className="p-3.5 rounded-xl bg-zinc-900/50 border border-white/[0.06] space-y-2">
-                      <div className="text-xs font-semibold text-white">{pillar.pillar}</div>
-                      <div className="text-[11px] text-zinc-400">{pillar.description}</div>
-                      <div className="text-[11px] text-emerald-400/90 pt-1 border-t border-white/[0.04]">
+                    <div key={idx} className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2">
+                      <div className="text-[14px] font-semibold text-[var(--text-primary)]">{pillar.pillar}</div>
+                      <div className="text-[13px] text-[var(--text-secondary)]">{pillar.description}</div>
+                      <div className="text-[12px] text-[var(--success-text)] font-medium pt-2 border-t border-[var(--border)]">
                         Target: {pillar.targetOutcome}
                       </div>
                     </div>
@@ -1477,40 +1452,38 @@ export const ContentAnalyzerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Recommended Content Mix */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Recommended Content Mix
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Recommended content mix
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   {strategyResult.contentMix.map((mix, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-zinc-900/40 border border-white/[0.04] space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-white">{mix.category}</span>
-                        <span className="text-xs font-mono font-bold text-amber-300">{mix.percentage}%</span>
+                    <div key={idx} className="p-3.5 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-[var(--text-primary)]">{mix.category}</span>
+                        <span className="dg-badge dg-badge-accent tabular-nums">{mix.percentage}%</span>
                       </div>
-                      <div className="text-[11px] text-zinc-400 leading-relaxed">{mix.strategicReason}</div>
+                      <div className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{mix.strategicReason}</div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Series Opportunities */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Repeatable Series Formats
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Repeatable series formats
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {strategyResult.seriesOpportunities.map((series, idx) => (
-                    <div key={idx} className="p-3.5 rounded-lg bg-zinc-900/50 border border-white/[0.06] space-y-1.5">
-                      <div className="text-xs font-semibold text-white flex items-center gap-2">
-                        <Film className="w-3.5 h-3.5 text-zinc-400" />
+                    <div key={idx} className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] space-y-2">
+                      <div className="text-[14px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                        <Film className="w-4 h-4 text-[var(--accent)]" />
                         <span>"{series.seriesTitle}"</span>
                       </div>
-                      <div className="text-xs text-zinc-400 font-mono bg-zinc-950/60 p-2 rounded">
+                      <div className="text-[13px] text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border)] p-2.5 rounded-lg">
                         Pattern: {series.recurringHookPattern}
                       </div>
-                      <div className="text-[11px] text-zinc-400">
+                      <div className="text-[12px] text-[var(--text-secondary)]">
                         {series.whyItWorksForAudience}
                       </div>
                     </div>
@@ -1518,35 +1491,34 @@ export const ContentAnalyzerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Next 10 Posts */}
-              <div className="p-4 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-3">
-                <div className="text-xs font-semibold text-zinc-300 font-mono uppercase tracking-wider">
-                  Your Next 10 Posts Blueprint
+              <div className="dg-card p-5 space-y-3">
+                <div className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Your next 10 posts blueprint
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {strategyResult.next10Posts.map((post) => (
                     <div
                       key={post.postNumber}
-                      className="p-3.5 rounded-lg bg-zinc-900/40 hover:bg-zinc-900/80 border border-white/[0.04] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      className="p-4 rounded-xl bg-[var(--bg-surface-raised)] hover:border-[var(--border-strong)] border border-[var(--border)] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-zinc-500 font-bold">#{post.postNumber}</span>
-                          <span className="font-semibold text-white">{post.topic}</span>
+                          <span className="text-[13px] font-semibold text-[var(--accent)] tabular-nums">#{post.postNumber}</span>
+                          <span className="text-[14px] font-semibold text-[var(--text-primary)]">{post.topic}</span>
                         </div>
-                        <div className="text-zinc-400">
-                          <span className="text-zinc-500">Angle: </span>
+                        <div className="text-[13px] text-[var(--text-secondary)]">
+                          <span className="text-[var(--text-muted)]">Angle: </span>
                           <span>{post.angle}</span>
                         </div>
-                        <div className="text-zinc-300 font-mono text-[11px]">
-                          <span className="text-zinc-500">Hook: </span>
+                        <div className="text-[13px] text-[var(--text-primary)]">
+                          <span className="text-[var(--text-muted)]">Hook: </span>
                           "{post.hook}"
                         </div>
                       </div>
 
-                      <div className="shrink-0 flex sm:flex-col items-start sm:items-end justify-between gap-1 text-[11px] font-mono text-zinc-400">
-                        <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{post.format}</span>
-                        <span className="text-zinc-500">{post.goal}</span>
+                      <div className="shrink-0 flex sm:flex-col items-start sm:items-end justify-between gap-1.5">
+                        <span className="dg-badge dg-badge-neutral">{post.format}</span>
+                        <span className="text-[12px] text-[var(--text-muted)]">{post.goal}</span>
                       </div>
                     </div>
                   ))}

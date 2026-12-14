@@ -14,7 +14,8 @@ import {
   Shield,
   AlertTriangle,
   FileCheck,
-  Sparkles
+  FileSearch,
+  ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useDeals } from '../contexts/DealsContext';
@@ -50,7 +51,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const navItems = [
     { label: 'Overview', href: '/app', icon: LayoutDashboard },
     { label: 'Deals', href: '/app/deals', icon: Briefcase, count: metrics.activeDealsCount },
-    { label: 'Content Analyzer', href: '/app/content-analyzer', icon: Sparkles },
+    { label: 'Content Analyzer', href: '/app/content-analyzer', icon: FileSearch },
     { label: 'Terms Checker', href: '/app/terms-checker', icon: FileCheck },
     { label: 'Payments', href: '/app/payments', icon: CreditCard, count: metrics.overdueCount, urgent: metrics.overdueCount > 0 },
     { label: 'Usage Rights', href: '/app/usage-rights', icon: Shield, count: metrics.usageExpiringCount },
@@ -63,23 +64,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     navigate('/login');
   };
 
-  const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Creator';
+  const displayName =
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.email?.split('@')[0] ||
+    'Creator';
 
   return (
-    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-64 bg-[#0d0f14] border-r border-white/[0.07] p-5 shrink-0 select-none">
+      <aside className="hidden md:flex flex-col w-64 bg-[var(--bg-surface)] border-r border-[var(--border)] p-5 shrink-0 select-none">
         {/* Brand */}
-        <div className="flex items-center justify-between gap-2 pb-6 border-b border-white/[0.06]">
-          <Link to="/" className="flex items-center gap-2.5 group text-zinc-100">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-zinc-800 border border-white/[0.1] text-zinc-200 group-hover:border-zinc-500 transition-colors">
-              <ShieldCheck className="w-4 h-4" strokeWidth={2.2} />
+        <div className="flex items-center justify-between gap-2 pb-5 border-b border-[var(--border)]">
+          <Link to="/" className="flex items-center gap-2.5 group text-[var(--text-primary)]">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]">
+              <ShieldCheck className="w-4 h-4" strokeWidth={2} />
             </div>
             <div>
-              <span className="font-semibold text-[15px] tracking-tight text-zinc-100 block leading-none">
+              <span className="font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)] block leading-none">
                 DealGuard
               </span>
-              <span className="text-[10px] font-mono text-zinc-500 mt-1 block">Creator Suite</span>
+              <span className="text-[12px] text-[var(--text-muted)] mt-1 block">
+                Creator workspace
+              </span>
             </div>
           </Link>
           <ThemeToggle />
@@ -90,10 +97,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           <button
             id="sidebar-add-deal-btn"
             onClick={() => setIsAddModalOpen(true)}
-            className="w-full py-2 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs flex items-center justify-center gap-2 transition-all shadow-sm active:scale-[0.98]"
+            className="dg-btn dg-btn-primary w-full"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Deal</span>
+            <Plus className="w-4 h-4" />
+            <span>Add deal</span>
           </button>
         </div>
 
@@ -110,23 +117,25 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               <Link
                 key={item.label}
                 to={item.href}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
                   isActive
-                    ? 'bg-zinc-800/90 text-white font-semibold'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-zinc-100' : 'text-zinc-400'}`} />
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  />
                   <span>{item.label}</span>
                 </div>
 
                 {item.count !== undefined && item.count > 0 && (
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                      item.urgent
-                        ? 'bg-rose-500/20 text-rose-300 font-semibold'
-                        : 'bg-zinc-800 text-zinc-400'
+                    className={`dg-badge tabular-nums ${
+                      item.urgent ? 'dg-badge-danger' : 'dg-badge-neutral'
                     }`}
                   >
                     {item.count}
@@ -137,14 +146,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           })}
         </nav>
 
-        {/* Supabase Connection status indicator */}
+        {/* Sandbox mode notice */}
         {!isConfigured && (
-          <div className="mb-4 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300">
-            <div className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <div className="mb-4 p-3 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)]">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>Sandbox mode</span>
             </div>
-            <p className="text-[10px] text-zinc-400 mt-1">
+            <p className="mt-1 opacity-90 leading-relaxed">
               Add Supabase keys to save permanently to Cloud Postgres.
             </p>
           </div>
@@ -154,19 +163,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <div className="mb-3">
           <Link
             to="/app/settings"
-            className="w-full flex items-center justify-between p-2 rounded-lg bg-zinc-900/60 hover:bg-zinc-900 border border-white/[0.06] hover:border-white/[0.1] transition-all group"
+            className="w-full flex items-center justify-between p-2.5 rounded-lg bg-[var(--bg-surface-raised)] hover:bg-[var(--bg-page)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors group"
           >
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  subscription?.status === 'TRIALING'
-                    ? 'bg-amber-400 animate-pulse'
-                    : subscription?.status === 'ACTIVE'
-                    ? 'bg-emerald-400'
-                    : 'bg-zinc-400'
-                }`}
-              />
-              <span className="text-[11px] font-medium text-zinc-300 group-hover:text-white">
+            <div className="flex items-center gap-2 min-w-0">
+              {subscription?.status === 'TRIALING' ? (
+                <Clock className="w-3.5 h-3.5 text-[var(--warning-text)] shrink-0" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--success-text)] shrink-0" />
+              )}
+              <span className="text-[12px] font-medium text-[var(--text-primary)] truncate tabular-nums">
                 {subscription?.status === 'TRIALING'
                   ? `Trial: ${trialDaysRemaining !== null ? `${trialDaysRemaining}d left` : '7d'}`
                   : subscription?.status === 'ACTIVE'
@@ -174,27 +179,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   : 'DealGuard'}
               </span>
             </div>
-            <span className="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-200">
-              {subscription?.status === 'TRIALING' ? 'Upgrade →' : 'Manage →'}
+            <span className="inline-flex items-center gap-0.5 text-[12px] font-medium text-[var(--accent)] shrink-0">
+              <span>{subscription?.status === 'TRIALING' ? 'Upgrade' : 'Manage'}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </Link>
         </div>
 
         {/* User Account / Footer */}
-        <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
+        <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
           <Link
             to="/app/settings"
             className="flex items-center gap-2.5 overflow-hidden group text-left"
           >
-            <div className="w-7 h-7 rounded-full bg-zinc-800 border border-white/[0.1] flex items-center justify-center text-zinc-300 group-hover:border-zinc-500 transition-colors">
-              <UserIcon className="w-3.5 h-3.5" />
+            <div className="w-8 h-8 rounded-full bg-[var(--bg-surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--text-secondary)] group-hover:border-[var(--border-strong)] transition-colors shrink-0">
+              <UserIcon className="w-4 h-4" />
             </div>
             <div className="overflow-hidden">
-              <span className="text-xs font-medium text-zinc-200 block truncate group-hover:text-white">
+              <span className="text-[13px] font-medium text-[var(--text-primary)] block truncate">
                 {displayName}
               </span>
-              <span className="text-[10px] font-mono text-zinc-500 block truncate">
-                {user?.email || 'Active Account'}
+              <span className="text-[12px] text-[var(--text-muted)] block truncate">
+                {user?.email || 'Active account'}
               </span>
             </div>
           </Link>
@@ -203,7 +209,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             id="sidebar-logout-btn"
             onClick={handleLogout}
             title="Log out"
-            className="p-1.5 rounded text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition-colors"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-bg)] transition-colors cursor-pointer shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -211,14 +217,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       </aside>
 
       {/* Mobile Header Bar */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#0d0f14] border-b border-white/[0.08]">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[var(--bg-surface)] border-b border-[var(--border)]">
         <button
           type="button"
           onClick={() => handleMobileNav('/')}
-          className="flex items-center gap-2 text-left"
+          className="flex items-center gap-2 text-left min-h-[44px]"
         >
-          <ShieldCheck className="w-4 h-4 text-zinc-200" />
-          <span className="font-semibold text-sm text-zinc-100">DealGuard</span>
+          <div className="w-7 h-7 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent)]">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <span className="font-semibold text-[15px] text-[var(--text-primary)]">DealGuard</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -229,17 +237,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
               setMobileMenuOpen(false);
               setIsAddModalOpen(true);
             }}
-            className="p-1.5 rounded-md bg-zinc-100 text-zinc-950 text-xs font-medium flex items-center gap-1 active:scale-95 transition-transform"
+            className="dg-btn dg-btn-primary dg-btn-sm min-h-[40px]"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Deal</span>
+            <Plus className="w-4 h-4" />
+            <span>Add deal</span>
           </button>
 
           <button
             type="button"
             aria-label={mobileMenuOpen ? 'Close mobile menu' : 'Open mobile menu'}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 focus:outline-none"
+            className="w-11 h-11 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] focus:outline-none"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -248,7 +256,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 top-[53px] z-40 bg-[#090a0d] border-b border-white/[0.1] p-4 flex flex-col justify-between animate-in fade-in duration-150">
+        <div className="md:hidden fixed inset-0 top-[69px] z-40 bg-[var(--bg-surface)] border-t border-[var(--border)] p-4 flex flex-col justify-between overflow-y-auto">
           <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -262,10 +270,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                   key={item.label}
                   type="button"
                   onClick={() => handleMobileNav(item.href)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  className={`w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[14px] font-medium transition-colors ${
                     isActive
-                      ? 'bg-zinc-800 text-white font-semibold'
-                      : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -273,7 +281,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                     <span>{item.label}</span>
                   </div>
                   {item.count !== undefined && item.count > 0 && (
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                    <span
+                      className={`dg-badge tabular-nums ${
+                        item.urgent ? 'dg-badge-danger' : 'dg-badge-neutral'
+                      }`}
+                    >
                       {item.count}
                     </span>
                   )}
@@ -282,16 +294,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             })}
           </nav>
 
-          <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
+          <div className="pt-4 mt-4 border-t border-[var(--border)] flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => handleMobileNav('/app/settings')}
-              className="text-left group cursor-pointer"
+              className="text-left group cursor-pointer min-h-[44px]"
             >
-              <span className="text-xs font-medium text-zinc-200 block group-hover:text-white transition-colors">
+              <span className="text-[13px] font-medium text-[var(--text-primary)] block">
                 {displayName}
               </span>
-              <span className="text-[11px] font-mono text-zinc-500 block truncate max-w-[200px]">
+              <span className="text-[12px] text-[var(--text-muted)] block truncate max-w-[200px]">
                 {user?.email}
               </span>
             </button>
@@ -302,7 +314,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                 setMobileMenuOpen(false);
                 await handleLogout();
               }}
-              className="px-3 py-1.5 rounded text-xs font-medium text-rose-300 bg-rose-500/10 border border-rose-500/20 active:scale-95 transition-transform"
+              className="dg-btn dg-btn-sm bg-[var(--danger-bg)] text-[var(--danger-text)] border border-[var(--danger-border)] min-h-[40px]"
             >
               Sign out
             </button>
@@ -311,7 +323,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto min-h-screen bg-[#090a0d] p-4 sm:p-7 md:p-9 max-w-6xl">
+      <main className="flex-1 overflow-y-auto min-h-screen bg-[var(--bg-page)] p-4 sm:p-7 md:p-9 max-w-6xl">
         {children}
       </main>
 

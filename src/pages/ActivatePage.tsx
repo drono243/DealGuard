@@ -3,14 +3,8 @@ import {
   ShieldCheck,
   Check,
   ArrowRight,
-  Clock,
-  CreditCard,
   AlertCircle,
   LogOut,
-  Sparkles,
-  Lock,
-  User,
-  ExternalLink,
   Mail,
   CheckCircle2,
   RefreshCw,
@@ -26,7 +20,6 @@ import { exportDealsAsCsv, exportDealsAsJson, triggerFileDownload } from '../lib
 export const ActivatePage: React.FC = () => {
   const {
     user,
-    loading: authLoading,
     signOut,
     isEmailVerified,
     resendVerificationEmail,
@@ -60,7 +53,6 @@ export const ActivatePage: React.FC = () => {
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [expiredLinkNotice, setExpiredLinkNotice] = useState<string | null>(null);
 
-  // Check URL parameters / hash for expired verification links
   useEffect(() => {
     try {
       const urlText = (window.location.hash || '') + (window.location.search || '');
@@ -76,7 +68,6 @@ export const ActivatePage: React.FC = () => {
     } catch {}
   }, []);
 
-  // If user already has an active subscription/trial, automatically route to dashboard
   useEffect(() => {
     if (isPremium && !subLoading) {
       navigate(getAndClearPostAuthRedirect());
@@ -111,14 +102,12 @@ export const ActivatePage: React.FC = () => {
     }
   };
 
-  // Determine if user has already used trial
   const hasUsedTrial = Boolean(
     subscription?.hasUsedTrial ||
     subscription?.status === 'EXPIRED' ||
     subscription?.status === 'PAST_DUE'
   );
 
-  // 1-Click Cardless Free Trial Start
   const handleStartCardlessTrial = async () => {
     setErrorMessage(null);
 
@@ -157,7 +146,6 @@ export const ActivatePage: React.FC = () => {
     }
   };
 
-  // Paid Subscription Upgrade (Razorpay Checkout) for users who already used their trial
   const handleUpgradeSubscription = async () => {
     setErrorMessage(null);
 
@@ -260,24 +248,20 @@ export const ActivatePage: React.FC = () => {
     'Cancel anytime with one click',
   ];
 
-  // Derive real status from subscription context / database state
   const rawStatus = subscription?.status || 'NO_SUBSCRIPTION';
   const isTrialActive = rawStatus === 'TRIALING';
   const isSubActive = rawStatus === 'ACTIVE';
 
   return (
-    <div className="min-h-screen bg-[#090a0d] text-[#e4e4e7] flex flex-col justify-between selection:bg-[#2d1b18] selection:text-[#ffedd5]">
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col justify-between">
       {/* Top Header */}
-      <header className="py-5 px-6 border-b border-white/[0.06] bg-[#090a0d]/80 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <Link
-            to="/"
-            className="flex items-center gap-2 group text-zinc-100 hover:text-white transition-colors"
-          >
-            <div className="w-6 h-6 rounded flex items-center justify-center bg-zinc-800/80 border border-white/[0.1] text-zinc-300 group-hover:border-zinc-500/50 transition-colors">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" strokeWidth={2.2} />
+      <header className="py-4 px-4 sm:px-6 border-b border-[var(--border)] bg-[var(--bg-surface)]">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-2.5 text-[var(--text-primary)]">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]">
+              <ShieldCheck className="w-4 h-4" strokeWidth={2} />
             </div>
-            <span className="font-semibold text-[15px] tracking-tight text-zinc-100">
+            <span className="font-semibold text-[15px] tracking-[-0.015em] text-[var(--text-primary)]">
               DealGuard
             </span>
           </Link>
@@ -286,29 +270,24 @@ export const ActivatePage: React.FC = () => {
             <ThemeToggle />
             {user ? (
               <>
-                <span className="text-xs font-mono text-zinc-400 hidden sm:inline">
+                <span className="text-[13px] text-[var(--text-muted)] hidden sm:inline">
                   {user.email}
                 </span>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 border border-white/[0.06] transition-colors"
+                  className="dg-btn dg-btn-secondary dg-btn-sm"
                 >
-                  <LogOut className="w-3 h-3" />
+                  <LogOut className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   <span>Sign out</span>
                 </button>
               </>
             ) : (
               <div className="flex items-center gap-2">
-                <Link
-                  to="/login"
-                  className="px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
-                >
+                <Link to="/login" className="dg-btn dg-btn-ghost dg-btn-sm">
                   Log in
                 </Link>
-                <Link
-                  to="/signup"
-                  className="px-3.5 py-1.5 rounded-md text-xs font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors"
-                >
+                <Link to="/signup" className="dg-btn dg-btn-primary dg-btn-sm">
                   Sign up
                 </Link>
               </div>
@@ -320,27 +299,26 @@ export const ActivatePage: React.FC = () => {
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6">
         <div className="w-full max-w-xl">
-          <div className="rounded-2xl bg-[#0f1118] border border-white/[0.1] p-6 sm:p-9 shadow-2xl relative">
-            
+          <div className="dg-card p-6 sm:p-9 relative">
             {/* REAL SUBSCRIPTION STATUS SECTION */}
             {user && (isTrialActive || isSubActive) ? (
               <div className="space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="dg-badge dg-badge-success">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>
                     {isTrialActive
                       ? 'Your 7-day free trial is active'
                       : 'Your subscription is active'}
                   </span>
-                </div>
+                </span>
 
                 <div>
-                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white leading-tight">
+                  <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
                     {isTrialActive
                       ? 'Your 7-day free trial is active'
                       : 'Your subscription is active'}
                   </h1>
-                  <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                  <p className="mt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed">
                     {isTrialActive
                       ? subscription?.subscriptionId
                         ? `You currently have full access to DealGuard. Your trial ends on ${
@@ -357,31 +335,31 @@ export const ActivatePage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="p-4 rounded-xl bg-zinc-900/60 border border-white/[0.06] space-y-2 text-xs">
-                  <div className="flex justify-between text-zinc-400">
-                    <span>Plan:</span>
-                    <span className="text-white font-medium">
+                <div className="p-4 rounded-xl bg-[var(--bg-page)] border border-[var(--border)] space-y-2.5 text-[13px]">
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>Plan</span>
+                    <span className="text-[var(--text-primary)] font-medium">
                       {subscription?.planName || 'DealGuard Pro'}
                     </span>
                   </div>
-                  <div className="flex justify-between text-zinc-400">
-                    <span>Status:</span>
-                    <span className="font-mono text-emerald-400 uppercase">
-                      {subscription?.status}
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>Status</span>
+                    <span className="dg-badge dg-badge-success capitalize">
+                      {subscription?.status?.toLowerCase()}
                     </span>
                   </div>
                   {subscription?.trialEnd && isTrialActive && (
-                    <div className="flex justify-between text-zinc-400">
-                      <span>Trial Ends (No Auto-Charge):</span>
-                      <span className="font-mono text-zinc-200">
+                    <div className="flex justify-between text-[var(--text-muted)]">
+                      <span>Trial ends (no auto-charge)</span>
+                      <span className="text-[var(--text-primary)] tabular-nums">
                         {new Date(subscription.trialEnd).toLocaleString()}
                       </span>
                     </div>
                   )}
                   {subscription?.currentPeriodEnd && (
-                    <div className="flex justify-between text-zinc-400">
-                      <span>Next Billing Date:</span>
-                      <span className="font-mono text-zinc-200">
+                    <div className="flex justify-between text-[var(--text-muted)]">
+                      <span>Next billing date</span>
+                      <span className="text-[var(--text-primary)] tabular-nums">
                         {new Date(subscription.currentPeriodEnd).toLocaleDateString()}
                       </span>
                     </div>
@@ -390,75 +368,72 @@ export const ActivatePage: React.FC = () => {
 
                 <div className="pt-2">
                   <button
+                    type="button"
                     onClick={() => navigate(getAndClearPostAuthRedirect())}
-                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-lg active:scale-[0.99]"
+                    className="dg-btn dg-btn-primary w-full"
                   >
                     <span>Open DealGuard Dashboard</span>
-                    <ArrowRight className="w-4 h-4 text-zinc-950" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             ) : !hasUsedTrial ? (
               /* CARDLESS 7-DAY FREE TRIAL FOR ELIGIBLE USERS */
               <div>
-                {/* Brand Badge */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
-                    <Sparkles className="w-3.5 h-3.5" />
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="dg-badge dg-badge-accent">
+                    <ShieldCheck className="w-3.5 h-3.5" />
                     <span>DealGuard Pro</span>
-                  </div>
-                  <span className="text-xs font-mono text-emerald-400 font-medium">
-                    No Credit Card Required
+                  </span>
+                  <span className="dg-badge dg-badge-success">
+                    No credit card required
                   </span>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white leading-tight">
+                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
                   Start your 7-day free trial
                 </h1>
 
-                <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                <p className="mt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed">
                   Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard. Full access for 7 days.
                 </p>
 
-                {/* Expired link notice if detected */}
                 {expiredLinkNotice && (
-                  <div className="mt-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-start gap-2.5">
+                  <div className="mt-4 p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[13px] flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-medium">Verification Link Notice</p>
-                      <p className="mt-0.5 text-amber-200/90 leading-relaxed">
+                      <p className="font-semibold">Verification link notice</p>
+                      <p className="mt-0.5 leading-relaxed opacity-95">
                         {expiredLinkNotice}
                       </p>
                     </div>
                   </div>
                 )}
 
-                {/* EMAIL VERIFICATION NOTICE FOR AUTHENTICATED UNVERIFIED USERS */}
                 {user && !isEmailVerified && (
-                  <div className="mt-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-3">
+                  <div className="mt-5 p-4 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] space-y-3">
                     <div className="flex items-start gap-3">
-                      <Mail className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <Mail className="w-5 h-5 shrink-0 mt-0.5" />
                       <div className="space-y-1 flex-1">
-                        <p className="text-sm font-semibold text-white">
+                        <p className="text-[14px] font-semibold">
                           Please check your email to verify your account before starting your trial.
                         </p>
-                        <p className="text-xs text-zinc-300 leading-relaxed">
+                        <p className="text-[13px] opacity-95 leading-relaxed">
                           We sent a verification link to{' '}
-                          <strong className="text-white font-mono">{user.email}</strong>.
-                          Please click the link in that email to activate your account.
+                          <strong className="font-semibold">{user.email}</strong>. Please click the link in that email to activate your account.
                         </p>
                       </div>
                     </div>
 
                     {resendSuccess && (
-                      <div className="p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                      <div className="p-3 rounded-lg bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         <span>Verification email resent! Please check your inbox and spam folder.</span>
                       </div>
                     )}
 
                     {resendError && (
-                      <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                      <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 shrink-0" />
                         <span>{resendError}</span>
                       </div>
@@ -469,16 +444,16 @@ export const ActivatePage: React.FC = () => {
                         type="button"
                         disabled={resendingEmail}
                         onClick={handleResendVerification}
-                        className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-medium text-xs border border-white/[0.1] transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                        className="dg-btn dg-btn-secondary dg-btn-sm"
                       >
                         {resendingEmail ? (
                           <>
-                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                            <div className="w-3.5 h-3.5 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
                             <span>Sending...</span>
                           </>
                         ) : (
                           <>
-                            <Mail className="w-3.5 h-3.5 text-zinc-300" />
+                            <Mail className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                             <span>Resend verification email</span>
                           </>
                         )}
@@ -488,54 +463,55 @@ export const ActivatePage: React.FC = () => {
                         type="button"
                         disabled={checkingStatus}
                         onClick={handleRefreshVerificationStatus}
-                        className="text-xs text-zinc-400 hover:text-white underline inline-flex items-center gap-1 disabled:opacity-50"
+                        className="text-[13px] font-medium underline underline-offset-2 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
-                        <RefreshCw className={`w-3 h-3 ${checkingStatus ? 'animate-spin' : ''}`} />
-                        <span>I've verified my email (Check status)</span>
+                        <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+                        <span>I've verified my email (check status)</span>
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* Error Banner */}
                 {errorMessage && (
-                  <div className="mt-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
+                  <div className="mt-5 p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-medium">Trial Notice</p>
-                      <p className="mt-0.5 text-rose-300/90 leading-relaxed">{errorMessage}</p>
+                      <p className="font-semibold">Trial Notice</p>
+                      <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
                     </div>
                   </div>
                 )}
 
                 {/* Free Trial Card */}
-                <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
-                  <div className="flex items-baseline justify-between">
+                <div className="mt-5 p-5 rounded-xl bg-[var(--bg-page)] border border-[var(--border)]">
+                  <div className="flex items-baseline justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-semibold text-white">
+                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
                         DealGuard Pro
                       </h3>
-                      <p className="text-xs text-zinc-400 mt-0.5">
-                        7-day unlimited trial • All features included
+                      <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                        7-day unlimited trial · All features included
                       </p>
                     </div>
-                    <div className="text-right">
-                      <div className="flex items-baseline justify-end gap-1">
-                        <span className="text-2xl sm:text-3xl font-semibold text-white font-mono">
+                    <div className="text-right shrink-0">
+                      <div className="flex items-baseline justify-end gap-1 tabular-nums">
+                        <span className="text-[28px] font-semibold text-[var(--text-primary)]">
                           ₹0
                         </span>
-                        <span className="text-xs text-emerald-400 font-mono">for 7 days</span>
+                        <span className="text-[13px] font-medium text-[var(--success-text)]">
+                          for 7 days
+                        </span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
+                      <span className="text-[12px] text-[var(--text-muted)] block mt-0.5 tabular-nums">
                         Then ₹399/mo or ₹3,599/yr only if you upgrade
                       </span>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-4 border-t border-white/[0.06] space-y-2.5 text-xs text-zinc-300">
+                  <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-2.5 text-[13px] text-[var(--text-secondary)]">
                     {trialFeatures.map((feature) => (
                       <div key={feature} className="flex items-center gap-2.5">
-                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />
                         <span>{feature}</span>
                       </div>
                     ))}
@@ -543,62 +519,57 @@ export const ActivatePage: React.FC = () => {
                 </div>
 
                 {/* Reassurance Card */}
-                <div className="mt-4 p-3.5 rounded-xl bg-emerald-500/[0.08] border border-emerald-500/20 text-xs text-emerald-200/90 space-y-1">
-                  <div className="flex items-center gap-2 font-medium text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Cardless Trial — No Payment Info Needed</span>
+                <div className="mt-4 p-4 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[13px] text-[var(--success-text)] space-y-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Cardless trial — no payment info needed</span>
                   </div>
-                  <p className="text-zinc-300/90 leading-relaxed text-[11px]">
+                  <p className="leading-relaxed text-[12px] opacity-90">
                     Experience DealGuard immediately. You won't be charged anything today, and no payment details are requested to get started.
                   </p>
                 </div>
 
-                {/* Unauthenticated notice: ONLY show if not signed in */}
                 {!user && (
-                  <div className="mt-4 p-3.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300 flex items-center justify-between">
+                  <div className="mt-4 p-3.5 rounded-xl bg-[var(--info-bg)] border border-[var(--info-border)] text-[13px] text-[var(--info-text)] flex items-center justify-between gap-3">
                     <span>Sign in or create an account to start your trial.</span>
-                    <Link
-                      to="/login"
-                      className="font-medium underline hover:text-white"
-                    >
-                      Sign in →
+                    <Link to="/login" className="font-semibold underline underline-offset-4 shrink-0">
+                      Sign in &rarr;
                     </Link>
                   </div>
                 )}
 
-                {/* Main Prominent Cardless CTA */}
                 <div className="mt-6">
                   <button
                     id="activate-start-trial-btn"
                     type="button"
                     onClick={handleStartCardlessTrial}
                     disabled={processing || Boolean(user && !isEmailVerified)}
-                    className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-[0.99] disabled:cursor-not-allowed ${
-                      phase === 'confirmed'
-                        ? 'bg-emerald-400 text-zinc-950 font-bold'
-                        : 'bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-60'
+                    className={`dg-btn w-full ${
+                      phase === 'confirmed' ? 'bg-[var(--success-text)] text-white' : 'dg-btn-primary'
                     }`}
                   >
                     {processing ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
                         <span>
-                          {phase === 'confirmed' ? 'Trial Activated! Opening DealGuard...' : 'Activating Free Trial...'}
+                          {phase === 'confirmed'
+                            ? 'Trial Activated! Opening DealGuard...'
+                            : 'Activating Free Trial...'}
                         </span>
                       </>
                     ) : (
                       <>
-                        <span>Start 7-Day Free Trial</span>
-                        <ArrowRight className="w-4 h-4 text-zinc-950" />
+                        <span>Start 7-day free trial</span>
+                        <ArrowRight className="w-4 h-4" />
                       </>
                     )}
                   </button>
 
-                  <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
+                  <div className="flex items-center justify-center gap-3 text-[12px] text-[var(--text-muted)] mt-3">
                     <span>Instant activation</span>
-                    <span>•</span>
+                    <span>·</span>
                     <span>No credit card needed</span>
-                    <span>•</span>
+                    <span>·</span>
                     <span>Cancel anytime</span>
                   </div>
                 </div>
@@ -606,29 +577,28 @@ export const ActivatePage: React.FC = () => {
             ) : (
               /* PAID SUBSCRIPTION UPGRADE FOR USERS WHO ALREADY USED TRIAL */
               <div>
-                {/* Brand Badge */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
-                    <Sparkles className="w-3.5 h-3.5" />
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="dg-badge dg-badge-accent">
+                    <ShieldCheck className="w-3.5 h-3.5" />
                     <span>DealGuard Pro</span>
-                  </div>
-                  <span className="text-xs font-mono text-zinc-400">
-                    Paid Subscription
+                  </span>
+                  <span className="text-[12px] text-[var(--text-muted)]">
+                    Paid subscription
                   </span>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white leading-tight">
+                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
                   Upgrade to DealGuard Pro
                 </h1>
 
-                <p className="mt-2 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                <p className="mt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed">
                   Your 7-day free trial has expired. Subscribe to keep full access to your deals, overdue follow-ups, and AI analyzers.
                 </p>
 
                 {/* Safe Data & Export Banner */}
-                <div className="mt-4 p-3.5 rounded-xl bg-zinc-900/80 border border-white/[0.08] text-xs text-zinc-300 space-y-2.5">
+                <div className="mt-4 p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] text-[var(--text-secondary)] space-y-3">
                   <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--success-text)] shrink-0 mt-0.5" />
                     <span>
                       Your deals, notes, and history remain safely saved. You can export your records anytime—even without upgrading.
                     </span>
@@ -644,9 +614,9 @@ export const ActivatePage: React.FC = () => {
                             'text/csv;charset=utf-8;'
                           )
                         }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors"
+                        className="dg-btn dg-btn-secondary dg-btn-sm tabular-nums"
                       >
-                        <Download className="w-3 h-3" />
+                        <Download className="w-3.5 h-3.5" />
                         <span>Export CSV ({deals.length})</span>
                       </button>
                       <button
@@ -658,9 +628,9 @@ export const ActivatePage: React.FC = () => {
                             'application/json'
                           )
                         }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors"
+                        className="dg-btn dg-btn-secondary dg-btn-sm"
                       >
-                        <Download className="w-3 h-3" />
+                        <Download className="w-3.5 h-3.5" />
                         <span>Export JSON</span>
                       </button>
                     </div>
@@ -668,14 +638,14 @@ export const ActivatePage: React.FC = () => {
                 </div>
 
                 {/* Plan Toggle (Monthly / Yearly) */}
-                <div className="mt-5 p-1 rounded-xl bg-zinc-900/90 border border-white/[0.08] grid grid-cols-2 gap-1 text-xs">
+                <div className="mt-5 p-1 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] grid grid-cols-2 gap-1 text-[13px]">
                   <button
                     type="button"
                     onClick={() => setBillingCycle('monthly')}
-                    className={`py-2 px-3 rounded-lg font-medium transition-all ${
+                    className={`py-2 px-3 rounded-lg font-medium transition-colors cursor-pointer tabular-nums ${
                       billingCycle === 'monthly'
-                        ? 'bg-zinc-800 text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Monthly (₹399/mo)
@@ -683,64 +653,63 @@ export const ActivatePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setBillingCycle('yearly')}
-                    className={`py-2 px-3 rounded-lg font-medium transition-all flex items-center justify-center gap-1.5 ${
+                    className={`py-2 px-3 rounded-lg font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
                       billingCycle === 'yearly'
-                        ? 'bg-zinc-800 text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <span>Yearly (₹3,599/yr)</span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 font-mono">
+                    <span className="dg-badge dg-badge-success">
                       Save 25%
                     </span>
                   </button>
                 </div>
 
-                {/* Error Banner */}
                 {errorMessage && (
-                  <div className="mt-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
+                  <div className="mt-5 p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-medium">Subscription Notice</p>
-                      <p className="mt-0.5 text-rose-300/90 leading-relaxed">{errorMessage}</p>
+                      <p className="font-semibold">Subscription Notice</p>
+                      <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
                     </div>
                   </div>
                 )}
 
                 {/* Paid Pricing Card */}
-                <div className="mt-5 p-5 rounded-xl bg-zinc-900/60 border border-white/[0.06]">
-                  <div className="flex items-baseline justify-between">
+                <div className="mt-5 p-5 rounded-xl bg-[var(--bg-page)] border border-[var(--border)]">
+                  <div className="flex items-baseline justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-semibold text-white">
+                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
                         {billingCycle === 'monthly'
                           ? 'DealGuard Pro (Monthly)'
                           : 'DealGuard Pro (Yearly)'}
                       </h3>
-                      <p className="text-xs text-zinc-400 mt-0.5">
+                      <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
                         {billingCycle === 'monthly'
                           ? 'Monthly recurring creator plan'
-                          : 'Annual creator plan • Billed once yearly'}
+                          : 'Annual creator plan · Billed once yearly'}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0 tabular-nums">
                       <div className="flex items-baseline justify-end gap-1">
-                        <span className="text-2xl sm:text-3xl font-semibold text-white font-mono">
+                        <span className="text-[28px] font-semibold text-[var(--text-primary)]">
                           {billingCycle === 'monthly' ? '₹399' : '₹3,599'}
                         </span>
-                        <span className="text-xs text-zinc-400 font-mono">
+                        <span className="text-[13px] text-[var(--text-muted)]">
                           {billingCycle === 'monthly' ? '/mo' : '/yr'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-400 block mt-0.5">
+                      <span className="text-[12px] text-[var(--text-muted)] block mt-0.5">
                         Billed via Razorpay
                       </span>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-4 border-t border-white/[0.06] space-y-2.5 text-xs text-zinc-300">
+                  <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-2.5 text-[13px] text-[var(--text-secondary)]">
                     {paidFeatures.map((feature) => (
                       <div key={feature} className="flex items-center gap-2.5">
-                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />
                         <span>{feature}</span>
                       </div>
                     ))}
@@ -748,8 +717,8 @@ export const ActivatePage: React.FC = () => {
                 </div>
 
                 {/* Pre-checkout ₹5 Verification Disclosure */}
-                <div className="mt-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200/90 leading-relaxed">
-                  <strong className="text-amber-300">Important Mandate Verification Disclosure:</strong> When setting up a recurring subscription mandate via Razorpay (Card or UPI), your bank may place a temporary <strong>₹5 verification authorization hold</strong>, which is automatically reversed/refunded per bank and Razorpay processing rules.
+                <div className="mt-4 p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] leading-relaxed">
+                  <strong className="font-semibold">Important mandate verification disclosure:</strong> When setting up a recurring subscription mandate via Razorpay (Card or UPI), your bank may place a temporary <strong className="font-semibold">₹5 verification authorization hold</strong>, which is automatically reversed/refunded per bank and Razorpay processing rules.
                 </div>
 
                 {/* Paid Upgrade CTA */}
@@ -759,15 +728,13 @@ export const ActivatePage: React.FC = () => {
                     type="button"
                     onClick={handleUpgradeSubscription}
                     disabled={processing}
-                    className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold transition-all shadow-lg active:scale-[0.99] disabled:cursor-not-allowed ${
-                      phase === 'confirmed'
-                        ? 'bg-emerald-400 text-zinc-950 font-bold'
-                        : 'bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-60'
+                    className={`dg-btn w-full ${
+                      phase === 'confirmed' ? 'bg-[var(--success-text)] text-white' : 'dg-btn-primary'
                     }`}
                   >
                     {processing ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin shrink-0" />
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
                         <span>
                           {phase === 'initiating' && 'Opening Razorpay Checkout...'}
                           {phase === 'checkout' && 'Processing Payment...'}
@@ -779,17 +746,19 @@ export const ActivatePage: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <span>Authorize &amp; Subscribe ({billingCycle === 'monthly' ? '₹399/mo' : '₹3,599/yr'})</span>
-                        <ArrowRight className="w-4 h-4 text-zinc-950" />
+                        <span className="tabular-nums">
+                          Authorize &amp; Subscribe ({billingCycle === 'monthly' ? '₹399/mo' : '₹3,599/yr'})
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
                       </>
                     )}
                   </button>
 
-                  <div className="flex items-center justify-center gap-3 text-[11px] text-zinc-500 font-mono mt-3">
+                  <div className="flex items-center justify-center gap-3 text-[12px] text-[var(--text-muted)] mt-3">
                     <span>Secure payment via Razorpay</span>
-                    <span>•</span>
+                    <span>·</span>
                     <span>1-click cancel in Settings</span>
-                    <span>•</span>
+                    <span>·</span>
                     <span>Export anytime</span>
                   </div>
                 </div>
@@ -800,10 +769,9 @@ export const ActivatePage: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="py-6 px-6 border-t border-white/[0.06] text-center text-xs text-zinc-500 font-mono">
-        DealGuard © {new Date().getFullYear()} • Secure Brand Deal Management • Razorpay Subscriptions
+      <footer className="py-6 px-6 border-t border-[var(--border)] bg-[var(--bg-surface)] text-center text-[12px] text-[var(--text-muted)]">
+        DealGuard © {new Date().getFullYear()} · Secure brand deal management · Razorpay subscriptions
       </footer>
     </div>
   );
 };
-

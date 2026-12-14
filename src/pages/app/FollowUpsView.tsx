@@ -6,6 +6,9 @@ import {
   Mail,
   Copy,
   X,
+  AlertTriangle,
+  Calendar,
+  ChevronDown,
 } from 'lucide-react';
 import { useDeals } from '../../contexts/DealsContext';
 import { useRouter } from '../../contexts/RouterContext';
@@ -103,14 +106,14 @@ export const FollowUpsView: React.FC = () => {
     const cfg = deal.reminder_config;
     if (!cfg) return null;
     return (
-      <div className="text-[11px] text-zinc-500 mt-1 flex flex-wrap items-center gap-2">
+      <div className="text-[12px] text-[var(--text-muted)] mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span>{REMINDER_DELIVERY_LABELS[cfg.deliveryMethod]}</span>
-        <span>•</span>
+        <span>·</span>
         <span>{REMINDER_FREQUENCY_LABELS[cfg.frequency]}</span>
         {cfg.lastPreparedAt && (
           <>
-            <span>•</span>
-            <span className="text-emerald-400/90">
+            <span>·</span>
+            <span className="text-[var(--success-text)] font-medium tabular-nums">
               Draft prepared {new Date(cfg.lastPreparedAt).toLocaleDateString()}
             </span>
           </>
@@ -120,51 +123,51 @@ export const FollowUpsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
+    <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Brand Follow-Ups & Reminder Queue
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] leading-[1.2] text-[var(--text-primary)]">
+          Brand follow-ups & reminder queue
         </h1>
-        <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+        <p className="text-[14px] text-[var(--text-secondary)] mt-1">
           Track scheduled check-ins and prepare polite email or DM drafts in one click. You decide when and what to send.
         </p>
       </div>
 
       {/* Metrics Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-5 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-1">
-          <div className="text-xs font-mono uppercase tracking-wider text-blue-400">
-            Due Today
+        <div className="dg-card p-5 space-y-1.5">
+          <div className="text-[13px] font-medium text-[var(--accent)]">
+            Due today
           </div>
-          <div className="text-2xl font-semibold text-blue-400 font-mono">
+          <div className="text-[24px] font-semibold text-[var(--accent)] tabular-nums">
             {todayFollowUps.length}
           </div>
-          <div className="text-xs text-zinc-400">
+          <div className="text-[12px] text-[var(--text-muted)]">
             Check-ins scheduled for today
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-1">
-          <div className="text-xs font-mono uppercase tracking-wider text-rose-400">
-            Overdue Follow-ups
+        <div className="dg-card p-5 space-y-1.5">
+          <div className="text-[13px] font-medium text-[var(--danger-text)]">
+            Overdue follow-ups
           </div>
-          <div className="text-2xl font-semibold text-rose-400 font-mono">
+          <div className="text-[24px] font-semibold text-[var(--danger-text)] tabular-nums">
             {overdueFollowUps.length}
           </div>
-          <div className="text-xs text-zinc-400">
+          <div className="text-[12px] text-[var(--text-muted)]">
             Follow-up dates past schedule
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#0d0f14] border border-white/[0.08] space-y-1">
-          <div className="text-xs font-mono uppercase tracking-wider text-zinc-400">
-            Scheduled Upcoming
+        <div className="dg-card p-5 space-y-1.5">
+          <div className="text-[13px] font-medium text-[var(--text-secondary)]">
+            Scheduled upcoming
           </div>
-          <div className="text-2xl font-semibold text-zinc-200 font-mono">
+          <div className="text-[24px] font-semibold text-[var(--text-primary)] tabular-nums">
             {upcomingFollowUps.length}
           </div>
-          <div className="text-xs text-zinc-400">
+          <div className="text-[12px] text-[var(--text-muted)]">
             Reminders queued for upcoming dates
           </div>
         </div>
@@ -172,20 +175,21 @@ export const FollowUpsView: React.FC = () => {
 
       {/* Content */}
       {loading ? (
-        <div className="p-12 text-center rounded-xl bg-[#0d0f14] border border-white/[0.06]">
-          <div className="w-5 h-5 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-zinc-400 font-mono mt-3">Loading follow-ups...</p>
+        <div className="dg-card p-6 space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="dg-skeleton h-16 w-full" />
+          ))}
         </div>
       ) : followUpDeals.length === 0 ? (
-        <div className="p-10 sm:p-14 text-center rounded-2xl bg-[#0d0f14] border border-white/[0.08] space-y-4 max-w-lg mx-auto">
-          <div className="w-12 h-12 rounded-full bg-zinc-800/80 border border-white/[0.1] flex items-center justify-center text-zinc-300 mx-auto">
+        <div className="dg-card p-10 sm:p-12 text-center space-y-4 max-w-lg mx-auto">
+          <div className="w-11 h-11 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent)] mx-auto">
             <Clock className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base sm:text-lg font-semibold text-white">
+            <h3 className="text-[18px] font-semibold text-[var(--text-primary)]">
               No follow-ups scheduled.
             </h3>
-            <p className="text-xs sm:text-sm text-zinc-400">
+            <p className="text-[14px] text-[var(--text-secondary)]">
               Set follow-up dates and preferred delivery channels on your brand deals to prepare drafts here automatically.
             </p>
           </div>
@@ -196,41 +200,39 @@ export const FollowUpsView: React.FC = () => {
           {overdueFollowUps.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-rose-500" />
-                <h2 className="text-sm font-mono uppercase tracking-wider font-semibold text-rose-300">
-                  Overdue Follow-ups ({overdueFollowUps.length})
+                <AlertTriangle className="w-4 h-4 text-[var(--danger-text)]" />
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)] tabular-nums">
+                  Overdue follow-ups ({overdueFollowUps.length})
                 </h2>
               </div>
 
-              <div className="rounded-xl bg-[#0d0f14] border border-rose-500/20 divide-y divide-white/[0.05] overflow-hidden shadow-lg">
+              <div className="dg-card border-[var(--danger-border)] divide-y divide-[var(--border)] overflow-hidden">
                 {overdueFollowUps.map((deal) => {
                   const effective = computeEffectiveDealStage(deal, todayStr);
                   return (
                     <div
                       key={deal.id}
                       onClick={() => navigate(`/app/deals/${deal.id}`)}
-                      className="p-4 hover:bg-rose-500/5 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm"
+                      className="p-4 sm:p-5 hover:bg-[var(--danger-bg)]/35 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-zinc-100">{deal.brand_name}</span>
-                          <span className="font-mono text-zinc-300">{formatCurrency(deal.deal_amount)}</span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                            {effective.label}
-                          </span>
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="font-semibold text-[15px] text-[var(--text-primary)]">{deal.brand_name}</span>
+                          <span className="text-[14px] font-medium text-[var(--text-secondary)] tabular-nums">{formatCurrency(deal.deal_amount)}</span>
+                          <span className="dg-badge dg-badge-neutral">{effective.label}</span>
                         </div>
-                        <div className="text-[11px] text-zinc-400 mt-1">
-                          Follow-up due: <span className="font-mono text-rose-300 font-semibold">{deal.follow_up_date}</span>
-                          {deal.deliverables ? ` • ${deal.deliverables}` : ''}
+                        <div className="text-[12px] text-[var(--text-muted)] mt-1 tabular-nums">
+                          Follow-up due <span className="text-[var(--danger-text)] font-medium">{deal.follow_up_date}</span>
+                          {deal.deliverables ? ` · ${deal.deliverables}` : ''}
                         </div>
                         {renderReminderMeta(deal)}
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-center">
+                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                         <button
                           type="button"
                           onClick={(e) => openDraftModal(e, deal)}
-                          className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                          className="dg-btn dg-btn-sm dg-btn-secondary"
                         >
                           <Mail className="w-3.5 h-3.5" />
                           <span>Prepare draft</span>
@@ -238,12 +240,12 @@ export const FollowUpsView: React.FC = () => {
                         <button
                           onClick={(e) => handleMarkDone(e, deal.id)}
                           disabled={markingId === deal.id}
-                          className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-white/[0.08] text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                          className="dg-btn dg-btn-sm dg-btn-secondary"
                         >
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-[var(--success-text)]" />
                           <span>Mark done</span>
                         </button>
-                        <ChevronRight className="w-4 h-4 text-zinc-500" />
+                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
                       </div>
                     </div>
                   );
@@ -255,46 +257,44 @@ export const FollowUpsView: React.FC = () => {
           {/* 2. TODAY FOLLOW-UPS */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-blue-400" />
-              <h2 className="text-sm font-mono uppercase tracking-wider font-semibold text-blue-300">
-                Follow Up Today ({todayFollowUps.length})
+              <Clock className="w-4 h-4 text-[var(--accent)]" />
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)] tabular-nums">
+                Follow up today ({todayFollowUps.length})
               </h2>
             </div>
 
             {todayFollowUps.length === 0 ? (
-              <div className="p-6 rounded-xl bg-[#0d0f14] border border-white/[0.06] text-center text-xs text-zinc-400 font-mono">
+              <div className="dg-card p-6 text-center text-[13px] text-[var(--text-muted)]">
                 No conversations scheduled for today.
               </div>
             ) : (
-              <div className="rounded-xl bg-[#0d0f14] border border-blue-500/20 divide-y divide-white/[0.05] overflow-hidden shadow-lg">
+              <div className="dg-card border-[var(--accent-border)] divide-y divide-[var(--border)] overflow-hidden">
                 {todayFollowUps.map((deal) => {
                   const effective = computeEffectiveDealStage(deal, todayStr);
                   return (
                     <div
                       key={deal.id}
                       onClick={() => navigate(`/app/deals/${deal.id}`)}
-                      className="p-4 hover:bg-blue-500/5 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm"
+                      className="p-4 sm:p-5 hover:bg-[var(--accent-soft)]/50 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-zinc-100">{deal.brand_name}</span>
-                          <span className="font-mono text-zinc-300">{formatCurrency(deal.deal_amount)}</span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                            {effective.label}
-                          </span>
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="font-semibold text-[15px] text-[var(--text-primary)]">{deal.brand_name}</span>
+                          <span className="text-[14px] font-medium text-[var(--text-secondary)] tabular-nums">{formatCurrency(deal.deal_amount)}</span>
+                          <span className="dg-badge dg-badge-neutral">{effective.label}</span>
                         </div>
-                        <div className="text-[11px] text-zinc-400 mt-1">
-                          Scheduled for: <span className="font-mono text-blue-300 font-semibold">Today</span>
-                          {deal.deliverables ? ` • ${deal.deliverables}` : ''}
+                        <div className="text-[12px] text-[var(--text-muted)] mt-1">
+                          Scheduled for <span className="text-[var(--accent)] font-medium">Today</span>
+                          {deal.deliverables ? ` · ${deal.deliverables}` : ''}
                         </div>
                         {renderReminderMeta(deal)}
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-center">
+                      <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                         <button
                           type="button"
                           onClick={(e) => openDraftModal(e, deal)}
-                          className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                          className="dg-btn dg-btn-sm dg-btn-secondary"
                         >
                           <Mail className="w-3.5 h-3.5" />
                           <span>Prepare draft</span>
@@ -302,12 +302,12 @@ export const FollowUpsView: React.FC = () => {
                         <button
                           onClick={(e) => handleMarkDone(e, deal.id)}
                           disabled={markingId === deal.id}
-                          className="px-3 py-1 rounded bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/20 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                          className="dg-btn dg-btn-sm dg-btn-primary"
                         >
-                          <Check className="w-3.5 h-3.5 text-blue-400" />
+                          <Check className="w-3.5 h-3.5" />
                           <span>Mark done</span>
                         </button>
-                        <ChevronRight className="w-4 h-4 text-zinc-500" />
+                        <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
                       </div>
                     </div>
                   );
@@ -320,35 +320,35 @@ export const FollowUpsView: React.FC = () => {
           {upcomingFollowUps.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-zinc-400" />
-                <h2 className="text-sm font-mono uppercase tracking-wider font-semibold text-zinc-300">
-                  Upcoming Follow-ups ({upcomingFollowUps.length})
+                <Calendar className="w-4 h-4 text-[var(--text-muted)]" />
+                <h2 className="text-[16px] font-semibold text-[var(--text-primary)] tabular-nums">
+                  Upcoming follow-ups ({upcomingFollowUps.length})
                 </h2>
               </div>
 
-              <div className="rounded-xl bg-[#0d0f14] border border-white/[0.08] divide-y divide-white/[0.05] overflow-hidden">
+              <div className="dg-card divide-y divide-[var(--border)] overflow-hidden">
                 {upcomingFollowUps.map((deal) => (
                   <div
                     key={deal.id}
                     onClick={() => navigate(`/app/deals/${deal.id}`)}
-                    className="p-4 hover:bg-zinc-900/40 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm"
+                    className="p-4 sm:p-5 hover:bg-[var(--bg-surface-raised)]/55 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-zinc-100">{deal.brand_name}</span>
-                        <span className="font-mono text-zinc-300">{formatCurrency(deal.deal_amount)}</span>
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="font-semibold text-[15px] text-[var(--text-primary)]">{deal.brand_name}</span>
+                        <span className="text-[14px] text-[var(--text-secondary)] tabular-nums">{formatCurrency(deal.deal_amount)}</span>
                       </div>
-                      <div className="text-[11px] text-zinc-400 mt-1 font-mono">
-                        Scheduled for: <span className="text-zinc-200">{deal.follow_up_date}</span>
+                      <div className="text-[12px] text-[var(--text-muted)] mt-1 tabular-nums">
+                        Scheduled for <span className="text-[var(--text-secondary)] font-medium">{deal.follow_up_date}</span>
                       </div>
                       {renderReminderMeta(deal)}
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                       <button
                         type="button"
                         onClick={(e) => openDraftModal(e, deal)}
-                        className="px-3 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-white/[0.08] text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                        className="dg-btn dg-btn-sm dg-btn-secondary"
                       >
                         <Mail className="w-3.5 h-3.5" />
                         <span>Prepare draft</span>
@@ -356,11 +356,11 @@ export const FollowUpsView: React.FC = () => {
                       <button
                         onClick={(e) => handleMarkDone(e, deal.id)}
                         disabled={markingId === deal.id}
-                        className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-medium transition-colors"
+                        className="dg-btn dg-btn-sm dg-btn-secondary"
                       >
                         Mark done
                       </button>
-                      <ChevronRight className="w-4 h-4 text-zinc-500" />
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
                     </div>
                   </div>
                 ))}
@@ -372,44 +372,49 @@ export const FollowUpsView: React.FC = () => {
 
       {/* Follow-Up Draft Composer Modal */}
       {draftDeal && activeDraft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-[#0e1017] border border-white/[0.1] rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="dg-modal-panel w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-white">
-                  Follow-Up Draft — {draftDeal.brand_name}
+                <h3 className="text-[18px] font-semibold text-[var(--text-primary)]">
+                  Follow-up draft — {draftDeal.brand_name}
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
                   Copy into your email or DM client and mark prepared to keep your deal timeline accurate.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDraftDeal(null)}
-                className="p-1 text-zinc-400 hover:text-white"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <select
-                value={templateType}
-                onChange={(e) => setTemplateType(e.target.value as typeof templateType)}
-                className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-white/[0.08] text-zinc-200 text-xs focus:outline-none"
-              >
-                <option value="payment_nudge">Polite Payment Nudge</option>
-                <option value="overdue_escalation">Overdue Invoice Follow-Up</option>
-                <option value="usage_renewal">Usage License Renewal</option>
-                <option value="deliverable_checkin">Deliverable Check-in</option>
-              </select>
+              <div className="relative">
+                <select
+                  value={templateType}
+                  onChange={(e) => setTemplateType(e.target.value as typeof templateType)}
+                  className="dg-select h-9 text-[13px]"
+                >
+                  <option value="payment_nudge">Polite Payment Nudge</option>
+                  <option value="overdue_escalation">Overdue Invoice Follow-Up</option>
+                  <option value="usage_renewal">Usage License Renewal</option>
+                  <option value="deliverable_checkin">Deliverable Check-in</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
 
-              <div className="inline-flex rounded-lg bg-zinc-900 border border-white/[0.08] p-0.5 text-xs">
+              <div className="inline-flex rounded-lg bg-[var(--bg-surface-raised)] border border-[var(--border)] p-0.5 text-[12px]">
                 <button
                   type="button"
                   onClick={() => setDraftChannel('email')}
-                  className={`px-3 py-1 rounded-md cursor-pointer ${
-                    draftChannel === 'email' ? 'bg-zinc-800 text-white font-medium' : 'text-zinc-400'
+                  className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    draftChannel === 'email'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Email
@@ -417,8 +422,10 @@ export const FollowUpsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDraftChannel('dm')}
-                  className={`px-3 py-1 rounded-md cursor-pointer ${
-                    draftChannel === 'dm' ? 'bg-zinc-800 text-white font-medium' : 'text-zinc-400'
+                  className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    draftChannel === 'dm'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   WhatsApp / DM
@@ -426,38 +433,38 @@ export const FollowUpsView: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl bg-zinc-950 border border-white/[0.08] p-4 space-y-2.5 text-xs">
+            <div className="rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] p-4 space-y-2.5">
               {draftChannel === 'email' && (
-                <div className="font-mono text-zinc-200 border-b border-white/[0.06] pb-2">
-                  <span className="text-zinc-500">Subject:</span> {activeDraft.subject}
+                <div className="text-[13px] font-medium text-[var(--text-primary)] border-b border-[var(--border)] pb-2.5">
+                  <span className="text-[var(--text-muted)] mr-1.5">Subject:</span> {activeDraft.subject}
                 </div>
               )}
-              <pre className="text-zinc-300 whitespace-pre-wrap font-sans leading-relaxed">
+              <pre className="text-[13px] text-[var(--text-secondary)] whitespace-pre-wrap font-sans leading-relaxed">
                 {activeDraft.body}
               </pre>
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setDraftDeal(null)}
-                className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white"
+                className="dg-btn dg-btn-secondary"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={handleCopyAndMarkPrepared}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer"
+                className="dg-btn dg-btn-primary"
               >
                 {copiedDraft ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <Check className="w-4 h-4" />
                     <span>Copied & Logged!</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-4 h-4" />
                     <span>Copy & Mark Draft Prepared</span>
                   </>
                 )}

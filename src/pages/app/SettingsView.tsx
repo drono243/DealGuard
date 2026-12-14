@@ -210,53 +210,53 @@ export const SettingsView: React.FC = () => {
   const isYearlyPlan = (subscription?.amount || 399) >= 3000;
 
   return (
-    <div className="space-y-6 max-w-2xl animate-in fade-in duration-200">
+    <div className="space-y-6 max-w-2xl pb-12">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Account Settings
+        <h1 className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] leading-[1.2] text-[var(--text-primary)]">
+          Account settings
         </h1>
-        <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+        <p className="text-[14px] text-[var(--text-secondary)] mt-1">
           Manage your creator profile, billing preferences, data exports, and account lifecycle.
         </p>
       </div>
 
       {successMessage && (
-        <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-2">
+        <div className="p-3.5 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+        <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {/* Subscription & Plan Card */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-5">
-        <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
+      <div className="dg-card p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-zinc-800 border border-white/[0.08] flex items-center justify-center text-zinc-200">
+            <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent)]">
               <CreditCard className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">Subscription &amp; Plan</h2>
-              <p className="text-xs text-zinc-400">DealGuard Pro billing, trial terms, and instant cancellation</p>
+              <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Subscription &amp; Plan</h2>
+              <p className="text-[12px] text-[var(--text-muted)]">DealGuard Pro billing, trial terms, and instant cancellation</p>
             </div>
           </div>
 
           <div>
             {subscription?.cancelAtPeriodEnd && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800 text-amber-300 border border-amber-500/25">
-                <Clock className="w-3 h-3" />
+              <span className="dg-badge dg-badge-warning">
+                <Clock className="w-3.5 h-3.5" />
                 <span>Cancellation Scheduled</span>
               </span>
             )}
             {!subscription?.cancelAtPeriodEnd && isTrialActive && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                <Clock className="w-3 h-3" />
+              <span className="dg-badge dg-badge-warning tabular-nums">
+                <Clock className="w-3.5 h-3.5" />
                 <span>
                   {trialDaysRemaining !== null
                     ? `Trial ends in ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'}`
@@ -265,24 +265,24 @@ export const SettingsView: React.FC = () => {
               </span>
             )}
             {!subscription?.cancelAtPeriodEnd && isPaidActive && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                <CheckCircle2 className="w-3 h-3" />
+              <span className="dg-badge dg-badge-success">
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Active Pro</span>
               </span>
             )}
             {isPastDue && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-rose-500/10 text-rose-300 border border-rose-500/20">
-                <AlertCircle className="w-3 h-3" />
+              <span className="dg-badge dg-badge-danger">
+                <AlertCircle className="w-3.5 h-3.5" />
                 <span>Payment Attention</span>
               </span>
             )}
             {isCancelled && !subscription?.isPremium && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800 text-zinc-400 border border-white/[0.08]">
+              <span className="dg-badge dg-badge-neutral">
                 <span>Cancelled</span>
               </span>
             )}
             {!isTrialActive && !isPaidActive && !isPastDue && !isCancelled && !subscription?.cancelAtPeriodEnd && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-zinc-800/80 text-zinc-400 border border-white/[0.06]">
+              <span className="dg-badge dg-badge-neutral">
                 <span>No Active Plan</span>
               </span>
             )}
@@ -290,40 +290,40 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {subSuccessMsg && (
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{subSuccessMsg}</span>
           </div>
         )}
 
         {subActionError && (
-          <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{subActionError}</span>
           </div>
         )}
 
         {/* Plan Overview */}
-        <div className="p-4 rounded-xl bg-zinc-900/50 border border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-base font-semibold text-white">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-[16px] font-semibold text-[var(--text-primary)]">
                 {subscription?.planName || 'DealGuard Pro'}
               </span>
-              <span className="text-xs font-mono text-zinc-400">
+              <span className="text-[13px] text-[var(--text-secondary)] tabular-nums">
                 {isTrialActive && !subscription?.subscriptionId
-                  ? '₹0 trial • Pro ₹399/mo or ₹3,599/yr'
+                  ? '₹0 trial · Pro ₹399/mo or ₹3,599/yr'
                   : isYearlyPlan
                   ? '₹3,599 / year'
                   : '₹399 / month'}
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+            <p className="text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed">
               Cardless 7-day trial with ₹0 charged and zero automatic renewal. Choose Monthly (₹399/mo) or Annual (₹3,599/yr) only when ready to upgrade.
             </p>
 
             {isTrialActive && subscription?.trialEnd && !subscription?.cancelAtPeriodEnd && (
-              <p className="text-xs text-amber-300/90 font-mono mt-2 flex items-center gap-1.5">
+              <p className="text-[12px] text-[var(--warning-text)] font-medium mt-2 flex items-center gap-1.5 tabular-nums">
                 <Clock className="w-3.5 h-3.5" />
                 <span>
                   {subscription?.subscriptionId
@@ -334,14 +334,14 @@ export const SettingsView: React.FC = () => {
             )}
 
             {isPaidActive && subscription?.currentPeriodEnd && !subscription?.cancelAtPeriodEnd && (
-              <p className="text-xs text-zinc-400 font-mono mt-2">
+              <p className="text-[12px] text-[var(--text-muted)] mt-2 tabular-nums">
                 Next renewal date: {formatDate(subscription.currentPeriodEnd)}
               </p>
             )}
 
             {subscription?.cancelAtPeriodEnd && (
-              <div className="mt-2.5 p-2.5 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-start gap-2">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <div className="mt-2.5 p-3 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] flex items-start gap-2 tabular-nums">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
                   Your DealGuard Pro features stay active until{' '}
                   {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Renewal is disabled; afterward your deal records remain exportable below.
@@ -350,7 +350,7 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
-          <div className="shrink-0 flex items-center gap-3 flex-wrap">
+          <div className="shrink-0 flex items-center gap-2.5 flex-wrap">
             {!isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd && (
               <>
                 {!subscription?.hasUsedTrial ? (
@@ -358,19 +358,19 @@ export const SettingsView: React.FC = () => {
                     id="start-trial-settings-btn"
                     onClick={handleStartTrial}
                     disabled={subProcessing || subLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm disabled:opacity-50"
+                    className="dg-btn dg-btn-primary"
                   >
                     <span>{subProcessing ? 'Activating trial...' : 'Start 7-Day Free Trial'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 ) : (
                   <button
                     id="upgrade-sub-settings-btn"
                     onClick={() => setIsUpgradeModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm"
+                    className="dg-btn dg-btn-primary"
                   >
                     <span>Upgrade to Pro</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 )}
               </>
@@ -380,7 +380,7 @@ export const SettingsView: React.FC = () => {
               <button
                 id="upgrade-trial-btn"
                 onClick={() => setIsUpgradeModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-950 bg-white hover:bg-zinc-200 transition-colors shadow-sm"
+                className="dg-btn dg-btn-sm dg-btn-primary"
               >
                 <span>Upgrade to Pro</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -392,66 +392,64 @@ export const SettingsView: React.FC = () => {
                 id="cancel-sub-btn"
                 onClick={() => setShowCancelModal(true)}
                 disabled={subProcessing || subLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 border border-white/[0.08] hover:border-rose-500/20 transition-colors disabled:opacity-50"
+                className="dg-btn dg-btn-sm dg-btn-secondary hover:text-[var(--danger-text)] hover:border-[var(--danger-border)]"
               >
                 <span>{isTrialActive ? 'Cancel trial' : 'Cancel subscription'}</span>
               </button>
             )}
 
             {subscription?.cancelAtPeriodEnd && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 bg-zinc-800/60 border border-white/[0.08]">
-                <span>Cancellation scheduled</span>
-              </span>
+              <span className="dg-badge dg-badge-neutral">Cancellation scheduled</span>
             )}
           </div>
         </div>
 
         {/* Post-cancellation & timing clarity */}
-        <div className="p-3.5 rounded-xl bg-zinc-900/40 border border-white/[0.06] text-[11px] text-zinc-400 space-y-1.5 leading-relaxed">
+        <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)]/60 border border-[var(--border)] text-[12px] text-[var(--text-secondary)] space-y-1.5 leading-relaxed">
           <p>
-            <strong className="text-zinc-200">Instant vs. Email Cancellation:</strong> Using the cancel button above stops future Razorpay renewals immediately. Email cancellation requests sent to support can take up to 24 business hours to process, so send email requests at least 24–48 hours before renewal.
+            <strong className="text-[var(--text-primary)] font-semibold">Instant vs. Email Cancellation:</strong> Using the cancel button above stops future Razorpay renewals immediately. Email cancellation requests sent to support can take up to 24 business hours to process, so send email requests at least 24–48 hours before renewal.
           </p>
           <p>
-            <strong className="text-zinc-200">Post-Cancellation Data Access:</strong> You retain full workspace access until your paid or trial end date. After access ends, no deals are deleted—you can continue exporting your records as CSV or JSON anytime from this page or the renewal screen.
+            <strong className="text-[var(--text-primary)] font-semibold">Post-Cancellation Data Access:</strong> You retain full workspace access until your paid or trial end date. After access ends, no deals are deleted—you can continue exporting your records as CSV or JSON anytime from this page or the renewal screen.
           </p>
         </div>
 
         {/* Feature inclusions */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-400 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[13px] text-[var(--text-secondary)] pt-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
+            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
             <span>Payment visibility &amp; follow-up drafts</span>
           </div>
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
+            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
             <span>Content usage rights expiry tracking</span>
           </div>
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
+            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
             <span>Contract clause comparison &amp; deal import</span>
           </div>
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
+            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
             <span>CSV &amp; JSON data portability anytime</span>
           </div>
         </div>
       </div>
 
       {/* Data Export Card */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-4">
+      <div className="dg-card p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-white">Export Your Deal Records</h2>
-            <p className="text-xs text-zinc-400 mt-1">
+            <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">Export your deal records</h2>
+            <p className="text-[13px] text-[var(--text-secondary)] mt-1 tabular-nums">
               Download all {deals.length} tracked brand deal{deals.length === 1 ? '' : 's'}, payment dates, usage licenses, and activity logs.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               id="export-csv-btn"
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
+              className="dg-btn dg-btn-sm dg-btn-secondary"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export CSV</span>
@@ -460,7 +458,7 @@ export const SettingsView: React.FC = () => {
               id="export-json-btn"
               type="button"
               onClick={handleExportJson}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
+              className="dg-btn dg-btn-sm dg-btn-secondary"
             >
               <FileJson className="w-3.5 h-3.5" />
               <span>Export JSON</span>
@@ -470,10 +468,10 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Profile Card */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-white/[0.08] shadow-xl space-y-6">
+      <div className="dg-card p-6 space-y-6">
         <form onSubmit={handleUpdate} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label className="dg-label mb-1.5">
               Creator / Business Name
             </label>
             <div className="relative">
@@ -482,14 +480,14 @@ export const SettingsView: React.FC = () => {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Jane Doe"
-                className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/90 border border-white/[0.1] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400 font-medium"
+                className="dg-input pr-10 font-medium"
               />
-              <User className="w-4 h-4 text-zinc-500 absolute right-3 top-3 pointer-events-none" />
+              <User className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label className="dg-label mb-1.5">
               Email Address
             </label>
             <div className="relative">
@@ -497,41 +495,41 @@ export const SettingsView: React.FC = () => {
                 type="email"
                 disabled
                 value={user?.email || ''}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900/40 border border-white/[0.06] text-sm text-zinc-400 cursor-not-allowed font-mono"
+                className="dg-input pr-10"
               />
-              <Mail className="w-4 h-4 text-zinc-600 absolute right-3 top-3 pointer-events-none" />
+              <Mail className="w-4 h-4 text-[var(--text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
-            <p className="text-[11px] text-zinc-500 mt-1">
+            <p className="dg-helper mt-1.5">
               Your email is linked to your authentication account.
             </p>
           </div>
 
-          <div className="pt-3 flex items-center justify-end">
+          <div className="pt-2 flex items-center justify-end">
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs transition-all shadow active:scale-[0.98] disabled:opacity-50"
+              className="dg-btn dg-btn-primary"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-4 h-4" />
               <span>{saving ? 'Saving...' : 'Update name'}</span>
             </button>
           </div>
         </form>
 
         {/* Sign Out Card */}
-        <div className="pt-6 border-t border-white/[0.06] flex items-center justify-between">
+        <div className="pt-6 border-t border-[var(--border)] flex items-center justify-between gap-4">
           <div>
-            <span className="text-xs sm:text-sm font-medium text-zinc-200 block">
+            <span className="text-[14px] font-medium text-[var(--text-primary)] block">
               Sign out of DealGuard
             </span>
-            <span className="text-[11px] text-zinc-500 block">
+            <span className="text-[12px] text-[var(--text-muted)] block">
               Clear your session from this browser.
             </span>
           </div>
 
           <button
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-white/[0.1] transition-colors"
+            className="dg-btn dg-btn-sm dg-btn-secondary shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign out</span>
@@ -540,11 +538,11 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Danger Zone: Self-Service Account Deletion */}
-      <div className="p-6 rounded-2xl bg-[#0d0f14] border border-rose-500/20 shadow-xl space-y-4">
+      <div className="dg-card border-[var(--danger-border)] p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-rose-300">Danger Zone • Delete Account Permanently</h2>
-            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+            <h2 className="text-[16px] font-semibold text-[var(--danger-text)]">Danger zone — Delete account permanently</h2>
+            <p className="text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed">
               Immediately cancel any active recurring subscription, permanently delete all deals, profile data, and your login account. Export your data first—this cannot be undone.
             </p>
           </div>
@@ -556,7 +554,7 @@ export const SettingsView: React.FC = () => {
               setDeleteError(null);
               setShowDeleteModal(true);
             }}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 transition-colors"
+            className="dg-btn dg-btn-sm shrink-0 bg-[var(--danger-bg)] text-[var(--danger-text)] border border-[var(--danger-border)] hover:opacity-90"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>Delete Account</span>
@@ -570,23 +568,23 @@ export const SettingsView: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="cancel-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
         >
-          <div className="w-full max-w-md p-6 rounded-2xl bg-[#0e1017] border border-white/[0.1] shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-400">
+          <div className="dg-modal-panel w-full max-w-md p-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)] space-y-4">
+            <div className="flex items-center gap-2 text-[var(--danger-text)]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h3 id="cancel-modal-title" className="text-base font-semibold text-white">Cancel Subscription?</h3>
+              <h3 id="cancel-modal-title" className="text-[18px] font-semibold text-[var(--text-primary)]">Cancel subscription?</h3>
             </div>
 
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+            <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed tabular-nums">
               Your DealGuard access will remain active until the end of your current {isTrialActive ? 'trial' : 'billing'} period ({formatDate(subscription?.currentPeriodEnd || subscription?.trialEnd)}). Renewal stops immediately and your deal records remain exportable afterward.
             </p>
 
-            <div className="pt-3 flex items-center justify-end gap-3">
+            <div className="pt-2 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/80 hover:bg-zinc-800 border border-white/[0.06] transition-colors"
+                className="dg-btn dg-btn-secondary"
               >
                 Keep Subscription
               </button>
@@ -594,7 +592,7 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 onClick={handleConfirmCancel}
                 disabled={subProcessing}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium text-rose-200 bg-rose-600 hover:bg-rose-500 transition-colors disabled:opacity-50"
+                className="dg-btn bg-[var(--danger-text)] text-white hover:opacity-90"
               >
                 {subProcessing ? 'Cancelling...' : 'Confirm Cancellation'}
               </button>
@@ -609,26 +607,26 @@ export const SettingsView: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-account-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
         >
           <form
             onSubmit={handleConfirmDeleteAccount}
-            className="w-full max-w-md p-6 rounded-2xl bg-[#0e1017] border border-rose-500/25 shadow-2xl space-y-4"
+            className="dg-modal-panel w-full max-w-md p-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--danger-border)] space-y-4"
           >
-            <div className="flex items-center gap-2 text-rose-400">
+            <div className="flex items-center gap-2 text-[var(--danger-text)]">
               <Trash2 className="w-5 h-5 shrink-0" />
-              <h3 id="delete-account-modal-title" className="text-base font-semibold text-white">
-                Permanently Delete Account?
+              <h3 id="delete-account-modal-title" className="text-[18px] font-semibold text-[var(--text-primary)]">
+                Permanently delete account?
               </h3>
             </div>
 
-            <p className="text-xs text-zinc-300 leading-relaxed">
+            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed tabular-nums">
               This will permanently remove your DealGuard profile, all {deals.length} deal record{deals.length === 1 ? '' : 's'}, and cancel any active Razorpay subscription immediately. Export a CSV or JSON backup first if you want to keep your records.
             </p>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Type <span className="font-mono text-rose-300">DELETE</span> to confirm
+              <label className="dg-label mb-1.5">
+                Type <span className="font-semibold text-[var(--danger-text)]">DELETE</span> to confirm
               </label>
               <input
                 id="confirm-delete-account-input"
@@ -636,22 +634,22 @@ export const SettingsView: React.FC = () => {
                 value={deleteConfirmInput}
                 onChange={(e) => setDeleteConfirmInput(e.target.value)}
                 placeholder="DELETE"
-                className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-900 border border-white/[0.1] text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-rose-400"
+                className="dg-input"
               />
             </div>
 
             {deleteError && (
-              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
+              <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[12px]">
                 {deleteError}
               </div>
             )}
 
-            <div className="pt-2 flex items-center justify-end gap-3">
+            <div className="pt-2 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(false)}
                 disabled={deletingAccount}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-zinc-800/80 hover:bg-zinc-800 border border-white/[0.06] transition-colors"
+                className="dg-btn dg-btn-secondary"
               >
                 Keep Account
               </button>
@@ -659,7 +657,7 @@ export const SettingsView: React.FC = () => {
                 id="confirm-delete-account-btn"
                 type="submit"
                 disabled={deletingAccount || deleteConfirmInput.trim() !== 'DELETE'}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors disabled:opacity-50"
+                className="dg-btn bg-[var(--danger-text)] text-white hover:opacity-90"
               >
                 {deletingAccount ? 'Deleting Account...' : 'Delete Permanently'}
               </button>
