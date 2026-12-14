@@ -46,7 +46,7 @@ export function isGeminiConfigured(): boolean {
 
 export function redactGeminiSecrets(message: string): string {
   return String(message || '')
-    .replace(/AIza[a-zA-Z0-9_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/AIza[a-zA-Z0-9_-]{10,}|AQ\.[a-zA-Z0-9_.-]{10,}/g, '[REDACTED_KEY]')
     .replace(/[a-zA-Z0-9_-]{35,}/g, '[REDACTED_TOKEN]');
 }
 

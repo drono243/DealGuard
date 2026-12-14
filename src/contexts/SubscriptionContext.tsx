@@ -225,13 +225,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       if (!createRes.ok) {
-        const technicalError = createData?.details || createData?.error || 'Failed to initiate subscription upgrade';
-        if (
-          technicalError.includes('API credentials') ||
-          technicalError.includes('Plan ID is missing')
-        ) {
-          throw new Error('Payment gateway configuration is incomplete on the server. Please try again later.');
-        }
+        const technicalError = createData?.details || createData?.error || 'Failed to initiate subscription upgrade.';
         throw new Error(technicalError);
       }
 
@@ -241,8 +235,12 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAZORPAY_KEY_ID) ||
         '';
 
+      if (!subscriptionId) {
+        throw new Error('Unable to initialize a Razorpay subscription ID. Please try again.');
+      }
+
       if (!keyId) {
-        throw new Error('Payment gateway key is not available. Please verify configuration.');
+        throw new Error('Razorpay public key (RAZORPAY_KEY_ID) is missing on the server.');
       }
 
       // 2. Open Razorpay Checkout modal for user to pay
@@ -277,7 +275,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       if (!verifyRes.ok) {
-        throw new Error(verifyData?.error || 'Payment signature verification failed.');
+        throw new Error(verifyData?.details || verifyData?.error || 'Payment signature verification failed.');
       }
 
       // 4. Verification confirmed by backend!

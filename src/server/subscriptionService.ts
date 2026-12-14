@@ -14,6 +14,7 @@ import {
   verifyWebhookSignature,
   getRazorpayConfig,
   getPlanDetailsForCycle,
+  RazorpayApiError,
   RazorpaySubscriptionResponse,
 } from './razorpayClient.js';
 import type { SubscriptionAccessState, SubscriptionStatusResponse, DbSubscription } from '../types.js';
@@ -299,11 +300,85 @@ interface AppMetaTrialRecord {
   cancel_at_period_end: boolean;
 }
 
+interface AppMetaPaidRecord {
+  status: 'created' | 'authenticated' | 'trialing' | 'active' | 'pending' | 'past_due' | 'halted' | 'cancelled' | 'completed' | 'expired';
+  razorpay_subscription_id: string;
+  razorpay_plan_id: string | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  updated_at?: string;
+}
+
+interface AppMetaPendingRzpRecord {
+  subscription_id: string;
+  plan_id: string;
+  updated_at: string;
+}
+
 function hasAdminUserApi(db: any): boolean {
   return (
     typeof db?.auth?.admin?.getUserById === 'function' &&
     typeof db?.auth?.admin?.updateUserById === 'function'
   );
+}
+
+function formatAppMetaPaidStatus(
+  paidSub: AppMetaPaidRecord | null | undefined,
+  rzpCfg: { yearlyPlanId?: string }
+): SubscriptionStatusResponse | null {
+  if (!paidSub || !paidSub.razorpay_subscription_id) return null;
+
+  const now = new Date();
+  const periodEnd = paidSub.current_period_end ? new Date(paidSub.current_period_end) : null;
+  const isYearlyPlan = Boolean(rzpCfg.yearlyPlanId && paidSub.razorpay_plan_id === rzpCfg.yearlyPlanId);
+  const planName = isYearlyPlan ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro (Monthly)';
+  const amount = isYearlyPlan ? 3599 : 399;
+
+  let computedState: SubscriptionAccessState = 'NO_SUBSCRIPTION';
+  let isPremium = false;
+
+  switch (paidSub.status) {
+    case 'active':
+      computedState = 'ACTIVE';
+      isPremium = true;
+      if (paidSub.cancel_at_period_end && periodEnd && now > periodEnd) {
+        computedState = 'CANCELLED';
+        isPremium = false;
+      }
+      break;
+    case 'cancelled':
+      computedState = 'CANCELLED';
+      isPremium = Boolean(paidSub.cancel_at_period_end && periodEnd && now < periodEnd);
+      break;
+    case 'pending':
+    case 'past_due':
+    case 'halted':
+      computedState = 'PAST_DUE';
+      isPremium = false;
+      break;
+    case 'completed':
+    case 'expired':
+      computedState = 'EXPIRED';
+      isPremium = false;
+      break;
+    case 'created':
+    default:
+      return null;
+  }
+
+  return {
+    status: computedState,
+    rawStatus: paidSub.status,
+    isPremium,
+    trialEnd: null,
+    currentPeriodEnd: paidSub.current_period_end,
+    cancelAtPeriodEnd: Boolean(paidSub.cancel_at_period_end),
+    subscriptionId: paidSub.razorpay_subscription_id,
+    planName,
+    amount,
+    hasUsedTrial: true,
+  };
 }
 
 function formatAppMetaTrialStatus(
@@ -357,15 +432,28 @@ function formatAppMetaTrialStatus(
   };
 }
 
+function resolveAppMetaSubscriptionStatus(
+  appMeta: Record<string, any> | null | undefined,
+  rzpCfg: { yearlyPlanId?: string }
+): SubscriptionStatusResponse {
+  const meta = appMeta || {};
+  const paidSub = meta.paid_subscription as AppMetaPaidRecord | undefined;
+  const paidStatus = formatAppMetaPaidStatus(paidSub, rzpCfg);
+  if (paidStatus && (paidStatus.isPremium || paidStatus.status !== 'NO_SUBSCRIPTION')) {
+    return paidStatus;
+  }
+  const metaTrial = meta.cardless_trial as AppMetaTrialRecord | undefined;
+  const hasUsed = Boolean(meta.has_used_trial || metaTrial?.trial_end || paidSub?.razorpay_subscription_id);
+  return formatAppMetaTrialStatus(metaTrial, hasUsed);
+}
+
 async function getAppMetaTrialStatus(db: any, userId: string): Promise<SubscriptionStatusResponse | null> {
   if (!hasAdminUserApi(db)) return null;
   try {
     const { data, error } = await db.auth.admin.getUserById(userId);
     if (error || !data?.user) return null;
-    const appMeta = data.user.app_metadata || {};
-    const metaTrial = appMeta.cardless_trial as AppMetaTrialRecord | undefined;
-    const hasUsed = Boolean(appMeta.has_used_trial || metaTrial?.trial_end);
-    return formatAppMetaTrialStatus(metaTrial, hasUsed);
+    const rzpCfg = activeDeps.getRazorpayConfig();
+    return resolveAppMetaSubscriptionStatus(data.user.app_metadata, rzpCfg);
   } catch {
     return null;
   }
@@ -799,26 +887,105 @@ export async function createPaidSubscription(
   }
 
   const run = async () => {
-    const planInfo = activeDeps.getPlanDetailsForCycle(cycle);
-    const rzpConfig = activeDeps.getRazorpayConfig();
+    let planInfo;
+    let rzpConfig;
+    try {
+      planInfo = activeDeps.getPlanDetailsForCycle(cycle);
+      rzpConfig = activeDeps.getRazorpayConfig();
+    } catch (cfgErr: any) {
+      if (cfgErr instanceof RazorpayApiError) {
+        throw new SubscriptionServiceError(cfgErr.status, cfgErr.code, cfgErr.message);
+      }
+      throw cfgErr;
+    }
+
+    let useAppMetaStorage = false;
+    let existingSub: any = null;
+    let existingAppMeta: Record<string, any> = {};
 
     if (activeDeps.isSupabaseConfigured()) {
       const db = activeDeps.getSupabaseAdmin();
-      const { data: existingSub, error: readErr } = await db
-        .from('subscriptions')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
+      const { data: subRow, error: readErr } = await execMaybeSingle(() =>
+        db.from('subscriptions').select('*').eq('user_id', userId)
+      );
 
       if (readErr) {
-        throw new SubscriptionServiceError(
-          503,
-          'DATABASE_UNAVAILABLE',
-          'Unable to verify existing subscription right now. Please try again shortly.'
-        );
+        if (isMissingSchemaTableError(readErr, 'subscriptions') && hasAdminUserApi(db)) {
+          useAppMetaStorage = true;
+          console.warn(
+            '[DealGuard DB Warning] public.subscriptions table not found; using server-only auth app_metadata for paid subscription state.'
+          );
+        } else {
+          throw mapSubscriptionDbError(
+            'createPaidSubscription.subscriptions.select',
+            readErr,
+            'Unable to verify existing subscription right now. Please try again shortly.'
+          );
+        }
+      } else {
+        existingSub = subRow;
       }
 
-      if (existingSub) {
+      if (useAppMetaStorage) {
+        const { data: userData, error: userReadErr } = await db.auth.admin.getUserById(userId);
+        if (userReadErr || !userData?.user) {
+          throw new SubscriptionServiceError(
+            503,
+            'DATABASE_UNAVAILABLE',
+            'Unable to verify existing subscription right now. Please try again shortly.'
+          );
+        }
+        existingAppMeta = userData.user.app_metadata || {};
+        const paidSub = existingAppMeta.paid_subscription as AppMetaPaidRecord | undefined;
+        const pendingSub = existingAppMeta.pending_razorpay_subscription as AppMetaPendingRzpRecord | undefined;
+
+        if (paidSub) {
+          const periodEndMs = paidSub.current_period_end ? new Date(paidSub.current_period_end).getTime() : 0;
+          if (paidSub.status === 'active' && (!paidSub.cancel_at_period_end || periodEndMs > Date.now())) {
+            throw new SubscriptionServiceError(
+              409,
+              'ALREADY_ACTIVE',
+              'You already have an active DealGuard Pro subscription.'
+            );
+          }
+        }
+
+        if (pendingSub?.subscription_id) {
+          let rzpExisting: RazorpaySubscriptionResponse;
+          try {
+            rzpExisting = await activeDeps.getRazorpaySubscription(pendingSub.subscription_id);
+          } catch (err) {
+            if (err instanceof RazorpayApiError && (err.status === 401 || err.code === 'RAZORPAY_AUTH_FAILED' || err.code === 'RAZORPAY_CONFIG_MISSING')) {
+              throw new SubscriptionServiceError(err.status, err.code, err.message);
+            }
+            throw new SubscriptionServiceError(
+              503,
+              'PROVIDER_UNAVAILABLE',
+              'Unable to verify pending subscription with payment provider right now. Please try again shortly.'
+            );
+          }
+
+          if (rzpExisting.status === 'active' || rzpExisting.status === 'authenticated') {
+            throw new SubscriptionServiceError(
+              409,
+              'ALREADY_ACTIVE',
+              'You already have an active or authorized DealGuard Pro subscription.'
+            );
+          }
+
+          if (rzpExisting.status === 'created' && pendingSub.plan_id === planInfo.planId) {
+            return {
+              subscriptionId: pendingSub.subscription_id,
+              keyId: rzpConfig.keyId,
+              amount: planInfo.amount,
+              currency: planInfo.currency,
+              planName: planInfo.planName,
+              billingCycle: cycle,
+              reused: true,
+            };
+          }
+        }
+      } else if (existingSub) {
         const periodEndMs = existingSub.current_period_end
           ? new Date(existingSub.current_period_end).getTime()
           : 0;
@@ -834,16 +1001,20 @@ export async function createPaidSubscription(
           );
         }
 
-        // Reuse an existing pending ("created") Razorpay subscription for this user & plan
-        if (
-          existingSub.status === 'created' &&
+        const canReusePending =
           existingSub.razorpay_subscription_id &&
-          existingSub.razorpay_plan_id === planInfo.planId
-        ) {
+          (existingSub.status === 'created' ||
+            existingSub.status === 'trialing' ||
+            existingSub.status === 'authenticated');
+
+        if (canReusePending && existingSub.razorpay_plan_id === planInfo.planId) {
           let rzpExisting: RazorpaySubscriptionResponse;
           try {
             rzpExisting = await activeDeps.getRazorpaySubscription(existingSub.razorpay_subscription_id);
-          } catch {
+          } catch (err) {
+            if (err instanceof RazorpayApiError && (err.status === 401 || err.code === 'RAZORPAY_AUTH_FAILED' || err.code === 'RAZORPAY_CONFIG_MISSING')) {
+              throw new SubscriptionServiceError(err.status, err.code, err.message);
+            }
             throw new SubscriptionServiceError(
               503,
               'PROVIDER_UNAVAILABLE',
@@ -870,7 +1041,7 @@ export async function createPaidSubscription(
               reused: true,
             };
           }
-        } else if (existingSub.status === 'created' && existingSub.razorpay_subscription_id) {
+        } else if (canReusePending) {
           // If switching cycle, ensure the existing pending mandate wasn't already paid
           try {
             const rzpExisting = await activeDeps.getRazorpaySubscription(existingSub.razorpay_subscription_id);
@@ -883,6 +1054,9 @@ export async function createPaidSubscription(
             }
           } catch (err) {
             if (err instanceof SubscriptionServiceError) throw err;
+            if (err instanceof RazorpayApiError && (err.status === 401 || err.code === 'RAZORPAY_AUTH_FAILED' || err.code === 'RAZORPAY_CONFIG_MISSING')) {
+              throw new SubscriptionServiceError(err.status, err.code, err.message);
+            }
             throw new SubscriptionServiceError(
               503,
               'PROVIDER_UNAVAILABLE',
@@ -906,39 +1080,104 @@ export async function createPaidSubscription(
       }
     }
 
-    const rzpSubscription = await activeDeps.createRazorpaySubscription({
-      planId: planInfo.planId,
-      totalCount: planInfo.totalCount,
-      notes: {
-        user_id: userId,
-        email: userEmail,
-        plan_cycle: cycle,
-        upgrade: 'true',
-      },
-    });
+    let rzpSubscription: RazorpaySubscriptionResponse;
+    try {
+      rzpSubscription = await activeDeps.createRazorpaySubscription({
+        planId: planInfo.planId,
+        totalCount: planInfo.totalCount,
+        notes: {
+          user_id: userId,
+          email: userEmail,
+          plan_cycle: cycle,
+          upgrade: 'true',
+        },
+      });
+    } catch (err) {
+      if (err instanceof RazorpayApiError) {
+        throw new SubscriptionServiceError(err.status, err.code, err.message);
+      }
+      throw err;
+    }
 
     const periodStart = new Date().toISOString();
 
     if (activeDeps.isSupabaseConfigured()) {
-      const { error: upsertErr } = await activeDeps.getSupabaseAdmin().from('subscriptions').upsert(
-        {
+      const db = activeDeps.getSupabaseAdmin();
+      if (useAppMetaStorage) {
+        const pendingRecord: AppMetaPendingRzpRecord = {
+          subscription_id: rzpSubscription.id,
+          plan_id: rzpSubscription.plan_id || planInfo.planId,
+          updated_at: new Date().toISOString(),
+        };
+        const { error: metaUpdateErr } = await db.auth.admin.updateUserById(userId, {
+          app_metadata: {
+            ...existingAppMeta,
+            pending_razorpay_subscription: pendingRecord,
+          },
+        });
+        if (metaUpdateErr) {
+          throw new SubscriptionServiceError(
+            503,
+            'DATABASE_UNAVAILABLE',
+            'Unable to save subscription initialization right now. Please try again shortly.'
+          );
+        }
+      } else {
+        // Preserve active cardless trial status until checkout payment is verified
+        const hasActiveTrialRow = Boolean(
+          existingSub &&
+            (existingSub.status === 'trialing' || existingSub.status === 'authenticated') &&
+            existingSub.trial_end &&
+            new Date(existingSub.trial_end).getTime() > Date.now()
+        );
+
+        const upsertPayload: Record<string, any> = {
           user_id: userId,
           razorpay_subscription_id: rzpSubscription.id,
-          razorpay_plan_id: rzpSubscription.plan_id,
-          status: 'created',
-          current_period_start: periodStart,
-          cancel_at_period_end: false,
+          razorpay_plan_id: rzpSubscription.plan_id || planInfo.planId,
+          status: hasActiveTrialRow ? existingSub.status : 'created',
+          current_period_start: hasActiveTrialRow ? existingSub.current_period_start || null : periodStart,
+          cancel_at_period_end: hasActiveTrialRow ? Boolean(existingSub.cancel_at_period_end) : false,
           updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id' }
-      );
+        };
+        if (hasActiveTrialRow) {
+          upsertPayload.trial_start = existingSub.trial_start || null;
+          upsertPayload.trial_end = existingSub.trial_end || null;
+        }
 
-      if (upsertErr) {
-        throw new SubscriptionServiceError(
-          503,
-          'DATABASE_UNAVAILABLE',
-          'Unable to save subscription initialization right now. Please try again shortly.'
-        );
+        const { error: upsertErr } = await db.from('subscriptions').upsert(upsertPayload, { onConflict: 'user_id' });
+
+        if (upsertErr) {
+          if (isMissingSchemaTableError(upsertErr, 'subscriptions') && hasAdminUserApi(db)) {
+            const { data: userData } = await db.auth.admin.getUserById(userId);
+            const appMeta = userData?.user?.app_metadata || {};
+            const { error: metaUpdateErr } = await db.auth.admin.updateUserById(userId, {
+              app_metadata: {
+                ...appMeta,
+                pending_razorpay_subscription: {
+                  subscription_id: rzpSubscription.id,
+                  plan_id: rzpSubscription.plan_id || planInfo.planId,
+                  updated_at: new Date().toISOString(),
+                },
+              },
+            });
+            if (!metaUpdateErr) {
+              return {
+                subscriptionId: rzpSubscription.id,
+                keyId: rzpConfig.keyId,
+                amount: planInfo.amount,
+                currency: planInfo.currency,
+                planName: planInfo.planName,
+                billingCycle: cycle,
+              };
+            }
+          }
+          throw mapSubscriptionDbError(
+            'createPaidSubscription.subscriptions.upsert',
+            upsertErr,
+            'Unable to save subscription initialization right now. Please try again shortly.'
+          );
+        }
       }
     } else {
       localPendingSubscriptions.set(userId, {
@@ -1048,32 +1287,40 @@ export async function verifySubscriptionAuthorization(params: {
     throw new SubscriptionServiceError(400, 'INVALID_SIGNATURE', 'Invalid Razorpay signature. Authorization verification failed.');
   }
 
-  // 2. Verify subscription ownership in Supabase (fail closed on DB errors)
+  // 2. Verify subscription ownership in Supabase (fail closed on DB errors; use app_metadata fallback if table missing)
   let existingPlanIdFromDb: string | null = null;
+  let useAppMetaStorage = false;
   if (activeDeps.isSupabaseConfigured()) {
     const db = activeDeps.getSupabaseAdmin();
-    const { data: existingByRzpId, error: ownLookupErr } = await db
-      .from('subscriptions')
-      .select('user_id, razorpay_plan_id')
-      .eq('razorpay_subscription_id', subscriptionId)
-      .maybeSingle();
+    const { data: existingByRzpId, error: ownLookupErr } = await execMaybeSingle<{
+      user_id: string;
+      razorpay_plan_id?: string | null;
+    }>(() =>
+      db
+        .from('subscriptions')
+        .select('user_id, razorpay_plan_id')
+        .eq('razorpay_subscription_id', subscriptionId)
+    );
 
     if (ownLookupErr) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
-        'Unable to verify subscription ownership right now. Please try again shortly.'
-      );
-    }
-
-    if (existingByRzpId && existingByRzpId.user_id !== userId) {
+      if (isMissingSchemaTableError(ownLookupErr, 'subscriptions') && hasAdminUserApi(db)) {
+        useAppMetaStorage = true;
+      } else {
+        throw mapSubscriptionDbError(
+          'verifySubscriptionAuthorization.subscriptions.select',
+          ownLookupErr,
+          'Unable to verify subscription ownership right now. Please try again shortly.'
+        );
+      }
+    } else if (existingByRzpId && existingByRzpId.user_id !== userId) {
       throw new SubscriptionServiceError(
         403,
         'OWNERSHIP_MISMATCH',
         'Subscription ownership mismatch. This payment belongs to another account.'
       );
+    } else {
+      existingPlanIdFromDb = existingByRzpId?.razorpay_plan_id || null;
     }
-    existingPlanIdFromDb = existingByRzpId?.razorpay_plan_id || null;
   }
 
   // 3. Authoritatively verify live subscription status & ownership notes from Razorpay API (FAIL CLOSED!)
@@ -1107,21 +1354,37 @@ export async function verifySubscriptionAuthorization(params: {
   // 4. Determine timestamps & plan
   const rzpCfg = activeDeps.getRazorpayConfig();
   let planId = rzpSub.plan_id || existingPlanIdFromDb;
-  if (!planId && activeDeps.isSupabaseConfigured()) {
-    const { data: existingDbSub, error: planReadErr } = await activeDeps
-      .getSupabaseAdmin()
-      .from('subscriptions')
-      .select('razorpay_plan_id')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (planReadErr) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
-        'Unable to verify subscription plan right now. Please try again shortly.'
+  let existingAppMeta: Record<string, any> = {};
+
+  if (activeDeps.isSupabaseConfigured()) {
+    const db = activeDeps.getSupabaseAdmin();
+    if (useAppMetaStorage && hasAdminUserApi(db)) {
+      const { data: userData } = await db.auth.admin.getUserById(userId);
+      existingAppMeta = userData?.user?.app_metadata || {};
+      if (!planId) {
+        planId =
+          existingAppMeta?.pending_razorpay_subscription?.plan_id ||
+          existingAppMeta?.paid_subscription?.razorpay_plan_id ||
+          null;
+      }
+    } else if (!planId) {
+      const { data: existingDbSub, error: planReadErr } = await execMaybeSingle<{ razorpay_plan_id?: string | null }>(
+        () => db.from('subscriptions').select('razorpay_plan_id').eq('user_id', userId)
       );
+      if (planReadErr) {
+        if (isMissingSchemaTableError(planReadErr, 'subscriptions') && hasAdminUserApi(db)) {
+          useAppMetaStorage = true;
+        } else {
+          throw mapSubscriptionDbError(
+            'verifySubscriptionAuthorization.plan.select',
+            planReadErr,
+            'Unable to verify subscription plan right now. Please try again shortly.'
+          );
+        }
+      } else {
+        planId = existingDbSub?.razorpay_plan_id || null;
+      }
     }
-    planId = existingDbSub?.razorpay_plan_id || null;
   }
   if (!planId) {
     planId = rzpCfg.monthlyPlanId;
@@ -1133,34 +1396,88 @@ export async function verifySubscriptionAuthorization(params: {
     ? new Date(rzpSub.current_end * 1000).toISOString()
     : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
 
-  // 5. Persist ACTIVE state to Supabase (fail closed if DB write fails)
+  // 5. Persist ACTIVE state to Supabase or app_metadata fallback (fail closed if DB write fails)
   if (activeDeps.isSupabaseConfigured()) {
     const db = activeDeps.getSupabaseAdmin();
-    const { error: updateError } = await db.from('subscriptions').upsert(
-      {
-        user_id: userId,
-        razorpay_subscription_id: subscriptionId,
-        razorpay_plan_id: planId,
+    if (useAppMetaStorage && hasAdminUserApi(db)) {
+      const { pending_razorpay_subscription: _removedPending, ...restMeta } = existingAppMeta;
+      const paidRecord: AppMetaPaidRecord = {
         status: 'active',
-        trial_start: null,
-        trial_end: null,
+        razorpay_subscription_id: subscriptionId,
+        razorpay_plan_id: planId || null,
         current_period_start: currentPeriodStart,
         current_period_end: currentPeriodEnd,
         cancel_at_period_end: false,
         updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' }
-    );
-
-    if (updateError) {
-      throw new SubscriptionServiceError(
-        503,
-        'DATABASE_UNAVAILABLE',
-        'Unable to record verified subscription right now. Please try again shortly.'
+      };
+      const { error: metaUpdateErr } = await db.auth.admin.updateUserById(userId, {
+        app_metadata: {
+          ...restMeta,
+          has_used_trial: true,
+          paid_subscription: paidRecord,
+        },
+      });
+      if (metaUpdateErr) {
+        throw new SubscriptionServiceError(
+          503,
+          'DATABASE_UNAVAILABLE',
+          'Unable to record verified subscription right now. Please try again shortly.'
+        );
+      }
+    } else {
+      const { error: updateError } = await db.from('subscriptions').upsert(
+        {
+          user_id: userId,
+          razorpay_subscription_id: subscriptionId,
+          razorpay_plan_id: planId,
+          status: 'active',
+          trial_start: null,
+          trial_end: null,
+          current_period_start: currentPeriodStart,
+          current_period_end: currentPeriodEnd,
+          cancel_at_period_end: false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
       );
-    }
 
-    await markTrialUsedBestEffort(db, userId);
+      if (updateError) {
+        if (isMissingSchemaTableError(updateError, 'subscriptions') && hasAdminUserApi(db)) {
+          const { data: userData } = await db.auth.admin.getUserById(userId);
+          const { pending_razorpay_subscription: _removedPending, ...restMeta } = userData?.user?.app_metadata || {};
+          const { error: metaErr } = await db.auth.admin.updateUserById(userId, {
+            app_metadata: {
+              ...restMeta,
+              has_used_trial: true,
+              paid_subscription: {
+                status: 'active',
+                razorpay_subscription_id: subscriptionId,
+                razorpay_plan_id: planId || null,
+                current_period_start: currentPeriodStart,
+                current_period_end: currentPeriodEnd,
+                cancel_at_period_end: false,
+                updated_at: new Date().toISOString(),
+              },
+            },
+          });
+          if (metaErr) {
+            throw new SubscriptionServiceError(
+              503,
+              'DATABASE_UNAVAILABLE',
+              'Unable to record verified subscription right now. Please try again shortly.'
+            );
+          }
+        } else {
+          throw mapSubscriptionDbError(
+            'verifySubscriptionAuthorization.subscriptions.upsert',
+            updateError,
+            'Unable to record verified subscription right now. Please try again shortly.'
+          );
+        }
+      }
+
+      await markTrialUsedBestEffort(db, userId);
+    }
   }
 
   const verifiedState: SubscriptionStatusResponse = {
@@ -1205,6 +1522,43 @@ export async function cancelSubscription(userId: string) {
       if (isMissingSchemaTableError(error, 'subscriptions') && hasAdminUserApi(db)) {
         const { data: userData } = await db.auth.admin.getUserById(userId);
         const appMeta = userData?.user?.app_metadata || {};
+        const paidSub = appMeta.paid_subscription as AppMetaPaidRecord | undefined;
+
+        if (paidSub && paidSub.razorpay_subscription_id && paidSub.status === 'active') {
+          try {
+            await activeDeps.cancelRazorpaySubscription(paidSub.razorpay_subscription_id, true);
+          } catch (rzpErr: any) {
+            const msg = String(rzpErr?.message || '').toLowerCase();
+            if (!msg.includes('already') && !msg.includes('cancelled')) {
+              throw new SubscriptionServiceError(
+                503,
+                'PROVIDER_UNAVAILABLE',
+                'Unable to cancel subscription with payment provider right now. Please try again shortly.'
+              );
+            }
+          }
+          const updatedPaid: AppMetaPaidRecord = {
+            ...paidSub,
+            cancel_at_period_end: true,
+            updated_at: new Date().toISOString(),
+          };
+          await db.auth.admin.updateUserById(userId, {
+            app_metadata: {
+              ...appMeta,
+              has_used_trial: true,
+              paid_subscription: updatedPaid,
+            },
+          });
+          const updatedState = formatAppMetaPaidStatus(updatedPaid, activeDeps.getRazorpayConfig())!;
+          return {
+            success: true,
+            status: 'active',
+            cancelAtPeriodEnd: true,
+            isTrialCancelled: false,
+            subscription: updatedState,
+          };
+        }
+
         const metaTrial = appMeta.cardless_trial as AppMetaTrialRecord | undefined;
         if (!metaTrial) {
           throw new SubscriptionServiceError(404, 'NOT_FOUND', 'No active subscription found to cancel.');

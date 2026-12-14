@@ -289,19 +289,32 @@ export async function openRazorpayCheckout(
     observer.observe(document.body, { childList: true, subtree: true });
 
     const launchRazorpay = async () => {
+      if (!params.keyId || !params.subscriptionId) {
+        removeOverlay();
+        reject(new Error('Subscription checkout parameters are incomplete. Please try again.'));
+        return;
+      }
+
       const loaded = await loadRazorpayScript();
       if (!loaded || !window.Razorpay) {
         renderErrorState('Please check your connection and try again.');
         return;
       }
 
+      let lastPaymentFailureReason: string | null = null;
+      let settled = false;
+
       const options = {
         key: params.keyId,
         subscription_id: params.subscriptionId,
         name: 'DealGuard',
-        description: 'DealGuard Pro — 7-Day Free Trial, then ₹399/month',
+        description: params.planName
+          ? `${params.planName} — Secure Subscription`
+          : 'DealGuard Pro Subscription',
         image: '/favicon.png',
         handler: function (response: any) {
+          if (settled) return;
+          settled = true;
           removeOverlay();
           if (!response.razorpay_payment_id || !response.razorpay_signature) {
             reject(new Error('Incomplete authorization response from Razorpay.'));
@@ -323,7 +336,13 @@ export async function openRazorpayCheckout(
         },
         modal: {
           ondismiss: function () {
+            if (settled) return;
+            settled = true;
             removeOverlay();
+            if (lastPaymentFailureReason) {
+              reject(new Error(lastPaymentFailureReason));
+              return;
+            }
             reject(new Error('Subscription authorization was cancelled by user.'));
           },
         },
@@ -331,6 +350,14 @@ export async function openRazorpayCheckout(
 
       try {
         const rzp = new window.Razorpay(options);
+        if (typeof rzp?.on === 'function') {
+          rzp.on('payment.failed', (resp: any) => {
+            const desc = resp?.error?.description || resp?.error?.reason;
+            if (typeof desc === 'string' && desc.trim()) {
+              lastPaymentFailureReason = desc.trim();
+            }
+          });
+        }
         rzp.open();
       } catch (err: any) {
         console.error('Razorpay open invocation error:', err);

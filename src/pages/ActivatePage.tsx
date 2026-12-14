@@ -180,12 +180,24 @@ export const ActivatePage: React.FC = () => {
           navigate(getAndClearPostAuthRedirect());
         }, 400);
       } else {
-        const rawErr = result.error || '';
+        const rawErr = (result.error || '').trim();
+        const lowerErr = rawErr.toLowerCase();
         let cleanErr = "We couldn't complete your subscription. Please try again.";
-        if (rawErr.includes('cancelled') || rawErr.includes('closed')) {
+        if (lowerErr.includes('cancelled') || lowerErr.includes('closed') || lowerErr.includes('dismissed')) {
           cleanErr = 'Payment was cancelled. You have not been charged.';
-        } else if (rawErr.includes('connection') || rawErr.includes('network') || rawErr.includes('gateway')) {
+        } else if (
+          lowerErr.includes('unable to load payment checkout') ||
+          lowerErr.includes('failed to fetch') ||
+          lowerErr.includes('networkerror') ||
+          lowerErr.includes('timed out')
+        ) {
           cleanErr = 'Unable to load payment checkout. Please check your connection and try again.';
+        } else if (
+          rawErr &&
+          rawErr.length <= 240 &&
+          !/SyntaxError|TypeError|ReferenceError|undefined is not/i.test(rawErr)
+        ) {
+          cleanErr = rawErr;
         }
         setErrorMessage(cleanErr);
         setPhase('idle');
@@ -193,10 +205,17 @@ export const ActivatePage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Paid upgrade error:', err);
-      const rawMsg = err.message || '';
+      const rawMsg = (err?.message || '').trim();
+      const lowerMsg = rawMsg.toLowerCase();
       let cleanMsg = "We couldn't complete your subscription. Please try again.";
-      if (rawMsg.includes('cancelled') || rawMsg.includes('closed')) {
+      if (lowerMsg.includes('cancelled') || lowerMsg.includes('closed') || lowerMsg.includes('dismissed')) {
         cleanMsg = 'Payment was cancelled. You have not been charged.';
+      } else if (
+        rawMsg &&
+        rawMsg.length <= 240 &&
+        !/SyntaxError|TypeError|ReferenceError|undefined is not/i.test(rawMsg)
+      ) {
+        cleanMsg = rawMsg;
       }
       setErrorMessage(cleanMsg);
       setPhase('idle');

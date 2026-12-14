@@ -1,5 +1,16 @@
 import crypto from 'crypto';
 
+export class RazorpayApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'RazorpayApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export interface RazorpayConfig {
   keyId: string;
   keySecret: string;
@@ -8,25 +19,47 @@ export interface RazorpayConfig {
   yearlyPlanId: string;
 }
 
-export function getRazorpayConfig(): RazorpayConfig {
-  const keyId =
-    process.env.RAZORPAY_KEY_ID ||
-    process.env.VITE_RAZORPAY_KEY_ID ||
-    '';
+const PLACEHOLDER_VALUES = new Set([
+  'rzp_test_yourkeyidhere',
+  'yourrazorpaykeysecrethere',
+  'yourrazorpaywebhooksecrethere',
+  'plan_monthly_youridhere',
+  'plan_yearly_youridhere',
+]);
 
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+export function sanitizeRazorpayEnv(rawValue: string | undefined, envNames: string[]): string {
+  if (!rawValue || typeof rawValue !== 'string') return '';
+  let cleaned = rawValue.replace(/[\r\n]/g, '').trim();
+  for (const name of envNames) {
+    const prefixRegex = new RegExp(`^${name}\\s*=\\s*`, 'i');
+    if (prefixRegex.test(cleaned)) {
+      cleaned = cleaned.replace(prefixRegex, '').trim();
+    }
+  }
+  cleaned = cleaned.replace(/^["']+|["']+$/g, '').trim();
+  if (!cleaned || PLACEHOLDER_VALUES.has(cleaned.toLowerCase())) {
+    return '';
+  }
+  return cleaned;
+}
+
+export function getRazorpayConfig(): RazorpayConfig {
+  const keyId = sanitizeRazorpayEnv(
+    process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID,
+    ['RAZORPAY_KEY_ID', 'VITE_RAZORPAY_KEY_ID']
+  );
+
+  const keySecret = sanitizeRazorpayEnv(process.env.RAZORPAY_KEY_SECRET, ['RAZORPAY_KEY_SECRET']);
+  const webhookSecret = sanitizeRazorpayEnv(process.env.RAZORPAY_WEBHOOK_SECRET, ['RAZORPAY_WEBHOOK_SECRET']);
 
   // Monthly plan: check RAZORPAY_MONTHLY_PLAN_ID then fall back to RAZORPAY_PLAN_ID
-  const monthlyPlanId =
-    process.env.RAZORPAY_MONTHLY_PLAN_ID ||
-    process.env.RAZORPAY_PLAN_ID ||
-    '';
+  const monthlyPlanId = sanitizeRazorpayEnv(
+    process.env.RAZORPAY_MONTHLY_PLAN_ID || process.env.RAZORPAY_PLAN_ID,
+    ['RAZORPAY_MONTHLY_PLAN_ID', 'RAZORPAY_PLAN_ID']
+  );
 
   // Yearly plan
-  const yearlyPlanId =
-    process.env.RAZORPAY_YEARLY_PLAN_ID ||
-    '';
+  const yearlyPlanId = sanitizeRazorpayEnv(process.env.RAZORPAY_YEARLY_PLAN_ID, ['RAZORPAY_YEARLY_PLAN_ID']);
 
   return { keyId, keySecret, webhookSecret, monthlyPlanId, yearlyPlanId };
 }
@@ -37,8 +70,10 @@ export function getPlanDetailsForCycle(cycle: 'monthly' | 'yearly' = 'monthly') 
   if (cycle === 'yearly') {
     const planId = config.yearlyPlanId;
     if (!planId) {
-      throw new Error(
-        'Razorpay Yearly Plan ID is missing. Please set RAZORPAY_YEARLY_PLAN_ID in your environment.'
+      throw new RazorpayApiError(
+        503,
+        'RAZORPAY_PLAN_MISSING',
+        'Razorpay Yearly Plan ID is missing. Please set RAZORPAY_YEARLY_PLAN_ID in server environment variables.'
       );
     }
     return {
@@ -54,8 +89,10 @@ export function getPlanDetailsForCycle(cycle: 'monthly' | 'yearly' = 'monthly') 
   // Monthly
   const planId = config.monthlyPlanId;
   if (!planId) {
-    throw new Error(
-      'Razorpay Monthly Plan ID is missing. Please set RAZORPAY_MONTHLY_PLAN_ID or RAZORPAY_PLAN_ID in your environment.'
+    throw new RazorpayApiError(
+      503,
+      'RAZORPAY_PLAN_MISSING',
+      'Razorpay Monthly Plan ID is missing. Please set RAZORPAY_MONTHLY_PLAN_ID or RAZORPAY_PLAN_ID in server environment variables.'
     );
   }
   return {
@@ -74,6 +111,64 @@ function getAuthHeader(keyId: string, keySecret: string): string {
 }
 
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
+
+async function parseRazorpayJson<T = any>(response: Response): Promise<T> {
+  const rawText = await response.text();
+  if (!rawText) return {} as T;
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    throw new RazorpayApiError(
+      503,
+      'PROVIDER_UNAVAILABLE',
+      `Payment provider returned an unexpected response (HTTP ${response.status}). Please try again shortly.`
+    );
+  }
+}
+
+function mapRazorpayHttpError(httpStatus: number, statusText: string, data: any, context: 'create' | 'get' | 'cancel'): RazorpayApiError {
+  const rawDesc = String(data?.error?.description || statusText || 'Unknown payment provider error').trim();
+  const rawCode = String(data?.error?.code || '').trim();
+  const combined = `${rawCode} ${rawDesc}`.toLowerCase();
+
+  if (httpStatus === 401 || combined.includes('authentication failed') || combined.includes('unauthorized')) {
+    return new RazorpayApiError(
+      503,
+      'RAZORPAY_AUTH_FAILED',
+      'Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are invalid or mismatched. Please verify them in server environment variables.'
+    );
+  }
+
+  if (
+    context === 'create' &&
+    (httpStatus === 400 || httpStatus === 404) &&
+    (combined.includes('plan') || combined.includes('does not exist') || combined.includes('invalid id') || combined.includes('id provided'))
+  ) {
+    return new RazorpayApiError(
+      400,
+      'RAZORPAY_INVALID_PLAN',
+      'Configured Razorpay Plan ID was not found for the active Test/Live key mode. Please verify RAZORPAY_MONTHLY_PLAN_ID and RAZORPAY_YEARLY_PLAN_ID.'
+    );
+  }
+
+  if (httpStatus === 429) {
+    return new RazorpayApiError(
+      429,
+      'RATE_LIMIT_EXCEEDED',
+      'Payment provider is temporarily busy. Please wait a moment and try again.'
+    );
+  }
+
+  if (httpStatus >= 500) {
+    return new RazorpayApiError(
+      503,
+      'PROVIDER_UNAVAILABLE',
+      'Razorpay payment service is temporarily unavailable. Please try again shortly.'
+    );
+  }
+
+  return new RazorpayApiError(httpStatus >= 400 && httpStatus < 500 ? 400 : 503, 'RAZORPAY_ERROR', rawDesc);
+}
 
 export interface CreateSubscriptionParams {
   planId: string;
@@ -114,7 +209,7 @@ export interface RazorpaySubscriptionResponse {
 }
 
 /**
- * Creates a Razorpay Subscription with start_at timestamp for a 7-day free trial.
+ * Creates a Razorpay Subscription with optional start_at timestamp.
  */
 export async function createRazorpaySubscription(
   params: CreateSubscriptionParams
@@ -122,13 +217,15 @@ export async function createRazorpaySubscription(
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error(
-      'Razorpay API credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured in your environment.'
+    throw new RazorpayApiError(
+      503,
+      'RAZORPAY_CONFIG_MISSING',
+      'Razorpay API credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured on the server.'
     );
   }
 
   if (!params.planId) {
-    throw new Error('Razorpay Plan ID is missing.');
+    throw new RazorpayApiError(503, 'RAZORPAY_PLAN_MISSING', 'Razorpay Plan ID is missing.');
   }
 
   const payload: Record<string, unknown> = {
@@ -161,7 +258,7 @@ export async function createRazorpaySubscription(
     body: JSON.stringify(payload),
   });
 
-  const data = (await response.json()) as RazorpaySubscriptionResponse;
+  const data = await parseRazorpayJson<RazorpaySubscriptionResponse>(response);
 
   if (!response.ok) {
     console.error('[Razorpay Subscription Create Failed]', {
@@ -169,8 +266,7 @@ export async function createRazorpaySubscription(
       statusText: response.statusText,
       error: data?.error,
     });
-    const errorMsg = data?.error?.description || `Razorpay error: ${response.statusText}`;
-    throw new Error(errorMsg);
+    throw mapRazorpayHttpError(response.status, response.statusText, data, 'create');
   }
 
   console.log('[Razorpay Subscription Created Successfully]', {
@@ -184,7 +280,7 @@ export async function createRazorpaySubscription(
 
 function assertValidSubscriptionId(subscriptionId: string): void {
   if (!subscriptionId || typeof subscriptionId !== 'string' || !/^[a-zA-Z0-9_-]{4,64}$/.test(subscriptionId)) {
-    throw new Error('Invalid Razorpay subscription ID format.');
+    throw new RazorpayApiError(400, 'INVALID_SUBSCRIPTION_ID', 'Invalid Razorpay subscription ID format.');
   }
 }
 
@@ -199,7 +295,11 @@ export async function cancelRazorpaySubscription(
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
+    throw new RazorpayApiError(
+      503,
+      'RAZORPAY_CONFIG_MISSING',
+      'Razorpay API credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.'
+    );
   }
 
   const payload = {
@@ -215,11 +315,10 @@ export async function cancelRazorpaySubscription(
     body: JSON.stringify(payload),
   });
 
-  const data = (await response.json()) as RazorpaySubscriptionResponse;
+  const data = await parseRazorpayJson<RazorpaySubscriptionResponse>(response);
 
   if (!response.ok) {
-    const errorMsg = data?.error?.description || `Failed to cancel subscription: ${response.statusText}`;
-    throw new Error(errorMsg);
+    throw mapRazorpayHttpError(response.status, response.statusText, data, 'cancel');
   }
 
   return data;
@@ -235,7 +334,11 @@ export async function getRazorpaySubscription(
   const { keyId, keySecret } = getRazorpayConfig();
 
   if (!keyId || !keySecret) {
-    throw new Error('Razorpay API keys (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.');
+    throw new RazorpayApiError(
+      503,
+      'RAZORPAY_CONFIG_MISSING',
+      'Razorpay API credentials (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET) are not configured.'
+    );
   }
 
   const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
@@ -245,11 +348,10 @@ export async function getRazorpaySubscription(
     },
   });
 
-  const data = (await response.json()) as RazorpaySubscriptionResponse;
+  const data = await parseRazorpayJson<RazorpaySubscriptionResponse>(response);
 
   if (!response.ok) {
-    const errorMsg = data?.error?.description || `Failed to retrieve subscription: ${response.statusText}`;
-    throw new Error(errorMsg);
+    throw mapRazorpayHttpError(response.status, response.statusText, data, 'get');
   }
 
   return data;

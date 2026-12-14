@@ -7,11 +7,14 @@ import extractDealHandler from '../src/server/handlers/deals/extract-deal.js';
 import {
   activateCardlessTrial,
   cancelSubscription,
+  createPaidSubscription,
   getSubscriptionStatus,
   resetLocalSubscriptionStoresForTesting,
   setSubscriptionServiceDepsForTesting,
   SubscriptionServiceError,
+  verifySubscriptionAuthorization,
 } from '../src/server/subscriptionService.js';
+import { RazorpayApiError, sanitizeRazorpayEnv } from '../src/server/razorpayClient.js';
 import { normalizeContractAnalysisResponse } from '../src/server/contractAnalyzer.js';
 import { normalizeExtractedDeal } from '../src/server/dealExtractor.js';
 import {
@@ -824,6 +827,8 @@ test('sanitizeGeminiApiKey strips accidental quotes, prefixes, and newlines and 
 
   const redacted = redactGeminiSecrets('Failed using key AIzaSySecretKey1234567890ABCDEF');
   assert.equal(redacted.includes('AIzaSySecretKey'), false);
+  const redactedAq = redactGeminiSecrets('Failed using key AQ.DummyKeyValue1234567890ABCDEF');
+  assert.equal(redactedAq.includes('AQ.DummyKeyValue'), false);
 
   const refererErr = classifyGeminiApiError({
     status: 403,
@@ -847,6 +852,168 @@ test('sanitizeGeminiApiKey strips accidental quotes, prefixes, and newlines and 
   });
   assert.equal(modelNotFoundErr.isModelNotFound, true);
   assert.equal(modelNotFoundErr.isTerminalAuthOrConfigError, false);
+});
+
+test('sanitizeRazorpayEnv strips quotes/prefixes/newlines and rejects placeholders; paid subscription works via app_metadata fallback without clobbering active trial', async () => {
+  assert.equal(
+    sanitizeRazorpayEnv('  RAZORPAY_KEY_ID="rzp_test_live12345"\n', ['RAZORPAY_KEY_ID']),
+    'rzp_test_live12345'
+  );
+  assert.equal(sanitizeRazorpayEnv('"rzp_test_yourKeyIdHere"', ['RAZORPAY_KEY_ID']), '');
+
+  const appMetaByUser = new Map<string, Record<string, any>>();
+  let cancelledSubId = '';
+
+  const mockAdminDb: any = {
+    auth: {
+      admin: {
+        async getUserById(uid: string) {
+          return { data: { user: { id: uid, app_metadata: appMetaByUser.get(uid) || {} } }, error: null };
+        },
+        async updateUserById(uid: string, attrs: any) {
+          appMetaByUser.set(uid, attrs.app_metadata || {});
+          return { data: { user: { id: uid } }, error: null };
+        },
+      },
+    },
+    from(table: string) {
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                async maybeSingle() {
+                  return {
+                    data: null,
+                    error: {
+                      code: 'PGRST205',
+                      message: `Could not find the table 'public.${table}' in the schema cache`,
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+        update() {
+          return {
+            async eq() {
+              return {
+                error: {
+                  code: 'PGRST205',
+                  message: `Could not find the table 'public.${table}' in the schema cache`,
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => mockAdminDb,
+    getRazorpayConfig: () => ({
+      keyId: 'rzp_test_abc',
+      keySecret: 'sec_abc',
+      webhookSecret: 'whsec_abc',
+      monthlyPlanId: 'plan_monthly_real',
+      yearlyPlanId: 'plan_yearly_real',
+    }),
+    getPlanDetailsForCycle: (cycle) =>
+      cycle === 'yearly'
+        ? {
+            planId: 'plan_yearly_real',
+            amount: 359900,
+            currency: 'INR',
+            interval: 'yearly',
+            planName: 'DealGuard Pro (Yearly)',
+            totalCount: 5,
+          }
+        : {
+            planId: 'plan_monthly_real',
+            amount: 39900,
+            currency: 'INR',
+            interval: 'monthly',
+            planName: 'DealGuard Pro (Monthly)',
+            totalCount: 60,
+          },
+    createRazorpaySubscription: async () => ({
+      id: 'sub_meta_paid_1',
+      entity: 'subscription',
+      plan_id: 'plan_yearly_real',
+      status: 'created',
+      notes: { user_id: 'creator-meta-paid' },
+    }),
+    getRazorpaySubscription: async (subId: string) => ({
+      id: subId,
+      entity: 'subscription',
+      plan_id: 'plan_yearly_real',
+      status: appMetaByUser.get('creator-meta-paid')?.paid_subscription ? 'active' : 'active',
+      current_end: Math.floor(Date.now() / 1000) + 365 * 86400,
+      notes: { user_id: 'creator-meta-paid' },
+    }),
+    verifySubscriptionPaymentSignature: () => true,
+    cancelRazorpaySubscription: async (subId: string) => {
+      cancelledSubId = subId;
+      return { id: subId, entity: 'subscription', plan_id: 'plan_yearly_real', status: 'cancelled' };
+    },
+  });
+
+  // 1. User starts cardless trial while public.subscriptions table is missing
+  await activateCardlessTrial('creator-meta-paid', 'creator@example.com');
+
+  // 2. User opens Upgrade modal -> creates pending Razorpay subscription, trial remains TRIALING if they haven't paid yet
+  const created = await createPaidSubscription('creator-meta-paid', 'creator@example.com', 'yearly');
+  assert.equal(created.subscriptionId, 'sub_meta_paid_1');
+  assert.equal(created.keyId, 'rzp_test_abc');
+
+  const statusBeforePay = await getSubscriptionStatus('creator-meta-paid');
+  assert.equal(statusBeforePay.status, 'TRIALING');
+  assert.equal(statusBeforePay.isPremium, true);
+
+  // 3. Payment completes and is verified -> transitions cleanly to ACTIVE Yearly plan
+  const verified = await verifySubscriptionAuthorization({
+    userId: 'creator-meta-paid',
+    paymentId: 'pay_meta_123456',
+    subscriptionId: 'sub_meta_paid_1',
+    signature: 'a'.repeat(64),
+  });
+  assert.equal(verified.status, 'ACTIVE');
+  assert.equal(verified.planName, 'DealGuard Pro (Yearly)');
+  assert.equal(verified.amount, 3599);
+
+  const statusAfterPay = await getSubscriptionStatus('creator-meta-paid');
+  assert.equal(statusAfterPay.status, 'ACTIVE');
+  assert.equal(statusAfterPay.isPremium, true);
+  assert.equal(statusAfterPay.subscriptionId, 'sub_meta_paid_1');
+
+  // 4. Cancelling paid subscription calls Razorpay API and keeps access until period end
+  const cancelled = await cancelSubscription('creator-meta-paid');
+  assert.equal(cancelledSubId, 'sub_meta_paid_1');
+  assert.equal(cancelled.cancelAtPeriodEnd, true);
+  assert.equal(cancelled.subscription.isPremium, true);
+
+  // 5. RazorpayApiError propagates clearly through createPaidSubscription
+  setSubscriptionServiceDepsForTesting({
+    isProduction: () => true,
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => mockAdminDb,
+    getPlanDetailsForCycle: () => {
+      throw new RazorpayApiError(
+        503,
+        'RAZORPAY_PLAN_MISSING',
+        'Razorpay Monthly Plan ID is missing. Please set RAZORPAY_MONTHLY_PLAN_ID or RAZORPAY_PLAN_ID in server environment variables.'
+      );
+    },
+  });
+
+  await assert.rejects(
+    () => createPaidSubscription('creator-meta-paid', 'creator@example.com', 'monthly'),
+    (err: any) => err instanceof SubscriptionServiceError && err.code === 'RAZORPAY_PLAN_MISSING'
+  );
 });
 
 

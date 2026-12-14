@@ -5,6 +5,7 @@ import {
   createPaidSubscription,
   SubscriptionServiceError,
 } from '../../subscriptionService.js';
+import { RazorpayApiError } from '../../razorpayClient.js';
 import {
   sendJson,
   parseJsonBody,
@@ -58,7 +59,7 @@ export default async function handler(req: any, res: any) {
     if (error instanceof PayloadTooLargeError || error instanceof InvalidJsonError) {
       return sendJson(res, error.status, { error: error.message, code: error.code });
     }
-    if (error instanceof SubscriptionServiceError) {
+    if (error instanceof SubscriptionServiceError || error instanceof RazorpayApiError) {
       return sendJson(res, error.status, {
         error: 'Unable to process subscription request',
         details: error.message,

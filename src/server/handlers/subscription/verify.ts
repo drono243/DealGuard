@@ -76,7 +76,11 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, error.status, { error: error.message, code: error.code });
     }
     if (error instanceof SubscriptionServiceError) {
-      return sendJson(res, error.status, { error: error.message, code: error.code });
+      return sendJson(res, error.status, {
+        error: error.message,
+        details: error.message,
+        code: error.code,
+      });
     }
     console.error('[DealGuard API Error: /api/subscription/verify]:', error?.message || error);
     return sendJson(res, 503, {
