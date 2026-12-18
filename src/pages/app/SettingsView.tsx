@@ -20,6 +20,7 @@ import { useSubscription } from '../../contexts/SubscriptionContext';
 import { useDeals } from '../../contexts/DealsContext';
 import { useRouter } from '../../contexts/RouterContext';
 import { UpgradeModal } from '../../components/UpgradeModal';
+import { PlanCards, PlanCardItem } from '../../components/PlanCards';
 import {
   exportDealsAsCsv,
   exportDealsAsJson,
@@ -303,106 +304,107 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
 
-        {/* Plan Overview */}
-        <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-[16px] font-semibold text-[var(--text-primary)]">
-                {subscription?.planName || 'DealGuard Pro'}
-              </span>
-              <span className="text-[13px] text-[var(--text-secondary)] tabular-nums">
-                {isTrialActive && !subscription?.subscriptionId
-                  ? '₹0 trial · Pro ₹399/mo or ₹3,599/yr'
-                  : isYearlyPlan
-                  ? '₹3,599 / year'
-                  : '₹399 / month'}
-              </span>
+        {/* Plan Overview via shared PlanCards */}
+        {(() => {
+          const settingsFeatures = [
+            'Payment visibility & follow-up drafts',
+            'Content usage rights expiry tracking',
+            'Contract clause comparison & deal import',
+            'CSV & JSON data portability anytime',
+          ];
+
+          const isCardlessTrial = isTrialActive && !subscription?.subscriptionId;
+
+          const settingsPlanPrimaryAction =
+            !isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd
+              ? !subscription?.hasUsedTrial
+                ? {
+                    id: 'start-trial-settings-btn',
+                    label: 'Start 7-Day Free Trial',
+                    loading: subProcessing,
+                    loadingLabel: 'Activating trial...',
+                    disabled: subProcessing || subLoading,
+                    onClick: handleStartTrial,
+                    icon: <ArrowRight className="w-4 h-4" />,
+                  }
+                : {
+                    id: 'upgrade-sub-settings-btn',
+                    label: 'Upgrade to Pro',
+                    onClick: () => setIsUpgradeModalOpen(true),
+                    icon: <ArrowRight className="w-4 h-4" />,
+                  }
+              : isTrialActive && !subscription?.cancelAtPeriodEnd
+              ? {
+                  id: 'upgrade-trial-btn',
+                  label: 'Upgrade to Pro',
+                  onClick: () => setIsUpgradeModalOpen(true),
+                  icon: <ArrowRight className="w-4 h-4" />,
+                }
+              : undefined;
+
+          const settingsPlanSecondaryAction =
+            (isTrialActive || isPaidActive) && !subscription?.cancelAtPeriodEnd
+              ? {
+                  id: 'cancel-sub-btn',
+                  label: isTrialActive ? 'Cancel trial' : 'Cancel subscription',
+                  onClick: () => setShowCancelModal(true),
+                  disabled: subProcessing || subLoading,
+                  danger: true,
+                }
+              : undefined;
+
+          const settingsMetaContent = (
+            <div className="space-y-2">
+              {isTrialActive && subscription?.trialEnd && !subscription?.cancelAtPeriodEnd && (
+                <p className="text-[12px] text-[var(--warning-text)] font-medium flex items-center gap-1.5 tabular-nums">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    {subscription?.subscriptionId
+                      ? `Trial period ends: ${formatDate(subscription.trialEnd)}`
+                      : `Free trial ends on ${formatDate(subscription.trialEnd)} (zero auto-charge)`}
+                  </span>
+                </p>
+              )}
+
+              {isPaidActive && subscription?.currentPeriodEnd && !subscription?.cancelAtPeriodEnd && (
+                <p className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                  Next renewal date: {formatDate(subscription.currentPeriodEnd)}
+                </p>
+              )}
+
+              {subscription?.cancelAtPeriodEnd && (
+                <div className="p-3 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] flex items-start gap-2 tabular-nums">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Your DealGuard Pro features stay active until{' '}
+                    {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Renewal is disabled; afterward your deal records remain exportable below.
+                  </span>
+                </div>
+              )}
             </div>
-            <p className="text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed">
-              Cardless 7-day trial with ₹0 charged and zero automatic renewal. Choose Monthly (₹399/mo) or Annual (₹3,599/yr) only when ready to upgrade.
-            </p>
+          );
 
-            {isTrialActive && subscription?.trialEnd && !subscription?.cancelAtPeriodEnd && (
-              <p className="text-[12px] text-[var(--warning-text)] font-medium mt-2 flex items-center gap-1.5 tabular-nums">
-                <Clock className="w-3.5 h-3.5" />
-                <span>
-                  {subscription?.subscriptionId
-                    ? `Trial period ends: ${formatDate(subscription.trialEnd)}`
-                    : `Free trial ends on ${formatDate(subscription.trialEnd)} (zero auto-charge)`}
-                </span>
-              </p>
-            )}
+          const settingsPlan: PlanCardItem = {
+            id: 'current-plan',
+            name: subscription?.planName || 'DealGuard Pro',
+            badge: subscription?.cancelAtPeriodEnd ? 'Cancellation scheduled' : undefined,
+            badgeTone: 'neutral',
+            price: isCardlessTrial ? '₹0' : isYearlyPlan ? '₹3,599' : '₹399',
+            periodSuffix: isCardlessTrial
+              ? 'trial · Pro ₹399/mo or ₹3,599/yr'
+              : isYearlyPlan
+              ? '/ year'
+              : '/ month',
+            description:
+              'Cardless 7-day trial with ₹0 charged and zero automatic renewal. Choose Monthly (₹399/mo) or Annual (₹3,599/yr) only when ready to upgrade.',
+            features: settingsFeatures,
+            primaryAction: settingsPlanPrimaryAction,
+            secondaryAction: settingsPlanSecondaryAction,
+            metaContent: settingsMetaContent,
+          };
 
-            {isPaidActive && subscription?.currentPeriodEnd && !subscription?.cancelAtPeriodEnd && (
-              <p className="text-[12px] text-[var(--text-muted)] mt-2 tabular-nums">
-                Next renewal date: {formatDate(subscription.currentPeriodEnd)}
-              </p>
-            )}
-
-            {subscription?.cancelAtPeriodEnd && (
-              <div className="mt-2.5 p-3 rounded-lg bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] flex items-start gap-2 tabular-nums">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Your DealGuard Pro features stay active until{' '}
-                  {formatDate(subscription.currentPeriodEnd || subscription.trialEnd)}. Renewal is disabled; afterward your deal records remain exportable below.
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="shrink-0 flex items-center gap-2.5 flex-wrap">
-            {!isTrialActive && !isPaidActive && !subscription?.cancelAtPeriodEnd && (
-              <>
-                {!subscription?.hasUsedTrial ? (
-                  <button
-                    id="start-trial-settings-btn"
-                    onClick={handleStartTrial}
-                    disabled={subProcessing || subLoading}
-                    className="dg-btn dg-btn-primary"
-                  >
-                    <span>{subProcessing ? 'Activating trial...' : 'Start 7-Day Free Trial'}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    id="upgrade-sub-settings-btn"
-                    onClick={() => setIsUpgradeModalOpen(true)}
-                    className="dg-btn dg-btn-primary"
-                  >
-                    <span>Upgrade to Pro</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-              </>
-            )}
-
-            {isTrialActive && !subscription?.cancelAtPeriodEnd && (
-              <button
-                id="upgrade-trial-btn"
-                onClick={() => setIsUpgradeModalOpen(true)}
-                className="dg-btn dg-btn-sm dg-btn-primary"
-              >
-                <span>Upgrade to Pro</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {(isTrialActive || isPaidActive) && !subscription?.cancelAtPeriodEnd && (
-              <button
-                id="cancel-sub-btn"
-                onClick={() => setShowCancelModal(true)}
-                disabled={subProcessing || subLoading}
-                className="dg-btn dg-btn-sm dg-btn-secondary hover:text-[var(--danger-text)] hover:border-[var(--danger-border)]"
-              >
-                <span>{isTrialActive ? 'Cancel trial' : 'Cancel subscription'}</span>
-              </button>
-            )}
-
-            {subscription?.cancelAtPeriodEnd && (
-              <span className="dg-badge dg-badge-neutral">Cancellation scheduled</span>
-            )}
-          </div>
-        </div>
+          return <PlanCards plans={[settingsPlan]} layout="single-full" />;
+        })()}
 
         {/* Post-cancellation & timing clarity */}
         <div className="p-4 rounded-xl bg-[var(--bg-surface-raised)]/60 border border-[var(--border)] text-[12px] text-[var(--text-secondary)] space-y-1.5 leading-relaxed">
@@ -412,26 +414,6 @@ export const SettingsView: React.FC = () => {
           <p>
             <strong className="text-[var(--text-primary)] font-semibold">Post-Cancellation Data Access:</strong> You retain full workspace access until your paid or trial end date. After access ends, no deals are deleted—you can continue exporting your records as CSV or JSON anytime from this page or the renewal screen.
           </p>
-        </div>
-
-        {/* Feature inclusions */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[13px] text-[var(--text-secondary)] pt-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <span>Payment visibility &amp; follow-up drafts</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <span>Content usage rights expiry tracking</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <span>Contract clause comparison &amp; deal import</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <span>CSV &amp; JSON data portability anytime</span>
-          </div>
         </div>
       </div>
 

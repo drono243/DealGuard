@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
-  Check,
   ArrowRight,
   AlertCircle,
   LogOut,
@@ -15,6 +14,7 @@ import { useSubscription, TrialActivationPhase } from '../contexts/SubscriptionC
 import { useDeals } from '../contexts/DealsContext';
 import { useRouter, Link } from '../contexts/RouterContext';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { PlanCards, PlanCardItem } from '../components/PlanCards';
 import { exportDealsAsCsv, exportDealsAsJson, triggerFileDownload } from '../lib/dealLifecycle';
 
 export const ActivatePage: React.FC = () => {
@@ -146,7 +146,9 @@ export const ActivatePage: React.FC = () => {
     }
   };
 
-  const handleUpgradeSubscription = async () => {
+  const handleUpgradeSubscription = async (targetCycle?: 'monthly' | 'yearly') => {
+    const chosenCycle = targetCycle ?? billingCycle;
+    setBillingCycle(chosenCycle);
     setErrorMessage(null);
 
     if (!user) {
@@ -158,7 +160,7 @@ export const ActivatePage: React.FC = () => {
     setPhase('initiating');
 
     try {
-      const result = await upgradeSubscription(billingCycle, (newPhase) => {
+      const result = await upgradeSubscription(chosenCycle, (newPhase) => {
         setPhase(newPhase);
       });
 
@@ -236,9 +238,9 @@ export const ActivatePage: React.FC = () => {
     'Zero auto-charge — upgrade only if you choose to continue',
   ];
 
-  const paidFeatures = [
+  const getPaidFeatures = (cycle: 'monthly' | 'yearly') => [
     'Full unlimited access to DealGuard Pro',
-    billingCycle === 'monthly'
+    cycle === 'monthly'
       ? '₹399/month recurring creator plan'
       : '₹3,599/year annual creator plan (Save 25%)',
     'Automated overdue payment follow-up reminders',
@@ -251,6 +253,89 @@ export const ActivatePage: React.FC = () => {
   const rawStatus = subscription?.status || 'NO_SUBSCRIPTION';
   const isTrialActive = rawStatus === 'TRIALING';
   const isSubActive = rawStatus === 'ACTIVE';
+
+  const upgradePhaseLabel =
+    phase === 'initiating'
+      ? 'Opening Razorpay Checkout...'
+      : phase === 'checkout'
+      ? 'Processing Payment...'
+      : phase === 'verifying'
+      ? 'Verifying Payment Signature...'
+      : phase === 'confirming'
+      ? 'Activating Subscription...'
+      : phase === 'confirmed'
+      ? 'Subscription Confirmed! Opening DealGuard...'
+      : 'Opening Razorpay Checkout...';
+
+  const trialPlan: PlanCardItem[] = [
+    {
+      id: 'trial',
+      name: 'DealGuard Pro',
+      badge: 'No credit card required',
+      badgeTone: 'success',
+      price: '₹0',
+      periodSuffix: 'for 7 days',
+      description: '7-day unlimited trial · All features included · Then ₹399/mo or ₹3,599/yr only if you upgrade',
+      features: trialFeatures,
+      highlighted: true,
+      primaryAction: {
+        id: 'activate-start-trial-btn',
+        label: 'Start 7-day free trial',
+        onClick: handleStartCardlessTrial,
+        disabled: processing || Boolean(user && !isEmailVerified),
+        loading: processing,
+        loadingLabel:
+          phase === 'confirmed'
+            ? 'Trial Activated! Opening DealGuard...'
+            : 'Activating Free Trial...',
+        confirmed: phase === 'confirmed',
+        icon: <ArrowRight className="w-4 h-4" />,
+      },
+      footerNote: 'Instant activation · No credit card needed · Cancel anytime',
+    },
+  ];
+
+  const paidPlans: PlanCardItem[] = [
+    {
+      id: 'monthly',
+      name: 'DealGuard Pro (Monthly)',
+      price: '₹399',
+      periodSuffix: '/mo',
+      description: 'Monthly recurring creator plan · Billed via Razorpay',
+      features: getPaidFeatures('monthly'),
+      primaryAction: {
+        id: 'activate-monthly-upgrade-btn',
+        label: 'Authorize & Subscribe (₹399/mo)',
+        onClick: () => handleUpgradeSubscription('monthly'),
+        disabled: processing,
+        loading: processing && billingCycle === 'monthly',
+        loadingLabel: upgradePhaseLabel,
+        confirmed: processing && billingCycle === 'monthly' && phase === 'confirmed',
+        icon: <ArrowRight className="w-4 h-4" />,
+      },
+    },
+    {
+      id: 'yearly',
+      name: 'DealGuard Pro (Yearly)',
+      badge: 'Save 25%',
+      badgeTone: 'success',
+      price: '₹3,599',
+      periodSuffix: '/yr',
+      description: 'Annual creator plan · Billed once yearly via Razorpay',
+      features: getPaidFeatures('yearly'),
+      highlighted: true,
+      primaryAction: {
+        id: 'activate-start-trial-btn',
+        label: 'Authorize & Subscribe (₹3,599/yr)',
+        onClick: () => handleUpgradeSubscription('yearly'),
+        disabled: processing,
+        loading: processing && billingCycle === 'yearly',
+        loadingLabel: upgradePhaseLabel,
+        confirmed: processing && billingCycle === 'yearly' && phase === 'confirmed',
+        icon: <ArrowRight className="w-4 h-4" />,
+      },
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col justify-between">
@@ -297,11 +382,11 @@ export const ActivatePage: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6">
-        <div className="w-full max-w-xl">
-          <div className="dg-card p-6 sm:p-9 relative">
-            {/* REAL SUBSCRIPTION STATUS SECTION */}
-            {user && (isTrialActive || isSubActive) ? (
+      <main className="flex-1 flex items-center justify-center py-10 sm:py-14 px-4 sm:px-6">
+        {user && (isTrialActive || isSubActive) ? (
+          <div className="w-full max-w-xl">
+            <div className="dg-card p-6 sm:p-9 relative">
+              {/* REAL SUBSCRIPTION STATUS SECTION */}
               <div className="space-y-6">
                 <span className="dg-badge dg-badge-success">
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -377,395 +462,227 @@ export const ActivatePage: React.FC = () => {
                   </button>
                 </div>
               </div>
-            ) : !hasUsedTrial ? (
-              /* CARDLESS 7-DAY FREE TRIAL FOR ELIGIBLE USERS */
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <span className="dg-badge dg-badge-accent">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>DealGuard Pro</span>
-                  </span>
-                  <span className="dg-badge dg-badge-success">
-                    No credit card required
-                  </span>
-                </div>
-
-                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
-                  Start your 7-day free trial
-                </h1>
-
-                <p className="mt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed">
-                  Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard. Full access for 7 days.
-                </p>
-
-                {expiredLinkNotice && (
-                  <div className="mt-4 p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[13px] flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <p className="font-semibold">Verification link notice</p>
-                      <p className="mt-0.5 leading-relaxed opacity-95">
-                        {expiredLinkNotice}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {user && !isEmailVerified && (
-                  <div className="mt-5 p-4 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] space-y-3">
-                    <div className="flex items-start gap-3">
-                      <Mail className="w-5 h-5 shrink-0 mt-0.5" />
-                      <div className="space-y-1 flex-1">
-                        <p className="text-[14px] font-semibold">
-                          Please check your email to verify your account before starting your trial.
-                        </p>
-                        <p className="text-[13px] opacity-95 leading-relaxed">
-                          We sent a verification link to{' '}
-                          <strong className="font-semibold">{user.email}</strong>. Please click the link in that email to activate your account.
-                        </p>
-                      </div>
-                    </div>
-
-                    {resendSuccess && (
-                      <div className="p-3 rounded-lg bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>Verification email resent! Please check your inbox and spam folder.</span>
-                      </div>
-                    )}
-
-                    {resendError && (
-                      <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4 shrink-0" />
-                        <span>{resendError}</span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <button
-                        type="button"
-                        disabled={resendingEmail}
-                        onClick={handleResendVerification}
-                        className="dg-btn dg-btn-secondary dg-btn-sm"
-                      >
-                        {resendingEmail ? (
-                          <>
-                            <div className="w-3.5 h-3.5 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-                            <span>Sending...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Mail className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                            <span>Resend verification email</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={checkingStatus}
-                        onClick={handleRefreshVerificationStatus}
-                        className="text-[13px] font-medium underline underline-offset-2 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
-                        <span>I've verified my email (check status)</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {errorMessage && (
-                  <div className="mt-5 p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <p className="font-semibold">Trial Notice</p>
-                      <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Free Trial Card */}
-                <div className="mt-5 p-5 rounded-xl bg-[var(--bg-page)] border border-[var(--border)]">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <div>
-                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
-                        DealGuard Pro
-                      </h3>
-                      <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-                        7-day unlimited trial · All features included
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="flex items-baseline justify-end gap-1 tabular-nums">
-                        <span className="text-[28px] font-semibold text-[var(--text-primary)]">
-                          ₹0
-                        </span>
-                        <span className="text-[13px] font-medium text-[var(--success-text)]">
-                          for 7 days
-                        </span>
-                      </div>
-                      <span className="text-[12px] text-[var(--text-muted)] block mt-0.5 tabular-nums">
-                        Then ₹399/mo or ₹3,599/yr only if you upgrade
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-2.5 text-[13px] text-[var(--text-secondary)]">
-                    {trialFeatures.map((feature) => (
-                      <div key={feature} className="flex items-center gap-2.5">
-                        <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                        <span>{feature}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Reassurance Card */}
-                <div className="mt-4 p-4 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[13px] text-[var(--success-text)] space-y-1">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Cardless trial — no payment info needed</span>
-                  </div>
-                  <p className="leading-relaxed text-[12px] opacity-90">
-                    Experience DealGuard immediately. You won't be charged anything today, and no payment details are requested to get started.
-                  </p>
-                </div>
-
-                {!user && (
-                  <div className="mt-4 p-3.5 rounded-xl bg-[var(--info-bg)] border border-[var(--info-border)] text-[13px] text-[var(--info-text)] flex items-center justify-between gap-3">
-                    <span>Sign in or create an account to start your trial.</span>
-                    <Link to="/login" className="font-semibold underline underline-offset-4 shrink-0">
-                      Sign in &rarr;
-                    </Link>
-                  </div>
-                )}
-
-                <div className="mt-6">
-                  <button
-                    id="activate-start-trial-btn"
-                    type="button"
-                    onClick={handleStartCardlessTrial}
-                    disabled={processing || Boolean(user && !isEmailVerified)}
-                    className={`dg-btn w-full ${
-                      phase === 'confirmed' ? 'bg-[var(--success-text)] text-white' : 'dg-btn-primary'
-                    }`}
-                  >
-                    {processing ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
-                        <span>
-                          {phase === 'confirmed'
-                            ? 'Trial Activated! Opening DealGuard...'
-                            : 'Activating Free Trial...'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Start 7-day free trial</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-
-                  <div className="flex items-center justify-center gap-3 text-[12px] text-[var(--text-muted)] mt-3">
-                    <span>Instant activation</span>
-                    <span>·</span>
-                    <span>No credit card needed</span>
-                    <span>·</span>
-                    <span>Cancel anytime</span>
-                  </div>
-                </div>
+            </div>
+          </div>
+        ) : !hasUsedTrial ? (
+          /* CARDLESS 7-DAY FREE TRIAL FOR ELIGIBLE USERS */
+          <div className="w-full max-w-[540px] space-y-5">
+            <div className="text-center">
+              <div className="inline-flex items-center gap-2 mb-3">
+                <span className="dg-badge dg-badge-accent">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>DealGuard Pro</span>
+                </span>
               </div>
-            ) : (
-              /* PAID SUBSCRIPTION UPGRADE FOR USERS WHO ALREADY USED TRIAL */
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <span className="dg-badge dg-badge-accent">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>DealGuard Pro</span>
-                  </span>
-                  <span className="text-[12px] text-[var(--text-muted)]">
-                    Paid subscription
-                  </span>
-                </div>
 
-                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
-                  Upgrade to DealGuard Pro
-                </h1>
+              <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
+                Start your 7-day free trial
+              </h1>
 
-                <p className="mt-2 text-[14px] text-[var(--text-secondary)] leading-relaxed">
-                  Your 7-day free trial has expired. Subscribe to keep full access to your deals, overdue follow-ups, and AI analyzers.
-                </p>
+              <p className="mt-2.5 text-[14px] sm:text-[15px] text-[var(--text-secondary)] leading-relaxed">
+                Track outstanding brand deals, invoice deadlines, and license expirations in one calm dashboard. Full access for 7 days.
+              </p>
+            </div>
 
-                {/* Safe Data & Export Banner */}
-                <div className="mt-4 p-4 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] text-[13px] text-[var(--text-secondary)] space-y-3">
-                  <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-[var(--success-text)] shrink-0 mt-0.5" />
-                    <span>
-                      Your deals, notes, and history remain safely saved. You can export your records anytime—even without upgrading.
-                    </span>
-                  </div>
-                  {user && deals.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 pl-6">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerFileDownload(
-                            `dealguard-deals-${new Date().toISOString().split('T')[0]}.csv`,
-                            exportDealsAsCsv(deals),
-                            'text/csv;charset=utf-8;'
-                          )
-                        }
-                        className="dg-btn dg-btn-secondary dg-btn-sm tabular-nums"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export CSV ({deals.length})</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerFileDownload(
-                            `dealguard-deals-${new Date().toISOString().split('T')[0]}.json`,
-                            exportDealsAsJson(deals),
-                            'application/json'
-                          )
-                        }
-                        className="dg-btn dg-btn-secondary dg-btn-sm"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export JSON</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Plan Toggle (Monthly / Yearly) */}
-                <div className="mt-5 p-1 rounded-xl bg-[var(--bg-surface-raised)] border border-[var(--border)] grid grid-cols-2 gap-1 text-[13px]">
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('monthly')}
-                    className={`py-2 px-3 rounded-lg font-medium transition-colors cursor-pointer tabular-nums ${
-                      billingCycle === 'monthly'
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    Monthly (₹399/mo)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('yearly')}
-                    className={`py-2 px-3 rounded-lg font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer tabular-nums ${
-                      billingCycle === 'yearly'
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span>Yearly (₹3,599/yr)</span>
-                    <span className="dg-badge dg-badge-success">
-                      Save 25%
-                    </span>
-                  </button>
-                </div>
-
-                {errorMessage && (
-                  <div className="mt-5 p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <p className="font-semibold">Subscription Notice</p>
-                      <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Paid Pricing Card */}
-                <div className="mt-5 p-5 rounded-xl bg-[var(--bg-page)] border border-[var(--border)]">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <div>
-                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
-                        {billingCycle === 'monthly'
-                          ? 'DealGuard Pro (Monthly)'
-                          : 'DealGuard Pro (Yearly)'}
-                      </h3>
-                      <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-                        {billingCycle === 'monthly'
-                          ? 'Monthly recurring creator plan'
-                          : 'Annual creator plan · Billed once yearly'}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 tabular-nums">
-                      <div className="flex items-baseline justify-end gap-1">
-                        <span className="text-[28px] font-semibold text-[var(--text-primary)]">
-                          {billingCycle === 'monthly' ? '₹399' : '₹3,599'}
-                        </span>
-                        <span className="text-[13px] text-[var(--text-muted)]">
-                          {billingCycle === 'monthly' ? '/mo' : '/yr'}
-                        </span>
-                      </div>
-                      <span className="text-[12px] text-[var(--text-muted)] block mt-0.5">
-                        Billed via Razorpay
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-2.5 text-[13px] text-[var(--text-secondary)]">
-                    {paidFeatures.map((feature) => (
-                      <div key={feature} className="flex items-center gap-2.5">
-                        <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                        <span>{feature}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Pre-checkout ₹5 Verification Disclosure */}
-                <div className="mt-4 p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] leading-relaxed">
-                  <strong className="font-semibold">Important mandate verification disclosure:</strong> When setting up a recurring subscription mandate via Razorpay (Card or UPI), your bank may place a temporary <strong className="font-semibold">₹5 verification authorization hold</strong>, which is automatically reversed/refunded per bank and Razorpay processing rules.
-                </div>
-
-                {/* Paid Upgrade CTA */}
-                <div className="mt-5">
-                  <button
-                    id="activate-start-trial-btn"
-                    type="button"
-                    onClick={handleUpgradeSubscription}
-                    disabled={processing}
-                    className={`dg-btn w-full ${
-                      phase === 'confirmed' ? 'bg-[var(--success-text)] text-white' : 'dg-btn-primary'
-                    }`}
-                  >
-                    {processing ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
-                        <span>
-                          {phase === 'initiating' && 'Opening Razorpay Checkout...'}
-                          {phase === 'checkout' && 'Processing Payment...'}
-                          {phase === 'verifying' && 'Verifying Payment Signature...'}
-                          {phase === 'confirming' && 'Activating Subscription...'}
-                          {phase === 'confirmed' && 'Subscription Confirmed! Opening DealGuard...'}
-                          {phase === 'idle' && 'Opening Razorpay Checkout...'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="tabular-nums">
-                          Authorize &amp; Subscribe ({billingCycle === 'monthly' ? '₹399/mo' : '₹3,599/yr'})
-                        </span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-
-                  <div className="flex items-center justify-center gap-3 text-[12px] text-[var(--text-muted)] mt-3">
-                    <span>Secure payment via Razorpay</span>
-                    <span>·</span>
-                    <span>1-click cancel in Settings</span>
-                    <span>·</span>
-                    <span>Export anytime</span>
-                  </div>
+            {expiredLinkNotice && (
+              <div className="p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] text-[13px] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="font-semibold">Verification link notice</p>
+                  <p className="mt-0.5 leading-relaxed opacity-95">
+                    {expiredLinkNotice}
+                  </p>
                 </div>
               </div>
             )}
+
+            {user && !isEmailVerified && (
+              <div className="p-4 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] space-y-3">
+                <div className="flex items-start gap-3">
+                  <Mail className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div className="space-y-1 flex-1">
+                    <p className="text-[14px] font-semibold">
+                      Please check your email to verify your account before starting your trial.
+                    </p>
+                    <p className="text-[13px] opacity-95 leading-relaxed">
+                      We sent a verification link to{' '}
+                      <strong className="font-semibold">{user.email}</strong>. Please click the link in that email to activate your account.
+                    </p>
+                  </div>
+                </div>
+
+                {resendSuccess && (
+                  <div className="p-3 rounded-lg bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success-text)] text-[13px] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Verification email resent! Please check your inbox and spam folder.</span>
+                  </div>
+                )}
+
+                {resendError && (
+                  <div className="p-3 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{resendError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={resendingEmail}
+                    onClick={handleResendVerification}
+                    className="dg-btn dg-btn-secondary dg-btn-sm"
+                  >
+                    {resendingEmail ? (
+                      <>
+                        <div className="w-3.5 h-3.5 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+                        <span>Sending...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mail className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <span>Resend verification email</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={checkingStatus}
+                    onClick={handleRefreshVerificationStatus}
+                    className="text-[13px] font-medium underline underline-offset-2 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+                    <span>I've verified my email (check status)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {errorMessage && (
+              <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="font-semibold">Trial Notice</p>
+                  <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {!user && (
+              <div className="p-3.5 rounded-xl bg-[var(--info-bg)] border border-[var(--info-border)] text-[var(--info-text)] text-[13px] flex items-center justify-between gap-3">
+                <span>Sign in or create an account to start your trial.</span>
+                <Link to="/login" className="font-semibold underline underline-offset-4 shrink-0">
+                  Sign in &rarr;
+                </Link>
+              </div>
+            )}
+
+            {/* Shared Trial Card */}
+            <PlanCards plans={trialPlan} layout="single-centered" />
+
+            {/* Reassurance Card */}
+            <div className="max-w-[460px] mx-auto p-4 rounded-xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[13px] text-[var(--success-text)] space-y-1">
+              <div className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Cardless trial — no payment info needed</span>
+              </div>
+              <p className="leading-relaxed text-[12px] opacity-90">
+                Experience DealGuard immediately. You won't be charged anything today, and no payment details are requested to get started.
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          /* PAID SUBSCRIPTION UPGRADE FOR USERS WHO ALREADY USED TRIAL */
+          <div className="w-full max-w-[900px] space-y-6">
+            <div className="text-center max-w-xl mx-auto">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-3">
+                <span className="dg-badge dg-badge-accent">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>DealGuard Pro</span>
+                </span>
+                <span className="text-[12px] text-[var(--text-muted)]">
+                  Paid subscription
+                </span>
+              </div>
+
+              <h1 className="text-[26px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
+                Upgrade to DealGuard Pro
+              </h1>
+
+              <p className="mt-2.5 text-[14px] sm:text-[15px] text-[var(--text-secondary)] leading-relaxed">
+                Your 7-day free trial has expired. Subscribe to keep full access to your deals, overdue follow-ups, and AI analyzers.
+              </p>
+            </div>
+
+            {/* Safe Data & Export Banner */}
+            <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] text-[13px] text-[var(--text-secondary)] space-y-3">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[var(--success-text)] shrink-0 mt-0.5" />
+                <span>
+                  Your deals, notes, and history remain safely saved. You can export your records anytime—even without upgrading.
+                </span>
+              </div>
+              {user && deals.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pl-6">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerFileDownload(
+                        `dealguard-deals-${new Date().toISOString().split('T')[0]}.csv`,
+                        exportDealsAsCsv(deals),
+                        'text/csv;charset=utf-8;'
+                      )
+                    }
+                    className="dg-btn dg-btn-secondary dg-btn-sm tabular-nums"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV ({deals.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerFileDownload(
+                        `dealguard-deals-${new Date().toISOString().split('T')[0]}.json`,
+                        exportDealsAsJson(deals),
+                        'application/json'
+                      )
+                    }
+                    className="dg-btn dg-btn-secondary dg-btn-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export JSON</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {errorMessage && (
+              <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="font-semibold">Subscription Notice</p>
+                  <p className="mt-0.5 leading-relaxed opacity-95">{errorMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Side-by-side Paid Plan Cards */}
+            <PlanCards plans={paidPlans} />
+
+            {/* Pre-checkout ₹5 Verification Disclosure */}
+            <div className="p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[12px] text-[var(--warning-text)] leading-relaxed">
+              <strong className="font-semibold">Important mandate verification disclosure:</strong> When setting up a recurring subscription mandate via Razorpay (Card or UPI), your bank may place a temporary <strong className="font-semibold">₹5 verification authorization hold</strong>, which is automatically reversed/refunded per bank and Razorpay processing rules.
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 text-[12px] text-[var(--text-muted)]">
+              <span>Secure payment via Razorpay</span>
+              <span>·</span>
+              <span>1-click cancel in Settings</span>
+              <span>·</span>
+              <span>Export anytime</span>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Footer */}
