@@ -25,6 +25,44 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
   const [processing, setProcessing] = useState(false);
   const [phase, setPhase] = useState<TrialActivationPhase>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const modalPanelRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const firstFocusable = modalPanelRef.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), a[href]'
+    );
+    firstFocusable?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !processing) {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalPanelRef.current) {
+        const focusable = modalPanelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      prevFocus?.focus?.();
+    };
+  }, [isOpen, processing, onClose]);
 
   if (!isOpen) return null;
 
@@ -153,11 +191,19 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center sm:p-4 bg-black/40">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center sm:p-4 bg-black/40"
+      onClick={() => {
+        if (!processing) onClose();
+      }}
+    >
       <div
+        ref={modalPanelRef}
         className="dg-modal-panel w-full sm:max-w-[920px] h-[100dvh] sm:h-auto sm:max-h-[90vh] bg-[var(--bg-page)] border border-[var(--border)] sm:rounded-2xl p-6 sm:p-8 relative overflow-y-auto"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="upgrade-modal-title"
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
         <button
@@ -180,7 +226,10 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
             <span className="text-[12px] text-[var(--text-muted)]">Voluntary paid upgrade</span>
           </div>
 
-          <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
+          <h2
+            id="upgrade-modal-title"
+            className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight"
+          >
             Upgrade to DealGuard Pro
           </h2>
           <p className="text-[14px] text-[var(--text-secondary)] mt-2 leading-relaxed">
@@ -190,7 +239,10 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose }) =
 
         {/* Error message */}
         {errorMessage && (
-          <div className="mt-5 max-w-[900px] mx-auto p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5 text-left">
+          <div
+            role="alert"
+            className="mt-5 max-w-[900px] mx-auto p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5 text-left"
+          >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="flex-1">
               <p className="font-semibold">Payment Notice</p>

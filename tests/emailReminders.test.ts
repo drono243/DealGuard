@@ -493,6 +493,7 @@ test('brand frequency caps (1 per 3 days, 3 per reminder type), duplicate run id
     payment_due_date: '2026-12-14', // due today, preset would match or overdue
     reminder_config: {
       ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'recent@glowbotanics.test',
       timingPreset: 'on_due_date',
       brandLastEmailedAt: '2026-12-13T09:00:00.000Z', // 1 day ago (< 3 days)
     },
@@ -503,11 +504,19 @@ test('brand frequency caps (1 per 3 days, 3 per reminder type), duplicate run id
     payment_status: 'overdue',
     reminder_config: {
       ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'capped@glowbotanics.test',
       brandSendOverdue: true,
       frequency: 'every_3_days',
     },
   });
-  const activeDueDeal = makeBaseDeal({ id: 'deal-active-due', payment_due_date: '2026-12-17' });
+  const activeDueDeal = makeBaseDeal({
+    id: 'deal-active-due',
+    payment_due_date: '2026-12-17',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'active@glowbotanics.test',
+    },
+  });
 
   const db = makeInMemoryReminderDb({
     deals: [paidDeal, cancelledDeal, recentBrandDeal, cappedTypeDeal, activeDueDeal],
@@ -749,3 +758,136 @@ test('POST /api/deals/test-reminder delivers brand_preview ONLY to creator accou
   assert.equal(sentToCreator[0].to.includes('finance@glowbotanics.test'), false);
   assert.match(sentToCreator[0].subject, /Payment reminder: GlowBotanics/);
 });
+
+test('brand user daily cap limits each creator to 10 brand emails per day and logs brand_user_daily_cap', async () => {
+  const creator1Deals = Array.from({ length: 12 }, (_, idx) =>
+    makeBaseDeal({
+      id: `deal-cap-${idx + 1}`,
+      user_id: 'creator-1',
+      payment_due_date: '2026-12-17',
+      reminder_config: {
+        ...makeBaseDeal().reminder_config!,
+        brandContactEmail: `brand${idx + 1}@example.test`,
+      },
+    })
+  );
+  const creator2Deal = makeBaseDeal({
+    id: 'deal-other-creator',
+    user_id: 'creator-2',
+    payment_due_date: '2026-12-17',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'other@example.test',
+    },
+  });
+
+  const db = makeInMemoryReminderDb({
+    deals: [...creator1Deals, creator2Deal],
+    profiles: [
+      { user_id: 'creator-1', full_name: 'Asha Verma', email: 'asha@creator.test' },
+      { user_id: 'creator-2', full_name: 'Riya Sen', email: 'riya@creator.test' },
+    ],
+  });
+
+  const sentPayloads: any[] = [];
+  const summary = await runAutomatedReminders({
+    todayStr: '2026-12-14',
+    fromAddress: 'reminders@dealguard.app',
+    appUrl: 'https://dealguard.test',
+    unsubscribeSecret: 'test-unsub-secret-32-chars-minimum',
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => db,
+    getSubscriptionStatus: async () => ({ isPremium: true }),
+    sendEmail: async (payload) => {
+      sentPayloads.push(payload);
+      return { id: `msg-${sentPayloads.length}` };
+    },
+  });
+
+  assert.equal(summary.brand.sent, 11); // 10 for creator-1 + 1 for creator-2
+  assert.equal(summary.brand.skipped, 2);
+  assert.equal(summary.brandSkippedByReason?.brand_user_daily_cap, 2);
+
+  const capSkips = db.logs.filter(
+    (l: any) => l.recipient_type === 'brand' && l.status === 'skipped' && l.reason === 'brand_user_daily_cap'
+  );
+  assert.equal(capSkips.length, 2);
+});
+
+test('brand recipient 3-day cooldown applies across different deals and logs brand_recipient_3_day_cooldown', async () => {
+  const dealSameRunA = makeBaseDeal({
+    id: 'deal-shared-a',
+    payment_due_date: '2026-12-17',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'shared@brand.test',
+    },
+  });
+  const dealSameRunB = makeBaseDeal({
+    id: 'deal-shared-b',
+    payment_due_date: '2026-12-17',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'shared@brand.test',
+    },
+  });
+  // Listed BEFORE deal-prior-sent to prove preload detects later deals in the array
+  const dealBlockedByPrior = makeBaseDeal({
+    id: 'deal-blocked-by-prior',
+    payment_due_date: '2026-12-17',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'prior@brand.test',
+    },
+  });
+  const dealPriorSent = makeBaseDeal({
+    id: 'deal-prior-sent',
+    payment_due_date: '2026-12-10',
+    reminder_config: {
+      ...makeBaseDeal().reminder_config!,
+      brandContactEmail: 'prior@brand.test',
+    },
+  });
+
+  const db = makeInMemoryReminderDb({
+    deals: [dealSameRunA, dealSameRunB, dealBlockedByPrior, dealPriorSent],
+    logs: [
+      {
+        deal_id: 'deal-prior-sent',
+        user_id: 'creator-1',
+        reminder_type: 'payment_due_soon',
+        scheduled_for: '2026-12-13', // 1 day ago (< 3 days)
+        recipient_type: 'brand',
+        status: 'sent',
+      },
+    ],
+  });
+
+  const sentPayloads: any[] = [];
+  const summary = await runAutomatedReminders({
+    todayStr: '2026-12-14',
+    fromAddress: 'reminders@dealguard.app',
+    appUrl: 'https://dealguard.test',
+    unsubscribeSecret: 'test-unsub-secret-32-chars-minimum',
+    isSupabaseConfigured: () => true,
+    getSupabaseAdmin: () => db,
+    getSubscriptionStatus: async () => ({ isPremium: true }),
+    sendEmail: async (payload) => {
+      sentPayloads.push(payload);
+      return { id: `msg-${sentPayloads.length}` };
+    },
+  });
+
+  assert.equal(summary.brand.sent, 1); // Only deal-shared-a
+  assert.equal(summary.brand.skipped, 2); // deal-shared-b + deal-blocked-by-prior
+  assert.equal(summary.brandSkippedByReason?.brand_recipient_3_day_cooldown, 2);
+
+  const recipientCooldownSkips = db.logs.filter(
+    (l: any) =>
+      l.recipient_type === 'brand' &&
+      l.status === 'skipped' &&
+      l.reason === 'brand_recipient_3_day_cooldown'
+  );
+  assert.equal(recipientCooldownSkips.length, 2);
+});
+

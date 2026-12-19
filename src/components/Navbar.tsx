@@ -49,6 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenStartFree }) => {
         {/* Center Navigation Links */}
         <nav
           id="navbar-links"
+          aria-label="Main navigation"
           className="hidden md:flex items-center gap-7 text-[14px] text-[var(--text-secondary)] font-medium"
         >
           <a

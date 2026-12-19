@@ -31,6 +31,7 @@ export interface ReminderRunSummary {
   creator: RecipientRunCounts;
   brand: RecipientRunCounts;
   totalSent: number;
+  brandSkippedByReason?: Record<string, number>;
 }
 
 export interface EmailReminderLogRow {
@@ -49,6 +50,7 @@ export interface EmailReminderLogRow {
 export interface ReminderRunnerDeps {
   todayStr?: string;
   maxBrandEmailsPerRun?: number;
+  maxBrandEmailsPerUserPerDay?: number;
   fromAddress?: string;
   appUrl?: string;
   unsubscribeSecret?: string;
@@ -354,6 +356,7 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
   const deps = { ...testDeps, ...overrides };
   const todayStr = deps.todayStr || new Date().toISOString().split('T')[0];
   const maxBrandEmailsPerRun = deps.maxBrandEmailsPerRun ?? 100;
+  const maxBrandEmailsPerUserPerDay = deps.maxBrandEmailsPerUserPerDay ?? 10;
 
   const summary: ReminderRunSummary = {
     ok: true,
@@ -362,6 +365,15 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
     creator: { sent: 0, skipped: 0, failed: 0 },
     brand: { sent: 0, skipped: 0, failed: 0 },
     totalSent: 0,
+    brandSkippedByReason: {},
+  };
+
+  const recordBrandSkipCount = (reason: string) => {
+    summary.brand.skipped += 1;
+    if (!summary.brandSkippedByReason) {
+      summary.brandSkippedByReason = {};
+    }
+    summary.brandSkippedByReason[reason] = (summary.brandSkippedByReason[reason] || 0) + 1;
   };
 
   const isConfiguredFn = deps.isSupabaseConfigured || isServerSupabaseConfigured;
@@ -392,6 +404,118 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
   const creatorContactCache = new Map<string, { name: string; email: string } | null>();
   const suppressionCache = new Map<string, boolean>();
 
+  // Cross-deal abuse limits state:
+  // 1) Max 10 brand emails per user per day (brand_user_daily_cap)
+  // 2) Max 1 brand email per recipient address per 3 days across all deals (brand_recipient_3_day_cooldown)
+  const dealIdToBrandEmail = new Map<string, string>();
+  const brandSentCountByUserToday = new Map<string, number>();
+  const latestBrandSentByRecipient = new Map<string, string>();
+  const seenSentLogKeys = new Set<string>();
+  const seenConfigTodayDeals = new Set<string>();
+  const logsByDealId = new Map<string, EmailReminderLogRow[]>();
+
+  const registerBrandSentRow = (row: EmailReminderLogRow) => {
+    if (row.recipient_type !== 'brand' || row.status !== 'sent') return;
+    const sentDate = String(row.scheduled_for || row.sent_at || '').slice(0, 10);
+    if (!sentDate) return;
+
+    const dedupeKey = `${row.deal_id}|${row.reminder_type}|${sentDate}`;
+    if (!seenSentLogKeys.has(dedupeKey)) {
+      seenSentLogKeys.add(dedupeKey);
+      if (sentDate === todayStr && row.user_id) {
+        brandSentCountByUserToday.set(
+          row.user_id,
+          (brandSentCountByUserToday.get(row.user_id) || 0) + 1
+        );
+      }
+    }
+
+    const recipientEmail = dealIdToBrandEmail.get(row.deal_id);
+    if (recipientEmail) {
+      const prev = latestBrandSentByRecipient.get(recipientEmail) || '';
+      if (sentDate > prev) {
+        latestBrandSentByRecipient.set(recipientEmail, sentDate);
+      }
+    }
+  };
+
+  const hydratedDeals = (rawDeals as DbDeal[]).map((rawDeal) => hydrateDeal(rawDeal, todayStr));
+  for (const deal of hydratedDeals) {
+    const email = (deal.reminder_config?.brandContactEmail || '').trim().toLowerCase();
+    if (isValidSingleEmail(email)) {
+      dealIdToBrandEmail.set(deal.id, email);
+    }
+    const lastFromCfg = deal.reminder_config?.brandLastEmailedAt
+      ? String(deal.reminder_config.brandLastEmailedAt).slice(0, 10)
+      : '';
+    if (lastFromCfg) {
+      if (isValidSingleEmail(email)) {
+        const prev = latestBrandSentByRecipient.get(email) || '';
+        if (lastFromCfg > prev) {
+          latestBrandSentByRecipient.set(email, lastFromCfg);
+        }
+      }
+      if (lastFromCfg === todayStr && deal.user_id && !seenConfigTodayDeals.has(deal.id)) {
+        seenConfigTodayDeals.add(deal.id);
+      }
+    }
+  }
+
+  // Best-effort global preload of sent brand logs (covers cancelled/non-auto deals too)
+  try {
+    const q = db.from('email_reminder_log').select('*');
+    if (q && typeof q.eq === 'function') {
+      const q2 = q.eq('recipient_type', 'brand');
+      if (q2 && typeof q2.eq === 'function') {
+        const { data: allSentBrandLogs } = await q2.eq('status', 'sent');
+        if (Array.isArray(allSentBrandLogs)) {
+          for (const row of allSentBrandLogs as EmailReminderLogRow[]) {
+            registerBrandSentRow(row);
+          }
+        }
+      }
+    }
+  } catch {
+    // Fallback to per-deal preload below
+  }
+
+  // Preload existing logs for all eligible auto_email deals so earlier deals see later deals' logs
+  for (const deal of hydratedDeals) {
+    const cfg = deal.reminder_config;
+    if (!cfg || !cfg.enabled || cfg.mode !== 'auto_email') continue;
+    let existingLogs: EmailReminderLogRow[] = [];
+    try {
+      const { data: logRows } = await db
+        .from('email_reminder_log')
+        .select('*')
+        .eq('deal_id', deal.id);
+      if (Array.isArray(logRows)) {
+        existingLogs = logRows as EmailReminderLogRow[];
+      }
+    } catch {
+      existingLogs = [];
+    }
+    logsByDealId.set(deal.id, existingLogs);
+    for (const row of existingLogs) {
+      registerBrandSentRow(row);
+    }
+  }
+
+  // Count config-based same-day sends when no log row was already counted for that deal today
+  for (const deal of hydratedDeals) {
+    if (!seenConfigTodayDeals.has(deal.id)) continue;
+    const hasTodayLog = Array.from(seenSentLogKeys).some((k) => {
+      const [dealId, , d] = k.split('|');
+      return dealId === deal.id && d === todayStr;
+    });
+    if (!hasTodayLog && deal.user_id) {
+      brandSentCountByUserToday.set(
+        deal.user_id,
+        (brandSentCountByUserToday.get(deal.user_id) || 0) + 1
+      );
+    }
+  }
+
   const checkSuppressed = async (brandEmail: string): Promise<boolean> => {
     const normalized = brandEmail.trim().toLowerCase();
     if (suppressionCache.has(normalized)) {
@@ -411,8 +535,7 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
     }
   };
 
-  for (const rawDeal of rawDeals as DbDeal[]) {
-    const deal = hydrateDeal(rawDeal, todayStr);
+  for (const deal of hydratedDeals) {
     const cfg = deal.reminder_config;
     if (!cfg || !cfg.enabled || cfg.mode !== 'auto_email') {
       continue;
@@ -443,19 +566,8 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
       continue;
     }
 
-    // Fetch existing logs for this deal
-    let existingLogs: EmailReminderLogRow[] = [];
-    try {
-      const { data: logRows } = await db
-        .from('email_reminder_log')
-        .select('*')
-        .eq('deal_id', deal.id);
-      if (Array.isArray(logRows)) {
-        existingLogs = logRows as EmailReminderLogRow[];
-      }
-    } catch {
-      existingLogs = [];
-    }
+    // Retrieve preloaded existing logs for this deal
+    const existingLogs: EmailReminderLogRow[] = logsByDealId.get(deal.id) || [];
 
     const creatorLogs = existingLogs.filter((l) => (l.recipient_type || 'creator') === 'creator');
     const brandLogs = existingLogs.filter((l) => l.recipient_type === 'brand');
@@ -519,6 +631,11 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
         return { eligible: false, skipReason: 'global_run_cap', brandEmail: candidateEmail };
       }
 
+      // Per-user daily cap: max 10 brand emails per user per day
+      if ((brandSentCountByUserToday.get(deal.user_id) || 0) >= maxBrandEmailsPerUserPerDay) {
+        return { eligible: false, skipReason: 'brand_user_daily_cap', brandEmail: candidateEmail };
+      }
+
       // Per-deal cooldown: max 1 brand email per deal per 3 days
       const sentBrandLogs = brandLogs.filter((l) => l.status === 'sent');
       const lastBrandDateFromLogs = sentBrandLogs.reduce<string>((max, row) => {
@@ -535,6 +652,16 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
 
       if (lastBrandDate && diffUtcDays(todayStr, lastBrandDate) < 3) {
         return { eligible: false, skipReason: 'brand_3_day_cooldown', brandEmail: candidateEmail };
+      }
+
+      // Cross-deal per-recipient cooldown: max 1 brand email per recipient address per 3 days
+      const lastRecipientDate = latestBrandSentByRecipient.get(candidateEmail) || '';
+      if (lastRecipientDate && diffUtcDays(todayStr, lastRecipientDate) < 3) {
+        return {
+          eligible: false,
+          skipReason: 'brand_recipient_3_day_cooldown',
+          brandEmail: candidateEmail,
+        };
       }
 
       // Per-deal per reminder_type cap: max 3 brand emails total
@@ -651,7 +778,7 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
             reason: 'suppressed',
           });
           if (logRes.inserted) {
-            summary.brand.skipped += 1;
+            recordBrandSkipCount('suppressed');
           }
         } else if (check.skipReason && !check.skipReason.startsWith('no_retry:')) {
           const logRes = await recordEmailLog(db, {
@@ -664,7 +791,7 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
             reason: check.skipReason,
           });
           if (logRes.inserted) {
-            summary.brand.skipped += 1;
+            recordBrandSkipCount(check.skipReason);
           }
         }
         continue;
@@ -682,7 +809,7 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
           reason: 'brand_3_day_cooldown',
         });
         if (logRes.inserted) {
-          summary.brand.skipped += 1;
+          recordBrandSkipCount('brand_3_day_cooldown');
         }
         continue;
       }
@@ -698,9 +825,44 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
           reason: 'global_run_cap',
         });
         if (logRes.inserted) {
-          summary.brand.skipped += 1;
+          recordBrandSkipCount('global_run_cap');
         }
         continue;
+      }
+
+      if ((brandSentCountByUserToday.get(deal.user_id) || 0) >= maxBrandEmailsPerUserPerDay) {
+        const logRes = await recordEmailLog(db, {
+          deal_id: deal.id,
+          user_id: deal.user_id,
+          reminder_type: reminderType,
+          scheduled_for: todayStr,
+          recipient_type: 'brand',
+          status: 'skipped',
+          reason: 'brand_user_daily_cap',
+        });
+        if (logRes.inserted) {
+          recordBrandSkipCount('brand_user_daily_cap');
+        }
+        continue;
+      }
+
+      if (check.brandEmail) {
+        const latestForAddr = latestBrandSentByRecipient.get(check.brandEmail) || '';
+        if (latestForAddr && diffUtcDays(todayStr, latestForAddr) < 3) {
+          const logRes = await recordEmailLog(db, {
+            deal_id: deal.id,
+            user_id: deal.user_id,
+            reminder_type: reminderType,
+            scheduled_for: todayStr,
+            recipient_type: 'brand',
+            status: 'skipped',
+            reason: 'brand_recipient_3_day_cooldown',
+          });
+          if (logRes.inserted) {
+            recordBrandSkipCount('brand_recipient_3_day_cooldown');
+          }
+          continue;
+        }
       }
 
       try {
@@ -728,12 +890,12 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
         });
 
         if (logRes.duplicate) {
-          summary.brand.skipped += 1;
+          recordBrandSkipCount('duplicate');
         } else {
           brandSentOnThisDealInRun = true;
           summary.brand.sent += 1;
           summary.totalSent += 1;
-          brandLogs.push({
+          const sentLogRow: EmailReminderLogRow = {
             deal_id: deal.id,
             user_id: deal.user_id,
             reminder_type: reminderType,
@@ -741,7 +903,9 @@ export async function runAutomatedReminders(overrides?: ReminderRunnerDeps): Pro
             recipient_type: 'brand',
             status: 'sent',
             sent_at: nowIso,
-          });
+          };
+          brandLogs.push(sentLogRow);
+          registerBrandSentRow(sentLogRow);
           await persistDealLastEmailedTimestamp(db, deal, {
             brandLastEmailedAt: nowIso,
           });

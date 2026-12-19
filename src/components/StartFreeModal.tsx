@@ -23,14 +23,42 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
     }
   });
 
+  const modalPanelRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
+    if (!isOpen) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const firstInput = modalPanelRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]), button:not([disabled])'
+    );
+    firstInput?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape') {
         onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalPanelRef.current) {
+        const focusable = modalPanelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      prevFocus?.focus?.();
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -56,10 +84,12 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="start-free-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center sm:p-4 bg-black/40"
       onClick={onClose}
     >
       <div
+        ref={modalPanelRef}
         className="dg-modal-panel w-full sm:max-w-md h-[100dvh] sm:h-auto sm:rounded-2xl bg-[var(--bg-surface)] border border-[var(--border)] p-6 sm:p-7 relative text-left overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
@@ -82,7 +112,10 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </span>
           </div>
 
-          <h3 className="text-[20px] font-semibold text-[var(--text-primary)] tracking-[-0.015em] leading-snug">
+          <h3
+            id="start-free-modal-title"
+            className="text-[20px] font-semibold text-[var(--text-primary)] tracking-[-0.015em] leading-snug"
+          >
             Start your cardless 7-day trial.
           </h3>
           <p className="text-[14px] text-[var(--text-muted)] mt-1.5 mb-6 leading-relaxed">
@@ -91,10 +124,11 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="dg-label mb-1.5">
+              <label htmlFor="start-free-email" className="dg-label mb-1.5">
                 Email address
               </label>
               <input
+                id="start-free-email"
                 type="email"
                 required
                 placeholder="creator@gmail.com"
@@ -105,10 +139,11 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </div>
 
             <div>
-              <label className="dg-label mb-1.5">
+              <label htmlFor="start-free-handle" className="dg-label mb-1.5">
                 Social handle or channel
               </label>
               <input
+                id="start-free-handle"
                 type="text"
                 placeholder="@yourhandle"
                 value={handle}
@@ -118,14 +153,15 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </div>
 
             <div>
-              <label className="dg-label mb-1.5">
+              <span id="start-free-platform-label" className="dg-label mb-1.5">
                 Primary platform
-              </label>
-              <div className="grid grid-cols-4 gap-2">
+              </span>
+              <div role="group" aria-labelledby="start-free-platform-label" className="grid grid-cols-4 gap-2">
                 {['Instagram', 'YouTube', 'TikTok', 'UGC'].map((platform) => (
                   <button
                     key={platform}
                     type="button"
+                    aria-pressed={primaryPlatform === platform}
                     onClick={() => setPrimaryPlatform(platform)}
                     className={`h-9 text-[13px] rounded-lg border transition-colors cursor-pointer ${
                       primaryPlatform === platform
@@ -140,12 +176,13 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
             </div>
 
             <div>
-              <label className="dg-label mb-1.5">
+              <span id="start-free-cycle-label" className="dg-label mb-1.5">
                 Plan preference (only if you upgrade after trial)
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
+              </span>
+              <div role="group" aria-labelledby="start-free-cycle-label" className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
+                  aria-pressed={preferredCycle === 'monthly'}
                   onClick={() => setPreferredCycle('monthly')}
                   className={`p-3 text-[13px] rounded-lg border text-left transition-colors cursor-pointer ${
                     preferredCycle === 'monthly'
@@ -160,6 +197,7 @@ export const StartFreeModal: React.FC<StartFreeModalProps> = ({ isOpen, onClose 
                 </button>
                 <button
                   type="button"
+                  aria-pressed={preferredCycle === 'yearly'}
                   onClick={() => setPreferredCycle('yearly')}
                   className={`p-3 text-[13px] rounded-lg border text-left transition-colors cursor-pointer ${
                     preferredCycle === 'yearly'

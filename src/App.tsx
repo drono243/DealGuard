@@ -3,32 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useRouter } from './contexts/RouterContext';
 import { useAuth, savePostAuthRedirect } from './contexts/AuthContext';
 import { useSubscription } from './contexts/SubscriptionContext';
-import { LoginPage } from './pages/LoginPage';
-import { SignupPage } from './pages/SignupPage';
-import { ActivatePage } from './pages/ActivatePage';
-import { PrivacyPage } from './pages/PrivacyPage';
-import { TermsPage } from './pages/TermsPage';
-import { RefundPolicyPage } from './pages/RefundPolicyPage';
-import { CookiePolicyPage } from './pages/CookiePolicyPage';
-import { DisclaimerPage } from './pages/DisclaimerPage';
-import { CopyrightPage } from './pages/CopyrightPage';
-import { AcceptableUsePage } from './pages/AcceptableUsePage';
-import { LegalContactPage } from './pages/LegalContactPage';
-import { AppLayout } from './components/AppLayout';
-import { OverviewView } from './pages/app/OverviewView';
-import { DealsView } from './pages/app/DealsView';
-import { DealDetailView } from './pages/app/DealDetailView';
-import { PaymentsView } from './pages/app/PaymentsView';
-import { UsageRightsView } from './pages/app/UsageRightsView';
-import { FollowUpsView } from './pages/app/FollowUpsView';
-import { SettingsView } from './pages/app/SettingsView';
-import { TermsCheckerView } from './pages/app/TermsCheckerView';
-import { ContentAnalyzerView } from './pages/app/ContentAnalyzerView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { NotFoundPage } from './components/NotFoundPage';
 
+// Eager landing page components
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { ProblemSection } from './components/ProblemSection';
@@ -45,15 +27,52 @@ import { CTA } from './components/CTA';
 import { Footer } from './components/Footer';
 import { StartFreeModal } from './components/StartFreeModal';
 
+// Lazy-loaded auth, activation, legal, and /app views
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import('./pages/SignupPage').then((m) => ({ default: m.SignupPage })));
+const ActivatePage = lazy(() => import('./pages/ActivatePage').then((m) => ({ default: m.ActivatePage })));
+
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const RefundPolicyPage = lazy(() => import('./pages/RefundPolicyPage').then((m) => ({ default: m.RefundPolicyPage })));
+const CookiePolicyPage = lazy(() => import('./pages/CookiePolicyPage').then((m) => ({ default: m.CookiePolicyPage })));
+const DisclaimerPage = lazy(() => import('./pages/DisclaimerPage').then((m) => ({ default: m.DisclaimerPage })));
+const CopyrightPage = lazy(() => import('./pages/CopyrightPage').then((m) => ({ default: m.CopyrightPage })));
+const AcceptableUsePage = lazy(() => import('./pages/AcceptableUsePage').then((m) => ({ default: m.AcceptableUsePage })));
+const LegalContactPage = lazy(() => import('./pages/LegalContactPage').then((m) => ({ default: m.LegalContactPage })));
+
+const AppLayout = lazy(() => import('./components/AppLayout').then((m) => ({ default: m.AppLayout })));
+const OverviewView = lazy(() => import('./pages/app/OverviewView').then((m) => ({ default: m.OverviewView })));
+const DealsView = lazy(() => import('./pages/app/DealsView').then((m) => ({ default: m.DealsView })));
+const DealDetailView = lazy(() => import('./pages/app/DealDetailView').then((m) => ({ default: m.DealDetailView })));
+const PaymentsView = lazy(() => import('./pages/app/PaymentsView').then((m) => ({ default: m.PaymentsView })));
+const UsageRightsView = lazy(() => import('./pages/app/UsageRightsView').then((m) => ({ default: m.UsageRightsView })));
+const FollowUpsView = lazy(() => import('./pages/app/FollowUpsView').then((m) => ({ default: m.FollowUpsView })));
+const SettingsView = lazy(() => import('./pages/app/SettingsView').then((m) => ({ default: m.SettingsView })));
+const TermsCheckerView = lazy(() => import('./pages/app/TermsCheckerView').then((m) => ({ default: m.TermsCheckerView })));
+const ContentAnalyzerView = lazy(() => import('./pages/app/ContentAnalyzerView').then((m) => ({ default: m.ContentAnalyzerView })));
+
+const RouteFallback: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = true }) => (
+  <div
+    className={`${
+      fullScreen ? 'min-h-screen' : 'min-h-[50vh]'
+    } bg-[var(--bg-page)] flex items-center justify-center`}
+  >
+    <div className="space-y-3 text-center">
+      <div
+        className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto"
+        aria-hidden="true"
+      />
+      <p className="text-[13px] text-[var(--text-muted)]">Loading...</p>
+    </div>
+  </div>
+);
+
 export default function App() {
   const { path, navigate } = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { subscription, isPremium, loading: subLoading } = useSubscription();
+  const { isPremium, loading: subLoading } = useSubscription();
   const [isModalOpen, setIsModalOpen] = useState(false);
-
-  const handleOpenModal = () => {
-    setIsModalOpen(true);
-  };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
@@ -137,51 +156,59 @@ export default function App() {
     }
   }, [path, user, authLoading, subLoading, isPremium, navigate]);
 
+  const wrapRoute = (node: React.ReactNode, fullScreen = true) => (
+    <ErrorBoundary key={path} scope="route" onGoHome={() => navigate('/')}>
+      <Suspense fallback={<RouteFallback fullScreen={fullScreen} />}>
+        {node}
+      </Suspense>
+    </ErrorBoundary>
+  );
+
   // Dedicated Subscription Activation Page
   if (path === '/activate') {
-    return <ActivatePage />;
+    return wrapRoute(<ActivatePage />);
   }
 
   // Legal pages
   if (path === '/privacy' || path === '/privacy/') {
-    return <PrivacyPage />;
+    return wrapRoute(<PrivacyPage />);
   }
 
   if (path === '/terms' || path === '/terms/') {
-    return <TermsPage />;
+    return wrapRoute(<TermsPage />);
   }
 
   if (path === '/refund-policy' || path === '/refund-policy/') {
-    return <RefundPolicyPage />;
+    return wrapRoute(<RefundPolicyPage />);
   }
 
   if (path === '/cookie-policy' || path === '/cookie-policy/') {
-    return <CookiePolicyPage />;
+    return wrapRoute(<CookiePolicyPage />);
   }
 
   if (path === '/disclaimer' || path === '/disclaimer/') {
-    return <DisclaimerPage />;
+    return wrapRoute(<DisclaimerPage />);
   }
 
   if (path === '/copyright' || path === '/copyright/') {
-    return <CopyrightPage />;
+    return wrapRoute(<CopyrightPage />);
   }
 
   if (path === '/acceptable-use' || path === '/acceptable-use/') {
-    return <AcceptableUsePage />;
+    return wrapRoute(<AcceptableUsePage />);
   }
 
   if (path === '/legal-contact' || path === '/legal-contact/') {
-    return <LegalContactPage />;
+    return wrapRoute(<LegalContactPage />);
   }
 
   // Auth pages
   if (path === '/login') {
-    return <LoginPage />;
+    return wrapRoute(<LoginPage />);
   }
 
   if (path === '/signup') {
-    return <SignupPage />;
+    return wrapRoute(<SignupPage />);
   }
 
   // Authenticated App shell & sub-views
@@ -258,74 +285,88 @@ export default function App() {
     } else if (path === '/app/settings' || path === '/app/settings/') {
       AppContent = <SettingsView />;
     } else {
-      AppContent = <OverviewView />;
+      AppContent = <NotFoundPage inAppShell />;
     }
 
-    return <AppLayout>{AppContent}</AppLayout>;
+    return (
+      <ErrorBoundary scope="route" onGoHome={() => navigate('/app')}>
+        <Suspense fallback={<RouteFallback />}>
+          <AppLayout>
+            <ErrorBoundary key={path} scope="route" onGoHome={() => navigate('/app')}>
+              <Suspense fallback={<RouteFallback fullScreen={false} />}>
+                {AppContent}
+              </Suspense>
+            </ErrorBoundary>
+          </AppLayout>
+        </Suspense>
+      </ErrorBoundary>
+    );
   }
 
-  // Exact preserved landing page
-  return (
-    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] relative">
-      {/* Navbar */}
-      <Navbar onOpenStartFree={handleLandingCTA} />
+  // Exact preserved landing page for `/` (and hash anchors)
+  if (path === '/' || path.startsWith('/#')) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] relative">
+        {/* Navbar */}
+        <Navbar onOpenStartFree={handleLandingCTA} />
 
-      {/* Main Page Flow */}
-      <main>
-        <Hero onOpenStartFree={handleLandingCTA} />
+        {/* Main Page Flow */}
+        <main>
+          <Hero onOpenStartFree={handleLandingCTA} />
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <ProblemSection />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <ProblemSection />
+          </div>
 
-        <div id="features" className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <PaymentDashboard onActionClick={handleLandingCTA} />
-        </div>
+          <div id="features" className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <PaymentDashboard onActionClick={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <UsageDashboard onActionClick={handleLandingCTA} />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <UsageDashboard onActionClick={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <FollowUpDashboard onActionClick={handleLandingCTA} />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <FollowUpDashboard onActionClick={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <ContractTermsSection onActionClick={handleLandingCTA} />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <ContractTermsSection onActionClick={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <HowItWorks />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <HowItWorks />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <ProductPreview onAddDealClick={handleLandingCTA} />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <ProductPreview onAddDealClick={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <DifferentiatorSection />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <DifferentiatorSection />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <Pricing onStartFree={handleLandingCTA} />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <Pricing onStartFree={handleLandingCTA} />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <FAQ />
-        </div>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <FAQ />
+          </div>
 
-        <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
-          <CTA onStartFree={handleLandingCTA} />
-        </div>
-      </main>
+          <div className="scroll-reveal opacity-0 translate-y-6 transition-all duration-700 ease-out">
+            <CTA onStartFree={handleLandingCTA} />
+          </div>
+        </main>
 
-      {/* Footer */}
-      <Footer />
+        {/* Footer */}
+        <Footer />
 
-      {/* Interactive Quick Sign-up / Trial Modal */}
-      <StartFreeModal isOpen={isModalOpen} onClose={handleCloseModal} />
-    </div>
-  );
+        {/* Interactive Quick Sign-up / Trial Modal */}
+        <StartFreeModal isOpen={isModalOpen} onClose={handleCloseModal} />
+      </div>
+    );
+  }
+
+  return <NotFoundPage />;
 }
-
-

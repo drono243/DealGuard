@@ -389,7 +389,6 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
   }
 
   // Security: Do not log full contract text or secret keys to server console
-  console.log(`[DealGuard] Analyzing agreement text: length=${text.length} chars`);
 
   let responseText = '';
   // Resilient multi-model cascade with active Gemini text models
@@ -424,7 +423,6 @@ export async function analyzeContractText(rawText: string): Promise<ContractAnal
       const response = await withTimeout(generatePromise, 25000, `Gemini model ${model}`);
       responseText = response.text || '';
       if (responseText) {
-        console.log(`[DealGuard] Successfully received analysis from model ${model} (length=${responseText.length})`);
         break;
       }
     } catch (err: any) {

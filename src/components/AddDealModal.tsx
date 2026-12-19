@@ -494,7 +494,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-7">
             {error && (
-              <div className="p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
+              <div role="alert" className="p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger-text)] text-[13px] flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>

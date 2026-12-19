@@ -259,7 +259,7 @@ export const SignupPage: React.FC = () => {
 
               {/* Error Message */}
               {errorMessage && (
-                <div className="mb-5 p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[13px] text-[var(--danger-text)] flex items-start gap-2.5">
+                <div role="alert" className="mb-5 p-3.5 rounded-lg bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[13px] text-[var(--danger-text)] flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{errorMessage}</span>
                 </div>

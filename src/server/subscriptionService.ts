@@ -34,6 +34,7 @@ export interface SubscriptionServiceDeps {
   getSupabaseAdmin: typeof getSupabaseAdmin;
   isSupabaseConfigured: () => boolean;
   isProduction: () => boolean;
+  now: () => Date;
   createRazorpaySubscription: typeof createRazorpaySubscription;
   cancelRazorpaySubscription: typeof cancelRazorpaySubscription;
   getRazorpaySubscription: typeof getRazorpaySubscription;
@@ -47,6 +48,7 @@ const defaultDeps: SubscriptionServiceDeps = {
   getSupabaseAdmin,
   isSupabaseConfigured: isServerSupabaseConfigured,
   isProduction: isProductionRuntime,
+  now: () => new Date(),
   createRazorpaySubscription,
   cancelRazorpaySubscription,
   getRazorpaySubscription,
@@ -91,12 +93,46 @@ function loadPersistentStore(): Map<string, SubscriptionStatusResponse> {
 
 const serverSubscriptionStore = loadPersistentStore();
 const localPendingSubscriptions = new Map<string, { subscriptionId: string; planId: string }>();
+const localTrialClaimsByEmail = new Map<string, { user_id: string; claimed_at: string; trial_end: string }>();
 const pendingCreateLocks = new Map<string, Promise<any>>();
+const trialActivationLocks = new Map<string, Promise<any>>();
+
+export const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Normalizes an email address for free-trial deduplication:
+ * - Trims and lowercases
+ * - Strips +suffix aliases from the local part
+ * - For gmail.com / googlemail.com: strips dots in local part and normalizes domain to gmail.com
+ */
+export function normalizeEmailForTrialClaim(email?: string | null): string {
+  if (!email || typeof email !== 'string') return '';
+  const cleaned = email.trim().toLowerCase();
+  const atIndex = cleaned.indexOf('@');
+  if (atIndex <= 0) return cleaned;
+
+  let local = cleaned.slice(0, atIndex);
+  let domain = cleaned.slice(atIndex + 1);
+
+  const plusIndex = local.indexOf('+');
+  if (plusIndex !== -1) {
+    local = local.slice(0, plusIndex);
+  }
+
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = local.replace(/\./g, '');
+    domain = 'gmail.com';
+  }
+
+  return `${local}@${domain}`;
+}
 
 export function resetLocalSubscriptionStoresForTesting(): void {
   serverSubscriptionStore.clear();
   localPendingSubscriptions.clear();
+  localTrialClaimsByEmail.clear();
   pendingCreateLocks.clear();
+  trialActivationLocks.clear();
 }
 
 export function persistSubscription(userId: string, sub: SubscriptionStatusResponse) {
@@ -293,6 +329,146 @@ async function markTrialUsedBestEffort(db: any, userId: string): Promise<void> {
   }
 }
 
+interface TrialClaimRow {
+  user_id: string;
+  email_normalized: string;
+  claimed_at: string;
+  trial_end: string;
+}
+
+async function resolveUserEmailForTrial(
+  db: any,
+  userId: string,
+  providedEmail?: string
+): Promise<string> {
+  const direct = (providedEmail || '').trim();
+  if (direct) return direct;
+  if (typeof db?.auth?.admin?.getUserById === 'function') {
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error) {
+      throw new SubscriptionServiceError(
+        503,
+        'DATABASE_UNAVAILABLE',
+        'Unable to verify trial eligibility right now. Please try again shortly.'
+      );
+    }
+    if (data?.user?.email) {
+      return String(data.user.email).trim();
+    }
+  }
+  return '';
+}
+
+async function lookupTrialClaim(
+  db: any,
+  userId: string,
+  emailNormalized: string
+): Promise<{ claim: TrialClaimRow | null; tableMissing: boolean }> {
+  const byUserRes = await execMaybeSingle<TrialClaimRow>(() =>
+    db.from('trial_claims').select('*').eq('user_id', userId)
+  );
+
+  if (byUserRes?.error) {
+    if (isMissingSchemaTableError(byUserRes.error, 'trial_claims')) {
+      console.warn(
+        '[DealGuard DB Warning] public.trial_claims table not found; run supabase-trial-hardening-migration.sql to enable cross-account trial claim protection.'
+      );
+      return { claim: null, tableMissing: true };
+    }
+    throw mapSubscriptionDbError(
+      'trial_claims.select(user_id)',
+      byUserRes.error,
+      'Unable to verify trial eligibility right now. Please try again shortly.',
+      'trial_claims'
+    );
+  }
+
+  if (byUserRes?.data) {
+    return { claim: byUserRes.data, tableMissing: false };
+  }
+
+  if (emailNormalized) {
+    const byEmailRes = await execMaybeSingle<TrialClaimRow>(() =>
+      db.from('trial_claims').select('*').eq('email_normalized', emailNormalized)
+    );
+    if (byEmailRes?.error) {
+      if (isMissingSchemaTableError(byEmailRes.error, 'trial_claims')) {
+        return { claim: null, tableMissing: true };
+      }
+      throw mapSubscriptionDbError(
+        'trial_claims.select(email_normalized)',
+        byEmailRes.error,
+        'Unable to verify trial eligibility right now. Please try again shortly.',
+        'trial_claims'
+      );
+    }
+    if (byEmailRes?.data) {
+      return { claim: byEmailRes.data, tableMissing: false };
+    }
+  }
+
+  return { claim: null, tableMissing: false };
+}
+
+async function insertTrialClaimAtomic(
+  db: any,
+  claim: TrialClaimRow
+): Promise<{ inserted: boolean; conflict: boolean; tableMissing: boolean }> {
+  const table = db.from('trial_claims');
+  if (!table || typeof table.insert !== 'function') {
+    throw new SubscriptionServiceError(
+      503,
+      'DATABASE_UNAVAILABLE',
+      'Unable to verify trial eligibility right now. Please try again shortly.'
+    );
+  }
+
+  const { error } = await table.insert(claim);
+  if (!error) {
+    return { inserted: true, conflict: false, tableMissing: false };
+  }
+  if (error.code === '23505') {
+    return { inserted: false, conflict: true, tableMissing: false };
+  }
+  if (isMissingSchemaTableError(error, 'trial_claims')) {
+    return { inserted: false, conflict: false, tableMissing: true };
+  }
+  throw mapSubscriptionDbError(
+    'trial_claims.insert',
+    error,
+    'Unable to activate free trial right now. Please try again shortly.',
+    'trial_claims'
+  );
+}
+
+async function releaseTrialClaimBestEffort(db: any, userId: string): Promise<void> {
+  try {
+    const tbl = db.from('trial_claims');
+    if (typeof tbl?.delete === 'function') {
+      await tbl.delete().eq('user_id', userId);
+    }
+  } catch (err: any) {
+    console.warn('[DealGuard DB Warning] Could not roll back trial_claims row:', err?.message || err);
+  }
+}
+
+function formatTrialClaimResponse(claim: TrialClaimRow): SubscriptionStatusResponse {
+  const trialEndMs = new Date(claim.trial_end).getTime();
+  const isActive = Number.isFinite(trialEndMs) && activeDeps.now().getTime() < trialEndMs;
+  return {
+    status: isActive ? 'TRIALING' : 'EXPIRED',
+    rawStatus: isActive ? 'trialing' : 'expired',
+    isPremium: isActive,
+    trialEnd: claim.trial_end,
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    subscriptionId: null,
+    planName: 'DealGuard Pro (7-Day Trial)',
+    amount: 399,
+    hasUsedTrial: true,
+  };
+}
+
 interface AppMetaTrialRecord {
   status: 'trialing' | 'cancelled';
   trial_start: string;
@@ -329,7 +505,7 @@ function formatAppMetaPaidStatus(
 ): SubscriptionStatusResponse | null {
   if (!paidSub || !paidSub.razorpay_subscription_id) return null;
 
-  const now = new Date();
+  const now = activeDeps.now();
   const periodEnd = paidSub.current_period_end ? new Date(paidSub.current_period_end) : null;
   const isYearlyPlan = Boolean(rzpCfg.yearlyPlanId && paidSub.razorpay_plan_id === rzpCfg.yearlyPlanId);
   const planName = isYearlyPlan ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro (Monthly)';
@@ -401,7 +577,7 @@ function formatAppMetaTrialStatus(
   }
 
   const trialEndMs = new Date(metaTrial.trial_end).getTime();
-  const isActiveTrial = Number.isFinite(trialEndMs) && Date.now() < trialEndMs;
+  const isActiveTrial = Number.isFinite(trialEndMs) && activeDeps.now().getTime() < trialEndMs;
 
   if (metaTrial.status === 'cancelled' && !metaTrial.cancel_at_period_end) {
     return {
@@ -461,7 +637,8 @@ async function getAppMetaTrialStatus(db: any, userId: string): Promise<Subscript
 
 async function activateAppMetaTrial(
   db: any,
-  userId: string
+  userId: string,
+  presetDates?: { trialStart: string; trialEnd: string }
 ): Promise<{ success: boolean; subscription: SubscriptionStatusResponse; alreadyActive?: boolean }> {
   const { data, error } = await db.auth.admin.getUserById(userId);
   if (error || !data?.user) {
@@ -488,9 +665,9 @@ async function activateAppMetaTrial(
     );
   }
 
-  const now = new Date();
-  const trialStart = now.toISOString();
-  const trialEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const now = activeDeps.now();
+  const trialStart = presetDates?.trialStart || now.toISOString();
+  const trialEnd = presetDates?.trialEnd || new Date(now.getTime() + TRIAL_DURATION_MS).toISOString();
   const newTrial: AppMetaTrialRecord = {
     status: 'trialing',
     trial_start: trialStart,
@@ -542,39 +719,37 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
   assertConfiguredInProduction();
 
   const evaluateLocalDev = (cached: SubscriptionStatusResponse): SubscriptionStatusResponse => {
+    const nowMs = activeDeps.now().getTime();
     const cachedPeriodEnd = cached.currentPeriodEnd ? new Date(cached.currentPeriodEnd).getTime() : null;
     const cachedTrialEnd = cached.trialEnd ? new Date(cached.trialEnd).getTime() : null;
     const effectiveEnd = cachedPeriodEnd || cachedTrialEnd;
 
-    if (cached.status === 'TRIALING' && cachedTrialEnd && Date.now() >= cachedTrialEnd) {
-      const expiredState: SubscriptionStatusResponse = {
+    // Strictly read-only evaluation (never mutates stored trial dates)
+    if (cached.status === 'TRIALING' && cachedTrialEnd !== null && nowMs >= cachedTrialEnd) {
+      return {
         ...cached,
         status: 'EXPIRED',
         rawStatus: 'expired',
         isPremium: false,
         hasUsedTrial: true,
       };
-      persistSubscription(userId, expiredState);
-      return expiredState;
     }
 
     if (cached.status === 'CANCELLED') {
-      if (cached.cancelAtPeriodEnd && effectiveEnd && Date.now() < effectiveEnd) {
+      if (cached.cancelAtPeriodEnd && effectiveEnd && nowMs < effectiveEnd) {
         return { ...cached, isPremium: true };
       }
       return { ...cached, isPremium: false };
     }
 
-    if (cached.status === 'ACTIVE' && cached.cancelAtPeriodEnd && cachedPeriodEnd && Date.now() >= cachedPeriodEnd) {
-      const expiredState: SubscriptionStatusResponse = {
+    if (cached.status === 'ACTIVE' && cached.cancelAtPeriodEnd && cachedPeriodEnd && nowMs >= cachedPeriodEnd) {
+      return {
         ...cached,
         status: 'EXPIRED',
         rawStatus: 'expired',
         isPremium: false,
         hasUsedTrial: true,
       };
-      persistSubscription(userId, expiredState);
-      return expiredState;
     }
 
     return cached;
@@ -629,7 +804,7 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
   }
 
   const subscription = sub as DbSubscription;
-  const now = new Date();
+  const now = activeDeps.now();
   const trialEnd = subscription.trial_end ? new Date(subscription.trial_end) : null;
   const periodEnd = subscription.current_period_end ? new Date(subscription.current_period_end) : null;
 
@@ -727,30 +902,355 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
  */
 export async function activateCardlessTrial(
   userId: string,
-  _userEmail?: string
+  userEmail?: string
 ): Promise<{ success: boolean; subscription: SubscriptionStatusResponse; alreadyActive?: boolean }> {
   if (!userId) {
     throw new SubscriptionServiceError(401, 'UNAUTHORIZED', 'User authentication required.');
   }
   assertConfiguredInProduction();
 
-  if (!activeDeps.isSupabaseConfigured()) {
-    const cachedUserSub = serverSubscriptionStore.get(userId);
-    if (cachedUserSub?.isPremium && cachedUserSub.status === 'ACTIVE') {
-      return { success: true, alreadyActive: true, subscription: cachedUserSub };
-    }
-    if (cachedUserSub?.isPremium && cachedUserSub.status === 'TRIALING') {
-      const trialEndMs = cachedUserSub.trialEnd ? new Date(cachedUserSub.trialEnd).getTime() : 0;
-      if (trialEndMs > Date.now()) {
-        return { success: true, alreadyActive: true, subscription: cachedUserSub };
+  const initialEmailNormalized = normalizeEmailForTrialClaim(userEmail);
+  const lockKey = initialEmailNormalized ? `email:${initialEmailNormalized}` : `user:${userId}`;
+
+  const inFlight = trialActivationLocks.get(userId) || trialActivationLocks.get(lockKey);
+  if (inFlight) {
+    const firstResult = await inFlight;
+    if (firstResult?.subscription) {
+      // Only return alreadyActive to the same user; a different account sharing the normalized email is rejected.
+      if (firstResult.__ownerUserId === userId) {
+        return {
+          success: true,
+          alreadyActive: true,
+          subscription: firstResult.subscription,
+        };
       }
+      throw new SubscriptionServiceError(
+        400,
+        'TRIAL_ALREADY_USED',
+        'A 7-day free trial has already been used for this email address.'
+      );
     }
-    if (cachedUserSub?.hasUsedTrial && !cachedUserSub.isPremium) {
-      throw new SubscriptionServiceError(400, 'TRIAL_ALREADY_USED', 'A 7-day free trial has already been used for this account.');
+  }
+
+  const run = async (): Promise<{
+    success: boolean;
+    subscription: SubscriptionStatusResponse;
+    alreadyActive?: boolean;
+    __ownerUserId?: string;
+  }> => {
+    const now = activeDeps.now();
+    const nowMs = now.getTime();
+
+    if (!activeDeps.isSupabaseConfigured()) {
+      const cachedUserSub = serverSubscriptionStore.get(userId);
+      if (cachedUserSub?.isPremium && cachedUserSub.status === 'ACTIVE') {
+        return { success: true, alreadyActive: true, subscription: cachedUserSub, __ownerUserId: userId };
+      }
+      if (cachedUserSub?.trialEnd) {
+        const trialEndMs = new Date(cachedUserSub.trialEnd).getTime();
+        if (Number.isFinite(trialEndMs) && nowMs < trialEndMs && cachedUserSub.status === 'TRIALING') {
+          return { success: true, alreadyActive: true, subscription: cachedUserSub, __ownerUserId: userId };
+        }
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+      if (cachedUserSub?.hasUsedTrial) {
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+      if (initialEmailNormalized) {
+        const existingEmailClaim = localTrialClaimsByEmail.get(initialEmailNormalized);
+        if (existingEmailClaim) {
+          if (existingEmailClaim.user_id === userId && nowMs < new Date(existingEmailClaim.trial_end).getTime()) {
+            return {
+              success: true,
+              alreadyActive: true,
+              subscription: formatTrialClaimResponse({
+                user_id: existingEmailClaim.user_id,
+                email_normalized: initialEmailNormalized,
+                claimed_at: existingEmailClaim.claimed_at,
+                trial_end: existingEmailClaim.trial_end,
+              }),
+              __ownerUserId: userId,
+            };
+          }
+          throw new SubscriptionServiceError(
+            400,
+            'TRIAL_ALREADY_USED',
+            'A 7-day free trial has already been used for this email address.'
+          );
+        }
+      }
+
+      const trialStart = now.toISOString();
+      const trialEnd = new Date(nowMs + TRIAL_DURATION_MS).toISOString();
+      if (initialEmailNormalized) {
+        localTrialClaimsByEmail.set(initialEmailNormalized, {
+          user_id: userId,
+          claimed_at: trialStart,
+          trial_end: trialEnd,
+        });
+      }
+      const verifiedState: SubscriptionStatusResponse = {
+        status: 'TRIALING',
+        rawStatus: 'trialing',
+        isPremium: true,
+        trialEnd,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        subscriptionId: null,
+        planName: 'DealGuard Pro (7-Day Trial)',
+        amount: 399,
+        hasUsedTrial: true,
+      };
+      persistSubscription(userId, verifiedState);
+      return { success: true, subscription: verifiedState, __ownerUserId: userId };
     }
 
-    const now = new Date();
-    const trialEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const db = activeDeps.getSupabaseAdmin();
+
+    // 1. Read existing subscription row first (never writes)
+    const { data: existingSub, error: subReadErr } = await execMaybeSingle(() =>
+      db.from('subscriptions').select('*').eq('user_id', userId)
+    );
+
+    const subscriptionsTableMissing = Boolean(
+      subReadErr && isMissingSchemaTableError(subReadErr, 'subscriptions')
+    );
+
+    if (subReadErr && !(subscriptionsTableMissing && hasAdminUserApi(db))) {
+      throw mapSubscriptionDbError(
+        'activateCardlessTrial.subscriptions.select',
+        subReadErr,
+        'Unable to verify trial eligibility right now. Please try again shortly.'
+      );
+    }
+
+    // If an existing subscription row already covers this user, NEVER write new trial dates
+    if (existingSub) {
+      const trialEndMs = existingSub.trial_end ? new Date(existingSub.trial_end).getTime() : 0;
+      const periodEndMs = existingSub.current_period_end
+        ? new Date(existingSub.current_period_end).getTime()
+        : 0;
+
+      if (existingSub.status === 'active' && (!existingSub.cancel_at_period_end || periodEndMs > nowMs)) {
+        const currentStatus = await getSubscriptionStatus(userId);
+        return { success: true, alreadyActive: true, subscription: currentStatus, __ownerUserId: userId };
+      }
+
+      if (['trialing', 'authenticated'].includes(existingSub.status) && nowMs < trialEndMs) {
+        const currentStatus = await getSubscriptionStatus(userId);
+        return { success: true, alreadyActive: true, subscription: currentStatus, __ownerUserId: userId };
+      }
+
+      if (existingSub.trial_start || existingSub.trial_end || existingSub.status === 'trialing') {
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+    }
+
+    // 2. Resolve email & check durable trial_claims ledger (cross-account & post-delete protection)
+    const resolvedEmail = await resolveUserEmailForTrial(db, userId, userEmail);
+    const emailNormalized =
+      normalizeEmailForTrialClaim(resolvedEmail) || `unknown+${userId}@invalid.local`;
+
+    const existingClaimRes = await lookupTrialClaim(db, userId, emailNormalized);
+    const claimsTableMissing = existingClaimRes.tableMissing;
+
+    if (existingClaimRes.claim) {
+      const claim = existingClaimRes.claim;
+      const claimEndMs = new Date(claim.trial_end).getTime();
+      if (claim.user_id === userId && Number.isFinite(claimEndMs) && nowMs < claimEndMs) {
+        const currentStatus = subscriptionsTableMissing
+          ? (await getAppMetaTrialStatus(db, userId)) || formatTrialClaimResponse(claim)
+          : await getSubscriptionStatus(userId);
+        return {
+          success: true,
+          alreadyActive: true,
+          subscription: currentStatus.trialEnd ? currentStatus : formatTrialClaimResponse(claim),
+          __ownerUserId: userId,
+        };
+      }
+      throw new SubscriptionServiceError(
+        400,
+        'TRIAL_ALREADY_USED',
+        claim.user_id === userId
+          ? 'A 7-day free trial has already been used for this account.'
+          : 'A 7-day free trial has already been used for this email address.'
+      );
+    }
+
+    // 3. Check profile has_used_trial flag (when subscriptions table exists)
+    if (!subscriptionsTableMissing) {
+      const profileUsedTrial = await readProfileTrialUsed(
+        db,
+        userId,
+        'Unable to verify trial eligibility right now. Please try again shortly.'
+      );
+      if (profileUsedTrial) {
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+    }
+
+    // If subscriptions table is missing, check app_metadata fallback before claiming
+    if (subscriptionsTableMissing) {
+      console.warn(
+        '[DealGuard DB Warning] public.subscriptions table not found; activating cardless trial in server-only auth app_metadata.'
+      );
+      const existingMetaStatus = await getAppMetaTrialStatus(db, userId);
+      if (existingMetaStatus?.status === 'TRIALING' && existingMetaStatus.isPremium) {
+        return { success: true, alreadyActive: true, subscription: existingMetaStatus, __ownerUserId: userId };
+      }
+      if (existingMetaStatus?.hasUsedTrial) {
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+    }
+
+    // 4. Compute exact 7 x 24h UTC trial window ONCE
+    const trialStart = now.toISOString();
+    const trialEnd = new Date(nowMs + TRIAL_DURATION_MS).toISOString();
+
+    // 5. Atomically claim (user_id, email_normalized) BEFORE creating the trial record
+    let insertedClaim = false;
+    if (!claimsTableMissing) {
+      const claimAttempt = await insertTrialClaimAtomic(db, {
+        user_id: userId,
+        email_normalized: emailNormalized,
+        claimed_at: trialStart,
+        trial_end: trialEnd,
+      });
+
+      if (claimAttempt.conflict) {
+        // Another parallel request won the race — re-read the winning claim and never write new dates
+        const raced = await lookupTrialClaim(db, userId, emailNormalized);
+        if (
+          raced.claim &&
+          raced.claim.user_id === userId &&
+          nowMs < new Date(raced.claim.trial_end).getTime()
+        ) {
+          const currentStatus = subscriptionsTableMissing
+            ? (await getAppMetaTrialStatus(db, userId)) || formatTrialClaimResponse(raced.claim)
+            : await getSubscriptionStatus(userId);
+          return {
+            success: true,
+            alreadyActive: true,
+            subscription: currentStatus.trialEnd ? currentStatus : formatTrialClaimResponse(raced.claim),
+            __ownerUserId: userId,
+          };
+        }
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+
+      insertedClaim = claimAttempt.inserted;
+    }
+
+    // 6. Write the trial record atomically (never overwriting an existing trial)
+    if (subscriptionsTableMissing) {
+      try {
+        const metaRes = await activateAppMetaTrial(db, userId, { trialStart, trialEnd });
+        return { ...metaRes, __ownerUserId: userId };
+      } catch (err) {
+        if (insertedClaim && !(err instanceof SubscriptionServiceError && err.code === 'TRIAL_ALREADY_USED')) {
+          await releaseTrialClaimBestEffort(db, userId);
+        }
+        throw err;
+      }
+    }
+
+    const subTable = db.from('subscriptions');
+    let writeErr: any = null;
+
+    if (existingSub && existingSub.status === 'created' && !existingSub.trial_start && !existingSub.trial_end) {
+      // Existing pre-trial Razorpay draft row: conditionally set trial dates only if still unset
+      const upd = await subTable
+        .update({
+          status: 'trialing',
+          trial_start: trialStart,
+          trial_end: trialEnd,
+          cancel_at_period_end: false,
+          updated_at: trialStart,
+        })
+        .eq('user_id', userId);
+      writeErr = upd?.error || null;
+    } else if (typeof subTable?.insert === 'function') {
+      const ins = await subTable.insert({
+        user_id: userId,
+        razorpay_subscription_id: null,
+        razorpay_plan_id: null,
+        status: 'trialing',
+        trial_start: trialStart,
+        trial_end: trialEnd,
+        cancel_at_period_end: false,
+        updated_at: trialStart,
+      });
+      writeErr = ins?.error || null;
+    } else {
+      const ups = await subTable.upsert(
+        {
+          user_id: userId,
+          razorpay_subscription_id: null,
+          razorpay_plan_id: null,
+          status: 'trialing',
+          trial_start: trialStart,
+          trial_end: trialEnd,
+          cancel_at_period_end: false,
+          updated_at: trialStart,
+        },
+        { onConflict: 'user_id' }
+      );
+      writeErr = ups?.error || null;
+    }
+
+    if (writeErr) {
+      if (writeErr.code === '23505') {
+        // Concurrent insert created the row first — re-read and honor original dates
+        const { data: winner } = await execMaybeSingle(() =>
+          db.from('subscriptions').select('*').eq('user_id', userId)
+        );
+        if (winner?.trial_end && nowMs < new Date(winner.trial_end).getTime()) {
+          const currentStatus = await getSubscriptionStatus(userId);
+          return { success: true, alreadyActive: true, subscription: currentStatus, __ownerUserId: userId };
+        }
+        throw new SubscriptionServiceError(
+          400,
+          'TRIAL_ALREADY_USED',
+          'A 7-day free trial has already been used for this account.'
+        );
+      }
+
+      if (insertedClaim) {
+        await releaseTrialClaimBestEffort(db, userId);
+      }
+      throw mapSubscriptionDbError(
+        'activateCardlessTrial.subscriptions.insert',
+        writeErr,
+        'Unable to activate free trial right now. Please try again shortly.'
+      );
+    }
+
+    await markTrialUsedBestEffort(db, userId);
+
     const verifiedState: SubscriptionStatusResponse = {
       status: 'TRIALING',
       rawStatus: 'trialing',
@@ -763,105 +1263,24 @@ export async function activateCardlessTrial(
       amount: 399,
       hasUsedTrial: true,
     };
-    persistSubscription(userId, verifiedState);
-    return { success: true, subscription: verifiedState };
-  }
 
-  const db = activeDeps.getSupabaseAdmin();
-
-  const { data: existingSub, error: subReadErr } = await execMaybeSingle(() =>
-    db.from('subscriptions').select('*').eq('user_id', userId)
-  );
-
-  if (subReadErr) {
-    if (isMissingSchemaTableError(subReadErr, 'subscriptions') && hasAdminUserApi(db)) {
-      console.warn(
-        '[DealGuard DB Warning] public.subscriptions table not found; activating cardless trial in server-only auth app_metadata.'
-      );
-      return activateAppMetaTrial(db, userId);
-    }
-    throw mapSubscriptionDbError(
-      'activateCardlessTrial.subscriptions.select',
-      subReadErr,
-      'Unable to verify trial eligibility right now. Please try again shortly.'
-    );
-  }
-
-  if (existingSub) {
-    const nowMs = Date.now();
-    const trialEndMs = existingSub.trial_end ? new Date(existingSub.trial_end).getTime() : 0;
-    const periodEndMs = existingSub.current_period_end ? new Date(existingSub.current_period_end).getTime() : 0;
-
-    if (existingSub.status === 'active' && (!existingSub.cancel_at_period_end || periodEndMs > nowMs)) {
-      const currentStatus = await getSubscriptionStatus(userId);
-      return { success: true, alreadyActive: true, subscription: currentStatus };
-    }
-
-    if (['trialing', 'authenticated'].includes(existingSub.status) && trialEndMs > nowMs) {
-      const currentStatus = await getSubscriptionStatus(userId);
-      return { success: true, alreadyActive: true, subscription: currentStatus };
-    }
-
-    if (existingSub.trial_start || existingSub.trial_end || existingSub.status === 'trialing') {
-      throw new SubscriptionServiceError(400, 'TRIAL_ALREADY_USED', 'A 7-day free trial has already been used for this account.');
-    }
-  }
-
-  const profileUsedTrial = await readProfileTrialUsed(
-    db,
-    userId,
-    'Unable to verify trial eligibility right now. Please try again shortly.'
-  );
-
-  if (profileUsedTrial) {
-    throw new SubscriptionServiceError(400, 'TRIAL_ALREADY_USED', 'A 7-day free trial has already been used for this account.');
-  }
-
-  const now = new Date();
-  const trialStart = now.toISOString();
-  const trialEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  const { error: upsertErr } = await db.from('subscriptions').upsert(
-    {
-      user_id: userId,
-      razorpay_subscription_id: null,
-      razorpay_plan_id: null,
-      status: 'trialing',
-      trial_start: trialStart,
-      trial_end: trialEnd,
-      cancel_at_period_end: false,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' }
-  );
-
-  if (upsertErr) {
-    throw mapSubscriptionDbError(
-      'activateCardlessTrial.subscriptions.upsert',
-      upsertErr,
-      'Unable to activate free trial right now. Please try again shortly.'
-    );
-  }
-
-  await markTrialUsedBestEffort(db, userId);
-
-  const verifiedState: SubscriptionStatusResponse = {
-    status: 'TRIALING',
-    rawStatus: 'trialing',
-    isPremium: true,
-    trialEnd,
-    currentPeriodEnd: null,
-    cancelAtPeriodEnd: false,
-    subscriptionId: null,
-    planName: 'DealGuard Pro (7-Day Trial)',
-    amount: 399,
-    hasUsedTrial: true,
+    return {
+      success: true,
+      subscription: verifiedState,
+      __ownerUserId: userId,
+    };
   };
 
-  return {
-    success: true,
-    subscription: verifiedState,
-  };
+  const promise = run().finally(() => {
+    trialActivationLocks.delete(userId);
+    trialActivationLocks.delete(lockKey);
+  });
+  trialActivationLocks.set(userId, promise);
+  trialActivationLocks.set(lockKey, promise);
+
+  const result = await promise;
+  const { __ownerUserId: _omit, ...publicResult } = result;
+  return publicResult;
 }
 
 /**
@@ -1138,11 +1557,14 @@ export async function createPaidSubscription(
           status: hasActiveTrialRow ? existingSub.status : 'created',
           current_period_start: hasActiveTrialRow ? existingSub.current_period_start || null : periodStart,
           cancel_at_period_end: hasActiveTrialRow ? Boolean(existingSub.cancel_at_period_end) : false,
-          updated_at: new Date().toISOString(),
+          updated_at: activeDeps.now().toISOString(),
         };
-        if (hasActiveTrialRow) {
-          upsertPayload.trial_start = existingSub.trial_start || null;
-          upsertPayload.trial_end = existingSub.trial_end || null;
+        // Always preserve historical trial dates so immutability trigger accepts updates
+        if (existingSub?.trial_start) {
+          upsertPayload.trial_start = existingSub.trial_start;
+        }
+        if (existingSub?.trial_end) {
+          upsertPayload.trial_end = existingSub.trial_end;
         }
 
         const { error: upsertErr } = await db.from('subscriptions').upsert(upsertPayload, { onConflict: 'user_id' });
@@ -1425,18 +1847,17 @@ export async function verifySubscriptionAuthorization(params: {
         );
       }
     } else {
+      // Omit trial_start/trial_end so historical trial dates remain immutable
       const { error: updateError } = await db.from('subscriptions').upsert(
         {
           user_id: userId,
           razorpay_subscription_id: subscriptionId,
           razorpay_plan_id: planId,
           status: 'active',
-          trial_start: null,
-          trial_end: null,
           current_period_start: currentPeriodStart,
           current_period_end: currentPeriodEnd,
           cancel_at_period_end: false,
-          updated_at: new Date().toISOString(),
+          updated_at: activeDeps.now().toISOString(),
         },
         { onConflict: 'user_id' }
       );
@@ -1650,7 +2071,7 @@ export async function cancelSubscription(userId: string) {
   const trialEnd = activeSub.trial_end || cached?.trialEnd || null;
   const currentPeriodEnd = activeSub.current_period_end || cached?.currentPeriodEnd || null;
   const effectiveEnd = currentPeriodEnd || trialEnd;
-  const isStillWithinPeriod = effectiveEnd ? new Date(effectiveEnd).getTime() > Date.now() : true;
+  const isStillWithinPeriod = effectiveEnd ? new Date(effectiveEnd).getTime() > activeDeps.now().getTime() : true;
 
   const updatedState: SubscriptionStatusResponse = {
     status: isTrial ? 'TRIALING' : 'ACTIVE',

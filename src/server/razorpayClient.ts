@@ -243,12 +243,6 @@ export async function createRazorpaySubscription(
     payload.notes = params.notes;
   }
 
-  console.log('[Razorpay Subscriptions] Outgoing create request:', {
-    plan_id: payload.plan_id,
-    total_count: payload.total_count,
-    start_at: payload.start_at,
-  });
-
   const response = await fetch(`${RAZORPAY_API_BASE}/subscriptions`, {
     method: 'POST',
     headers: {
@@ -268,12 +262,6 @@ export async function createRazorpaySubscription(
     });
     throw mapRazorpayHttpError(response.status, response.statusText, data, 'create');
   }
-
-  console.log('[Razorpay Subscription Created Successfully]', {
-    id: data.id,
-    plan_id: data.plan_id,
-    status: data.status,
-  });
 
   return data;
 }

@@ -154,6 +154,24 @@ test('cardless 7-day trial reports TRIALING with null subscriptionId and zero au
           },
         };
       }
+      if (table === 'trial_claims') {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async maybeSingle() {
+                    return {
+                      data: null,
+                      error: { code: 'PGRST205', message: "Could not find the table 'public.trial_claims' in the schema cache" },
+                    };
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
       throw new Error(`Unexpected table ${table}`);
     },
   };
@@ -636,6 +654,24 @@ test('activateCardlessTrial & getSubscriptionStatus succeed even if profiles.has
                   error: {
                     code: 'PGRST204',
                     message: "Could not find the 'has_used_trial' column of 'profiles' in the schema cache",
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
+      if (table === 'trial_claims') {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async maybeSingle() {
+                    return {
+                      data: null,
+                      error: { code: 'PGRST205', message: "Could not find the table 'public.trial_claims' in the schema cache" },
+                    };
                   },
                 };
               },

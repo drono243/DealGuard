@@ -84,6 +84,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (res.ok) {
         const data: SubscriptionStatusResponse = await res.json();
         setSubscription(data);
+        // Display cache only — never read back to grant access
         try {
           localStorage.setItem(`dealguard_sub_${user.id}`, JSON.stringify(data));
         } catch {}
@@ -155,11 +156,16 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         throw new Error(data?.details || data?.error || 'Failed to activate free trial.');
       }
 
+      const serverTrialEnd = data?.subscription?.trialEnd || data?.trialEnd || null;
+      if (!serverTrialEnd) {
+        throw new Error('Server did not return a valid trial end date. Please try again.');
+      }
+
       const activeSub: SubscriptionStatusResponse = data?.subscription || {
         status: 'TRIALING',
         rawStatus: 'trialing',
         isPremium: true,
-        trialEnd: data?.trialEnd || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        trialEnd: serverTrialEnd,
         currentPeriodEnd: null,
         cancelAtPeriodEnd: false,
         subscriptionId: null,
@@ -314,7 +320,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         rawStatus: confirmedSub?.rawStatus || 'active',
         isPremium: true,
         trialEnd: null,
-        currentPeriodEnd: confirmedSub?.currentPeriodEnd || new Date(Date.now() + (cycle === 'yearly' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString(),
+        currentPeriodEnd: confirmedSub?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: Boolean(confirmedSub?.cancelAtPeriodEnd),
         subscriptionId: confirmedSub?.subscriptionId || authResult.subscriptionId,
         planName: confirmedSub?.planName || (cycle === 'yearly' ? 'DealGuard Pro (Yearly)' : 'DealGuard Pro'),

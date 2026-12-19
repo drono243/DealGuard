@@ -42,6 +42,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     setMobileMenuOpen(false);
   }, [path]);
 
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   // Unified route-change / navigation handler for all mobile navigation actions
   const handleMobileNav = (href: string) => {
     setMobileMenuOpen(false);
@@ -105,7 +115,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 space-y-1">
+        <nav aria-label="Workspace navigation" className="flex-1 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -209,6 +219,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             id="sidebar-logout-btn"
             onClick={handleLogout}
             title="Log out"
+            aria-label="Log out"
             className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-bg)] transition-colors cursor-pointer shrink-0"
           >
             <LogOut className="w-4 h-4" />
@@ -246,8 +257,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           <button
             type="button"
             aria-label={mobileMenuOpen ? 'Close mobile menu' : 'Open mobile menu'}
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="w-11 h-11 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)] focus:outline-none"
+            className="w-11 h-11 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-raised)]"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -257,7 +269,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 top-[69px] z-40 bg-[var(--bg-surface)] border-t border-[var(--border)] p-4 flex flex-col justify-between overflow-y-auto">
-          <nav className="space-y-1">
+          <nav aria-label="Mobile workspace navigation" className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
