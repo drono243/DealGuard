@@ -29,7 +29,7 @@ interface AppLayoutProps {
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
-  const { user, profile, signOut, isConfigured } = useAuth();
+  const { user, profile, signOut, isConfigured, isUnreachable, retryConnection } = useAuth();
   const { metrics } = useDeals();
   const { subscription, trialDaysRemaining } = useSubscription();
   const { path, navigate } = useRouter();
@@ -336,6 +336,25 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto min-h-screen bg-[var(--bg-page)] p-4 sm:p-7 md:p-9 max-w-6xl">
+        {isUnreachable && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 text-[13px] font-medium">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Having trouble connecting. Retrying...</span>
+            </div>
+            <button
+              type="button"
+              onClick={retryConnection}
+              className="dg-btn dg-btn-secondary dg-btn-sm"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {children}
       </main>
 

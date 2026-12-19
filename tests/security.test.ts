@@ -24,11 +24,18 @@ import {
   getSupabaseAnonKey,
   getSupabaseUrl,
   isSupabaseReady,
+  sanitizeSupabaseUrl as clientSanitizeSupabaseUrl,
 } from '../src/lib/supabase.js';
+import {
+  createTimeoutFetch,
+  normalizeProxyPath,
+  resolveInitialSessionWithTimeout,
+} from '../src/lib/authHelpers.js';
 import {
   assertServerSupabaseConfigured,
   getServerSupabaseConfig,
   getSupabaseAdmin,
+  sanitizeSupabaseUrl as serverSanitizeSupabaseUrl,
 } from '../src/server/supabaseAdmin.js';
 import { safeFetchUrl, validateAndResolveSafeUrl } from '../src/server/ssrfGuard.js';
 import {
@@ -960,5 +967,168 @@ test(
   )
 );
 
+// ============================================================================
+// 7. Same-Origin Supabase Proxy & Timeout Resilience Tests
+// ============================================================================
 
+test('sanitizeSupabaseUrl preserves valid proxy path prefixes and strips /rest/v1 and /auth/v1 suffixes', () => {
+  for (const fn of [clientSanitizeSupabaseUrl, serverSanitizeSupabaseUrl]) {
+    assert.equal(fn('https://dealguard-livid.vercel.app/sb'), 'https://dealguard-livid.vercel.app/sb');
+    assert.equal(fn('https://dealguard-livid.vercel.app/sb/'), 'https://dealguard-livid.vercel.app/sb');
+    assert.equal(
+      fn('https://dealguard-livid.vercel.app/sb/rest/v1/'),
+      'https://dealguard-livid.vercel.app/sb'
+    );
+    assert.equal(
+      fn('https://dealguard-livid.vercel.app/sb/auth/v1'),
+      'https://dealguard-livid.vercel.app/sb'
+    );
+    assert.equal(
+      fn('VITE_SUPABASE_URL="https://dealguard-livid.vercel.app/sb/rest/v1/"'),
+      'https://dealguard-livid.vercel.app/sb'
+    );
+    assert.equal(fn('javascript:alert(1)'), '');
+  }
 
+  assert.equal(normalizeProxyPath('/sb'), '/sb');
+  assert.equal(normalizeProxyPath('sb/'), '/sb');
+  assert.equal(normalizeProxyPath('//evil.com'), '');
+  assert.equal(normalizeProxyPath('/sb/../other'), '');
+  assert.equal(normalizeProxyPath('/sb?x=1'), '');
+  assert.equal(normalizeProxyPath(''), '');
+});
+
+test(
+  '/api/auth/config returns same-origin proxy URL only when SUPABASE_PROXY_PATH is set',
+  withEnv(
+    {
+      NODE_ENV: 'production',
+      SUPABASE_URL: 'https://demo-project.supabase.co',
+      SUPABASE_ANON_KEY: 'public-anon-key-123',
+      VITE_SUPABASE_ANON_KEY: undefined,
+      SUPABASE_SERVICE_ROLE_KEY: 'super-secret-service-role-key',
+      SUPABASE_PROXY_PATH: undefined,
+      APP_URL: 'https://dealguard-livid.vercel.app',
+    },
+    async () => {
+      // Unset -> direct Supabase URL
+      const directRes = createMockRes();
+      await authDispatcher(
+        createMockReq({
+          method: 'GET',
+          url: '/api/auth/config',
+          headers: { host: 'app.dealguard.test', 'x-forwarded-proto': 'https' },
+        }),
+        directRes
+      );
+      assert.equal(directRes.statusCode, 200);
+      assert.equal(directRes.body.url, 'https://demo-project.supabase.co');
+
+      // Set -> same-origin proxy URL using request host/proto
+      process.env.SUPABASE_PROXY_PATH = '/sb';
+      const proxyRes = createMockRes();
+      await authDispatcher(
+        createMockReq({
+          method: 'GET',
+          url: '/api/auth/config',
+          headers: { host: 'app.dealguard.test', 'x-forwarded-proto': 'https' },
+        }),
+        proxyRes
+      );
+      assert.equal(proxyRes.statusCode, 200);
+      assert.equal(proxyRes.body.url, 'https://app.dealguard.test/sb');
+
+      // Set without host header -> falls back to APP_URL origin + proxy path
+      const fallbackRes = createMockRes();
+      await authDispatcher(
+        createMockReq({ method: 'GET', url: '/api/auth/config', headers: {} }),
+        fallbackRes
+      );
+      assert.equal(fallbackRes.statusCode, 200);
+      assert.equal(fallbackRes.body.url, 'https://dealguard-livid.vercel.app/sb');
+
+      // Invalid path -> safely ignored and falls back to direct URL
+      process.env.SUPABASE_PROXY_PATH = '//evil.example/sb';
+      const invalidRes = createMockRes();
+      await authDispatcher(
+        createMockReq({
+          method: 'GET',
+          url: '/api/auth/config',
+          headers: { host: 'app.dealguard.test', 'x-forwarded-proto': 'https' },
+        }),
+        invalidRes
+      );
+      assert.equal(invalidRes.statusCode, 200);
+      assert.equal(invalidRes.body.url, 'https://demo-project.supabase.co');
+    }
+  )
+);
+
+test('resolveInitialSessionWithTimeout resolves within timeout when fetch never resolves and never clears stored session', async () => {
+  const storedSession = { access_token: 'persisted-token', user: { id: 'u1' } };
+  const store = new Map<string, string>([['sb-ptuyangtiuhppxtwkdcy-auth-token', JSON.stringify(storedSession)]]);
+  let removeCalls = 0;
+  let clearCalls = 0;
+
+  const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { removeCalls++; store.delete(k); },
+      clear: () => { clearCalls++; store.clear(); },
+    },
+  });
+
+  try {
+    const hangingFetch = () => new Promise<Response>(() => {});
+    const timeoutFetch = createTimeoutFetch(30, hangingFetch);
+
+    const startedAt = Date.now();
+    const res = await resolveInitialSessionWithTimeout(
+      async () => {
+        await timeoutFetch('https://demo.supabase.co/auth/v1/user');
+        return { data: { session: storedSession } };
+      },
+      30
+    );
+    const elapsedMs = Date.now() - startedAt;
+
+    assert.equal(res.timedOut, true);
+    assert.equal(res.networkError, true);
+    assert.equal(res.session, null);
+    assert.equal(elapsedMs < 500, true, `Expected quick timeout, took ${elapsedMs}ms`);
+    assert.equal(store.has('sb-ptuyangtiuhppxtwkdcy-auth-token'), true);
+    assert.equal(removeCalls, 0);
+    assert.equal(clearCalls, 0);
+  } finally {
+    if (originalDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+    } else {
+      delete (globalThis as any).localStorage;
+    }
+  }
+
+  // Also verify createTimeoutFetch passes an AbortSignal that aborts on timeout
+  let seenSignal: AbortSignal | undefined;
+  const signalCaptureFetch: typeof fetch = (_input, init) => {
+    seenSignal = init?.signal ?? undefined;
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    });
+  };
+  const guarded = createTimeoutFetch(25, signalCaptureFetch);
+  // Node 22 unrefs AbortSignal.timeout() when no real HTTP socket is open; hold the loop briefly.
+  const keepAlive = setTimeout(() => {}, 150);
+  try {
+    await assert.rejects(() => guarded('https://demo.supabase.co/rest/v1/deals'), /abort/i);
+    assert.equal(seenSignal?.aborted, true);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});

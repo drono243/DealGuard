@@ -76,10 +76,18 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
 
     try {
-      const res = await fetch('/api/subscription/status', {
-        headers: getAuthHeaders(),
-        cache: 'no-store',
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      let res: Response;
+      try {
+        res = await fetch('/api/subscription/status', {
+          headers: getAuthHeaders(),
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
       if (res.ok) {
         const data: SubscriptionStatusResponse = await res.json();

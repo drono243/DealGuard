@@ -49,6 +49,15 @@
           "value": "default-src 'none'; frame-ancestors 'none'"
         }
       ]
+    },
+    {
+      "source": "/sb/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
     }
   ],
   "crons": [
@@ -58,6 +67,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/sb/auth/v1/:path*",
+      "destination": "https://ptuyangtiuhppxtwkdcy.supabase.co/auth/v1/:path*"
+    },
+    {
+      "source": "/sb/rest/v1/:path*",
+      "destination": "https://ptuyangtiuhppxtwkdcy.supabase.co/rest/v1/:path*"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"

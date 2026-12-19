@@ -4,11 +4,12 @@
  */
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { useRouter } from './contexts/RouterContext';
+import { useRouter, Link } from './contexts/RouterContext';
 import { useAuth, savePostAuthRedirect } from './contexts/AuthContext';
 import { useSubscription } from './contexts/SubscriptionContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NotFoundPage } from './components/NotFoundPage';
+import { AlertCircle } from 'lucide-react';
 
 // Eager landing page components
 import { Navbar } from './components/Navbar';
@@ -70,7 +71,7 @@ const RouteFallback: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = true }
 
 export default function App() {
   const { path, navigate } = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, isUnreachable, retryConnection } = useAuth();
   const { isPremium, loading: subLoading } = useSubscription();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -144,6 +145,7 @@ export default function App() {
     if (authLoading) return;
 
     if (!user) {
+      if (isUnreachable) return;
       savePostAuthRedirect(path);
       navigate('/login');
       return;
@@ -154,7 +156,7 @@ export default function App() {
       savePostAuthRedirect(path);
       navigate('/activate');
     }
-  }, [path, user, authLoading, subLoading, isPremium, navigate]);
+  }, [path, user, authLoading, isUnreachable, subLoading, isPremium, navigate]);
 
   const wrapRoute = (node: React.ReactNode, fullScreen = true) => (
     <ErrorBoundary key={path} scope="route" onGoHome={() => navigate('/')}>
@@ -213,12 +215,44 @@ export default function App() {
 
   // Authenticated App shell & sub-views
   if (path.startsWith('/app')) {
-    if (authLoading || (!user && subLoading)) {
+    if (authLoading || (!user && !isUnreachable && subLoading)) {
       return (
         <div className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center">
           <div className="space-y-3 text-center">
             <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto" />
             <p className="text-[13px] text-[var(--text-muted)]">Verifying DealGuard session...</p>
+          </div>
+        </div>
+      );
+    }
+
+    if (!user && isUnreachable) {
+      return (
+        <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] p-4 sm:p-7">
+          <div
+            role="status"
+            aria-live="polite"
+            className="max-w-3xl mx-auto p-3.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning-text)] flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 text-[13px] font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>Having trouble connecting. Retrying...</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={retryConnection}
+                className="dg-btn dg-btn-secondary dg-btn-sm"
+              >
+                Retry
+              </button>
+              <Link
+                to="/login"
+                className="text-[13px] font-medium underline underline-offset-4 hover:opacity-80"
+              >
+                Sign in
+              </Link>
+            </div>
           </div>
         </div>
       );

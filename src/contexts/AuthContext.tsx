@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import {
   supabase,
@@ -6,7 +6,12 @@ import {
   getSupabaseAnonKey,
   isSupabaseReady,
   configureRuntimeSupabase,
+  hasBuildTimeProxyPath,
 } from '../lib/supabase';
+import {
+  AUTH_INIT_TIMEOUT_MS,
+  resolveInitialSessionWithTimeout,
+} from '../lib/authHelpers';
 import { DbProfile } from '../types';
 
 interface AuthContextType {
@@ -16,6 +21,8 @@ interface AuthContextType {
   loading: boolean;
   isConfigured: boolean;
   isEmailVerified: boolean;
+  isUnreachable: boolean;
+  retryConnection: () => void;
   signInWithEmail: (email: string, password: string) => Promise<{ error: string | null; code?: string }>;
   signUpWithEmail: (
     fullName: string,
@@ -70,32 +77,52 @@ export function getAndClearPostAuthRedirect(): string {
 }
 
 let runtimeConfigPromise: Promise<boolean> | null = null;
+let runtimeProxyChecked = false;
 
-async function fetchRuntimeSupabaseConfig(): Promise<boolean> {
-  if (isSupabaseReady()) return true;
+async function fetchRuntimeSupabaseConfig(forceProxyCheck = false): Promise<boolean> {
+  if (!forceProxyCheck && isSupabaseReady()) return true;
+  if (forceProxyCheck && runtimeProxyChecked && isSupabaseReady()) return true;
   if (runtimeConfigPromise) return runtimeConfigPromise;
 
   runtimeConfigPromise = (async () => {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), AUTH_INIT_TIMEOUT_MS);
       try {
         const res = await fetch('/api/auth/config', {
           method: 'GET',
           cache: 'no-store',
           signal: controller.signal,
         });
-        if (!res.ok) return false;
+        if (!res.ok) return isSupabaseReady();
         const data = await res.json().catch(() => null);
-        if (data?.configured && typeof data?.url === 'string' && typeof data?.anonKey === 'string') {
-          return configureRuntimeSupabase(data.url, data.anonKey);
+        if (forceProxyCheck) {
+          runtimeProxyChecked = true;
         }
-        return false;
+        if (data?.configured && typeof data?.url === 'string' && typeof data?.anonKey === 'string') {
+          if (!isSupabaseReady()) {
+            return configureRuntimeSupabase(data.url, data.anonKey);
+          }
+          // Allow runtime SUPABASE_PROXY_PATH to switch the browser client to same-origin
+          // even when VITE_SUPABASE_PROXY_PATH was omitted at build time.
+          const currentOrigin =
+            typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+          if (
+            forceProxyCheck &&
+            currentOrigin &&
+            data.url.startsWith(currentOrigin) &&
+            data.url !== getSupabaseUrl()
+          ) {
+            return configureRuntimeSupabase(data.url, data.anonKey);
+          }
+          return true;
+        }
+        return isSupabaseReady();
       } finally {
         clearTimeout(timer);
       }
     } catch {
-      return false;
+      return isSupabaseReady();
     } finally {
       runtimeConfigPromise = null;
     }
@@ -250,15 +277,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isConfigured, setIsConfigured] = useState<boolean>(() => isSupabaseReady());
+  const [isUnreachable, setIsUnreachable] = useState<boolean>(false);
+  const retryingRef = useRef(false);
+  const trackedUserIdRef = useRef<string | null>(null);
 
   const allowLocalDemo = !import.meta.env.PROD && !isConfigured;
 
-  const ensureClientAuthConfigured = async (): Promise<boolean> => {
-    if (isSupabaseReady()) {
+  const ensureClientAuthConfigured = async (forceProxyCheck = false): Promise<boolean> => {
+    if (!forceProxyCheck && isSupabaseReady()) {
       if (!isConfigured) setIsConfigured(true);
       return true;
     }
-    const hydrated = await fetchRuntimeSupabaseConfig();
+    const hydrated = await fetchRuntimeSupabaseConfig(forceProxyCheck);
     if (hydrated) {
       setIsConfigured(true);
       return true;
@@ -334,13 +364,65 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refresh_token: `demo-refresh-${demoUser.id}`,
   } as unknown as Session);
 
+  const attemptSessionSync = useCallback(async (isInitial: boolean) => {
+    if (!isSupabaseReady()) return;
+    if (retryingRef.current) return;
+    retryingRef.current = true;
+    try {
+      const result = await resolveInitialSessionWithTimeout(
+        () => supabase.auth.getSession(),
+        AUTH_INIT_TIMEOUT_MS
+      );
+
+      if (result.timedOut || result.networkError) {
+        setIsUnreachable(true);
+        // Never clear stored session on timeout or network failure.
+        if (isInitial) {
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+        }
+        return;
+      }
+
+      setIsUnreachable(false);
+      setSession(result.session);
+      const nextUser = result.session?.user || null;
+      if (nextUser) {
+        trackedUserIdRef.current = nextUser.id;
+        setUser(nextUser);
+        // Do not block loading resolution on profile fetch.
+        void fetchOrCreateProfile(nextUser);
+      } else if (isInitial) {
+        trackedUserIdRef.current = null;
+        setUser(null);
+        setProfile(null);
+      }
+    } finally {
+      retryingRef.current = false;
+      if (isInitial) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  const retryConnection = useCallback(() => {
+    if (!isSupabaseReady()) {
+      void ensureClientAuthConfigured(true).then((ready) => {
+        if (ready) void attemptSessionSync(false);
+      });
+      return;
+    }
+    void attemptSessionSync(false);
+  }, [attemptSessionSync]);
+
   useEffect(() => {
     let active = true;
     let subscription: { unsubscribe: () => void } | null = null;
-    let trackedUserId: string | null = null;
 
     const initAuth = async () => {
-      const ready = await ensureClientAuthConfigured();
+      const needsProxyCheck = typeof window !== 'undefined' && !hasBuildTimeProxyPath();
+      const ready = await ensureClientAuthConfigured(needsProxyCheck);
       if (!active) return;
 
       if (!ready) {
@@ -374,31 +456,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Clear any leftover local demo key when real Supabase is configured
       localStorage.removeItem(DEMO_USER_KEY);
 
-      try {
-        const { data: { session: currentSession } } = await supabase.auth.getSession();
-        if (!active) return;
-        setSession(currentSession);
-        if (currentSession?.user) {
-          trackedUserId = currentSession.user.id;
-          setUser(currentSession.user);
-          await fetchOrCreateProfile(currentSession.user);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-
+      // Attach listener immediately so recovery or cross-tab sign-ins sync automatically
       const authListener = supabase.auth.onAuthStateChange(
         async (_event, newSession) => {
           if (!active) return;
+          if (newSession) {
+            setIsUnreachable(false);
+          }
           setSession(newSession);
           const currentUser = newSession?.user || null;
           const currentUserId = currentUser?.id || null;
 
-          if (currentUserId !== trackedUserId) {
-            trackedUserId = currentUserId;
+          if (currentUserId !== trackedUserIdRef.current) {
+            trackedUserIdRef.current = currentUserId;
             setUser(currentUser);
             if (currentUser) {
-              await fetchOrCreateProfile(currentUser);
+              void fetchOrCreateProfile(currentUser);
             } else {
               setProfile(null);
             }
@@ -410,6 +483,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
 
       subscription = authListener.data.subscription;
+
+      // Race initial getSession with a 5s timeout so first render never hangs
+      const result = await resolveInitialSessionWithTimeout(
+        () => supabase.auth.getSession(),
+        AUTH_INIT_TIMEOUT_MS
+      );
+      if (!active) return;
+
+      if (result.timedOut || result.networkError) {
+        setIsUnreachable(true);
+        // Never clear stored session on timeout or network failure
+        setLoading(false);
+        return;
+      }
+
+      setIsUnreachable(false);
+      setSession(result.session);
+      if (result.session?.user) {
+        trackedUserIdRef.current = result.session.user.id;
+        setUser(result.session.user);
+        setLoading(false);
+        void fetchOrCreateProfile(result.session.user);
+      } else {
+        setLoading(false);
+      }
     };
 
     initAuth();
@@ -419,6 +517,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       subscription?.unsubscribe();
     };
   }, []);
+
+  // Keep retrying in the background while Supabase appears unreachable
+  useEffect(() => {
+    if (!isUnreachable || !isConfigured) return;
+    const interval = setInterval(() => {
+      void attemptSessionSync(false);
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [isUnreachable, isConfigured, attemptSessionSync]);
 
   const signInWithEmail = async (email: string, password: string) => {
     const normalizedEmail = email.trim().toLowerCase();
@@ -606,8 +713,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Pre-check Supabase Auth availability before triggering a full-page browser redirect
       const health = await diagnoseAuthReachability();
       if (!health.ok) {
+        setIsUnreachable(true);
         return { error: health.errorMessage || 'Authentication server is currently unavailable.' };
       }
+      setIsUnreachable(false);
 
       const intendedTarget = peekPostAuthRedirect() || '/app';
       const { error } = await supabase.auth.signInWithOAuth({
@@ -739,6 +848,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isConfigured,
         isEmailVerified,
+        isUnreachable,
+        retryConnection,
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,

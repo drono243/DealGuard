@@ -347,6 +347,15 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npm 
 - **Daily cron job:** `0 9 * * *` (09:00 UTC daily) calls `/api/deals/cron-reminders` with `Authorization: Bearer <CRON_SECRET>`.
 - **Standalone server:** `npm run build && npm start` runs `dist-server/server.js`.
 
+## Indian ISP / Supabase Blocking
+
+Some Indian mobile and broadband networks (e.g., Jio, Airtel, ACT) intermittently block or throttle `*.supabase.co`. To keep email/password login, session refresh, and deal queries working without a VPN:
+
+- **Same-origin proxy (`vercel.json`):** Rewrites `/sb/auth/v1/:path*` and `/sb/rest/v1/:path*` to the Supabase project with `Cache-Control: private, no-store` on `/sb/(.*)`. Only those two prefixes are proxied (no storage, functions, or other paths).
+- **Environment variable (`SUPABASE_PROXY_PATH`):** Set `SUPABASE_PROXY_PATH="/sb"` in Vercel (and optionally `VITE_SUPABASE_PROXY_PATH="/sb"` at build time for instant startup). When set, `/api/auth/config` returns `<app-origin>/sb` for the browser client; server-side code (`supabaseAdmin`, `subscriptionService`, cron, webhooks) continues using the direct `SUPABASE_URL`. Leaving it unset preserves direct Supabase behavior.
+- **Timeouts & recovery:** Browser Supabase requests abort after 10 seconds, and initial session lookup times out after 5 seconds without blocking the landing page or clearing a stored session. If unreachable, protected routes display `"Having trouble connecting. Retrying..."` with a Retry button while retrying in the background.
+- **Google sign-in limitation:** Google OAuth still redirects through the direct `*.supabase.co` callback, which can fail on networks that block Supabase. On unreachable networks, a note appears below the Google button recommending email and password login instead.
+
 ## Known Limitations
 
 - Trial claim email normalization strips `+suffix` on all domains (in addition to Gmail/Googlemail dot stripping), which may treat distinct `+alias` addresses on non-Gmail providers as the same claimant.

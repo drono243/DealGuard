@@ -14,7 +14,9 @@ export function sanitizeSupabaseUrl(url?: string): string {
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return '';
     }
-    return parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, ''));
+    let pathname = parsed.pathname.replace(/\/+$/, '');
+    pathname = pathname.replace(/\/rest\/v1$/, '').replace(/\/auth\/v1$/, '').replace(/\/+$/, '');
+    return parsed.origin + (pathname === '/' ? '' : pathname);
   } catch {
     return '';
   }

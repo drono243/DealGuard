@@ -6,7 +6,7 @@ import { useRouter, Link } from '../contexts/RouterContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 export const LoginPage: React.FC = () => {
-  const { user, loading: authLoading, signInWithEmail, signInWithGoogle, resendVerificationEmail, isConfigured } = useAuth();
+  const { user, loading: authLoading, signInWithEmail, signInWithGoogle, resendVerificationEmail, isConfigured, isUnreachable } = useAuth();
   const { loading: subLoading, isPremium } = useSubscription();
   const { navigate } = useRouter();
 
@@ -361,6 +361,12 @@ export const LoginPage: React.FC = () => {
                   </>
                 )}
               </button>
+
+              {isUnreachable && (
+                <p className="mt-2.5 text-[12px] text-[var(--warning-text)] text-center leading-relaxed">
+                  Google sign-in may not work on your network. Use email and password.
+                </p>
+              )}
 
               <div className="mt-7 text-center">
                 <Link
